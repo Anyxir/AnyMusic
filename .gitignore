@@ -27,3 +27,6 @@ Thumbs.db
 .env
 *.key
 secrets.json
+
+# Espace de travail SDD (scratch gitignore)
+.superpowers/
