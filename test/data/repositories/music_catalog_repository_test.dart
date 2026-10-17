@@ -135,10 +135,10 @@ void main() {
       expect(song.title, 'Skyfall');
       expect(song.artists, ['Adele']);
       expect(song.durationSeconds, 286);
-      expect(song.resolvedStream, isNotNull);
-      expect(song.resolvedStream!.bitrateKbps, 320, reason: 'meilleur débit attaché');
-      expect(song.resolvedStream!.container, 'mp4');
-      expect(song.resolvedStream!.url, endsWith('.mp4'));
+      // Résolution différée : une entrée de catalogue n'attient aucun flux
+      // (StreamResolver.resolve est l'opération séparée de lecture).
+      expect(song.resolvedStream, isNull);
+      expect(song.hasPlayableStream, isFalse);
     });
 
     test('suggestions maps the data array and passes the limit', () async {

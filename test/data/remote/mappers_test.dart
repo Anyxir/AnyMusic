@@ -25,10 +25,11 @@ void main() {
       expect(song.albumName, 'Skyfall');
       expect(song.durationSeconds, 286);
       expect(song.coverUrl, 'https://c.saavncdn.com/2c55/500x500.jpg');
-      // Un downloadUrl valide rend le morceau lisible dès le catalogue.
-      expect(song.hasPlayableStream, isTrue);
-      expect(song.resolvedStream!.bitrateKbps, 320);
-      expect(song.resolvedStream!.container, 'mp4');
+      // Résolution différée (contrat Phase A) : le mapping de catalogue
+      // n'attache jamais de flux, même avec un downloadUrl valide — la
+      // résolution est l'opération séparée StreamResolver.resolve (spec §5.1).
+      expect(song.resolvedStream, isNull);
+      expect(song.hasPlayableStream, isFalse);
     });
 
     test(
@@ -47,8 +48,10 @@ void main() {
         expect(best.bitrateKbps, 320);
         expect(best.container, 'mp4');
         expect(best.url, endsWith('_320.mp4'));
-        // La chanson attache le meilleur flux disponible.
-        expect(mapSong(entry).resolvedStream, best);
+        // Le meilleur flux reste porté par `mapMediaStreams` (consommé par le
+        // résolveur) ; le mapping de catalogue n'attache rien.
+        expect(mapSong(entry).resolvedStream, isNull);
+        expect(mapSong(entry).hasPlayableStream, isFalse);
       },
     );
 
@@ -266,15 +269,24 @@ void main() {
       expect(album.songs.last.title, 'Hold On');
     });
 
-    test('song detail array maps the first entry with its stream', () {
+    test('song detail array maps the first entry without a resolved stream', () {
       final body = jsonDecode(_songDetailJson) as Map<String, dynamic>;
       final song = mapSongDetail(body);
 
       expect(song.id, 'WQhKX4KX');
       expect(song.title, 'Skyfall');
-      expect(song.hasPlayableStream, isTrue);
-      expect(song.resolvedStream!.qualityLabel, '320kbps');
-      expect(song.resolvedStream!.url, endsWith('_320.mp4'));
+      // Le détail est une entrée de catalogue : sans résolution, pas
+      // d'offre de lecture active (les flux restent accessibles via
+      // mapMediaStreams pour StreamResolver.resolve).
+      expect(song.resolvedStream, isNull);
+      expect(song.hasPlayableStream, isFalse);
+      expect(
+        mapMediaStreams(
+          (jsonDecode(_songDetailJson)['data'] as List).first['downloadUrl'],
+        ),
+        hasLength(2),
+        reason: 'les flux bruts restent exposés au résolveur',
+      );
     });
 
     test('mapSongList accepts list, songs key, results key and body wrapper', () {

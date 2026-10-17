@@ -96,7 +96,8 @@ final class IncompleteDataFailure extends Failure {
 final class RateLimitedFailure extends Failure {
   const RateLimitedFailure(this.retryAfter);
 
-  /// Délai avant nouvel essai, tel qu'annoncé par le serveur.
+  /// Délai avant nouvel essai : le backoff borné `1 s x (n+1)`, jamais le
+  /// `Retry-After` du serveur (C2 : récupération bornée).
   final Duration retryAfter;
 
   @override

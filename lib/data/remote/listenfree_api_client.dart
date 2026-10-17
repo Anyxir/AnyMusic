@@ -76,10 +76,9 @@ class ListenFreeApiClient {
       if (response.statusCode < 200 || response.statusCode > 299) {
         if (response.statusCode == 429) {
           final backoff = _backoffFor(i);
-          collected = _mostSpecific(
-            collected,
-            RateLimitedFailure(_retryAfterOf(response, backoff)),
-          );
+          // Le `Retry-After` du serveur est ignoré : le backoff reste
+          // strictement `1 s x (n+1)` (C2, récupération bornée).
+          collected = _mostSpecific(collected, RateLimitedFailure(backoff));
           // Backoff unique, uniquement sur 429, puis base suivante.
           if (i < kListenFreeBases.length - 1) {
             await Future<void>.delayed(backoff);
@@ -104,20 +103,6 @@ class ListenFreeApiClient {
 
   /// Backoff `1 s x (n+1)` indexé sur la position de la base (0-based).
   Duration _backoffFor(int baseIndex) => Duration(seconds: 1) * (baseIndex + 1);
-
-  /// Délai 429 : `Retry-After` du serveur si exploitable, sinon le backoff.
-  Duration _retryAfterOf(http.Response response, Duration fallback) {
-    String? raw;
-    for (final entry in response.headers.entries) {
-      if (entry.key.toLowerCase() == 'retry-after') {
-        raw = entry.value;
-        break;
-      }
-    }
-    final seconds = raw == null ? null : int.tryParse(raw.trim());
-    if (seconds != null && seconds >= 0) return Duration(seconds: seconds);
-    return fallback;
-  }
 
   /// Un 2xx n'est de la donnée que s'il contient un objet JSON d'enveloppe ;
   /// un corps HTML (cas réel `listenfree.in`) ou `success != true` est rejeté.

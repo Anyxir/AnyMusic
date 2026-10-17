@@ -43,8 +43,10 @@ SearchPage mapSearchSongsPage(Map<String, dynamic> json) {
 ///
 /// Accepte l'entrée brute ou une enveloppe `{success,data}` (`data` objet ou
 /// tableau). `id`/`name` manquants → [FormatException] ; tout le reste est
-/// tolérant. Les `downloadUrl` valides attachent le meilleur flux en
-/// [Song.resolvedStream] (le catalogue est alors réellement lisible).
+/// tolérant. **Résolution différée** : [Song.resolvedStream] reste `null` —
+/// un morceau de catalogue n'est jamais présenté comme lisible en l'état ;
+/// le choix du flux est porté par `StreamResolver.resolve` (spec §5.1), qui
+/// consomme [mapMediaStreams] sur une réponse de détail fraîche.
 Song mapSong(Map<String, dynamic> json) =>
     _songFromDto(SongDto.fromJson(_songEntry(json)));
 
@@ -183,7 +185,9 @@ Song _songFromDto(SongDto dto) => Song(
   albumName: dto.albumName,
   durationSeconds: dto.duration,
   coverUrl: dto.imageUrl,
-  resolvedStream: _bestStream(mapMediaStreams(dto.downloadUrl)),
+  // Résolution différée (contrat Phase A) : aucun flux rattaché au mapping
+  // de catalogue, sous peine de court-circuiter StreamResolver.resolve sur
+  // des URLs CDN déjà expirées.
 );
 
 Iterable<DownloadUrlDto> _streamDtos(dynamic downloadUrl) sync* {
@@ -200,17 +204,4 @@ Iterable<DownloadUrlDto> _streamDtos(dynamic downloadUrl) sync* {
 bool _isMp4Url(String url) {
   final path = Uri.tryParse(url)?.path ?? url;
   return path.toLowerCase().endsWith('.mp4');
-}
-
-/// Le meilleur flux disponible : débit le plus élevé (`320kbps` observé en
-/// dernier, audit §4) ; un débit inconnu ne l'emporte jamais sur un débit
-/// connu.
-MediaStream? _bestStream(List<MediaStream> streams) {
-  MediaStream? best;
-  for (final stream in streams) {
-    if (best == null || (stream.bitrateKbps ?? -1) > (best.bitrateKbps ?? -1)) {
-      best = stream;
-    }
-  }
-  return best;
 }

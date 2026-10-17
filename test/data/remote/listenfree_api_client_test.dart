@@ -153,6 +153,72 @@ void main() {
       );
     });
 
+    test('429 with a large Retry-After header still waits exactly the bounded backoff', () async {
+      // C2 : le backoff est toujours `1 s x (n+1)`, quel que soit le
+      // `Retry-After` annoncé par le serveur (jamais de stall borné).
+      final watch = Stopwatch()..start();
+      final stamps = <Duration>[];
+      var calls = 0;
+      final api = ListenFreeApiClient(
+        client: MockClient((request) async {
+          calls++;
+          stamps.add(watch.elapsed);
+          if (calls == 1) {
+            return http.Response(
+              'slow down',
+              429,
+              headers: {'retry-after': '3600'},
+            );
+          }
+          return http.Response(_validBody, 200);
+        }),
+      );
+
+      final result = await api.getJson('/search?query=adele');
+
+      expect(_bodyOf(result), _validBody);
+      expect(calls, 2, reason: 'une seule attente, puis la base suivante');
+      final backoff = stamps[1] - stamps[0];
+      expect(
+        backoff,
+        greaterThanOrEqualTo(const Duration(seconds: 1)),
+        reason: 'backoff 1 s x (n+1), pas de délai nul',
+      );
+      expect(
+        backoff,
+        lessThan(const Duration(seconds: 2)),
+        reason: 'Retry-After: 3600 ignoré : le repli reste borné à 1 s',
+      );
+    });
+
+    test('failure reports the bounded backoff, not the server Retry-After', () async {
+      var calls = 0;
+      final api = ListenFreeApiClient(
+        client: MockClient((request) async {
+          calls++;
+          if (calls == 1) {
+            return http.Response(
+              'slow down',
+              429,
+              headers: {'retry-after': '3600'},
+            );
+          }
+          return http.Response('server error', 500);
+        }),
+      );
+
+      final result = await api.getJson('/search?query=adele');
+
+      expect(_codeOf(result), 'rate_limited');
+      final failure = result.when(ok: (_) => fail('Ok inattendu'), err: (f) => f);
+      expect(
+        (failure as RateLimitedFailure).retryAfter,
+        const Duration(seconds: 1),
+        reason: 'l\'échec porte le backoff borné, jamais le Retry-After serveur',
+      );
+      expect(calls, 4);
+    });
+
     test('timeout maps to timeout failure', () async {
       var calls = 0;
       final api = ListenFreeApiClient(
