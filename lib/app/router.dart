@@ -1,0 +1,72 @@
+import 'package:anymusic/app/not_found_screen.dart';
+import 'package:anymusic/app/shell/app_shell.dart';
+import 'package:anymusic/features/home/presentation/home_screen.dart';
+import 'package:anymusic/features/library/presentation/library_screen.dart';
+import 'package:anymusic/features/search/presentation/search_screen.dart';
+import 'package:anymusic/features/settings/presentation/settings_screen.dart';
+import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
+
+/// Routeur unique de l'application.
+///
+/// Une seule instance vit dans `MaterialApp.router` : toute navigation passe
+/// par ici, jamais par un `Navigator` local. Quatre branches sous
+/// [StatefulShellRoute.indexedStack] : chaque branche conserve son état
+/// (défilement, saisie) quand on change d'onglet, et chaque branche expose une
+/// route nommée (`home`, `search`, `library`, `settings`) adressable par son
+/// chemin (`/`, `/search`, `/library`, `/settings`).
+///
+/// Toute URL inconnue tombe sur [NotFoundScreen] via [GoRouter.errorBuilder] :
+/// un message lisible et un vrai retour à l'accueil, jamais un crash ni un
+/// écran blanc.
+class AnymusicRouter {
+  const AnymusicRouter._();
+
+  /// Construit un routeur démarrant sur [initialLocation] (`/` = accueil).
+  static GoRouter create({String initialLocation = '/'}) {
+    return GoRouter(
+      initialLocation: initialLocation,
+      errorBuilder: (context, state) => const NotFoundScreen(),
+      routes: [
+        StatefulShellRoute.indexedStack(
+          builder: (context, state, navigationShell) =>
+              AppShell(shell: navigationShell),
+          branches: [
+            StatefulShellBranch(routes: [
+              GoRoute(
+                name: 'home',
+                path: '/',
+                pageBuilder: (context, state) =>
+                    const MaterialPage(child: HomeScreen()),
+              ),
+            ]),
+            StatefulShellBranch(routes: [
+              GoRoute(
+                name: 'search',
+                path: '/search',
+                pageBuilder: (context, state) =>
+                    const MaterialPage(child: SearchScreen()),
+              ),
+            ]),
+            StatefulShellBranch(routes: [
+              GoRoute(
+                name: 'library',
+                path: '/library',
+                pageBuilder: (context, state) =>
+                    const MaterialPage(child: LibraryScreen()),
+              ),
+            ]),
+            StatefulShellBranch(routes: [
+              GoRoute(
+                name: 'settings',
+                path: '/settings',
+                pageBuilder: (context, state) =>
+                    const MaterialPage(child: SettingsScreen()),
+              ),
+            ]),
+          ],
+        ),
+      ],
+    );
+  }
+}
