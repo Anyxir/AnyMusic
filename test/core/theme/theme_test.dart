@@ -1,0 +1,108 @@
+import 'dart:math' as math;
+
+import 'package:anymusic/core/theme/anymusic_theme.dart';
+import 'package:anymusic/core/theme/app_tokens.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+/// Ratio de contraste WCAG 2.2 : `(L1 + 0.05) / (L2 + 0.05)` où L est la
+/// luminance relative sRGB. Helper de test uniquement — la prod n'a jamais
+/// besoin de recalculer un ratio.
+double _contrast(Color a, Color b) {
+  final la = _luminance(a);
+  final lb = _luminance(b);
+  final lighter = math.max(la, lb);
+  final darker = math.min(la, lb);
+  return (lighter + 0.05) / (darker + 0.05);
+}
+
+/// Luminance relative sRGB (WCAG 2.x) : canal sRGB → linéaire → pondération.
+double _luminance(Color c) {
+  double channel(double s) => s <= 0.04045 ? s / 12.92 : math.pow((s + 0.055) / 1.055, 2.4).toDouble();
+
+  return 0.2126 * channel(c.r) + 0.7152 * channel(c.g) + 0.0722 * channel(c.b);
+}
+
+void main() {
+  test("l'erreur est distincte de l'or et contraste >= 4.5:1 sur le fond", () {
+    final t = buildAnymusicTheme(AnymusicAppearance.standard);
+    final tok = t.extension<AnymusicTokens>()!;
+    expect(tok.errorColor, isNot(tok.goldAccent));
+    expect(_contrast(tok.errorColor, tok.backgroundDeep), greaterThanOrEqualTo(4.5));
+    expect(_contrast(tok.textPrimary, tok.backgroundDeep), greaterThanOrEqualTo(4.5));
+  });
+
+  test('mode oled: fond noir pur, standard: charbon', () {
+    expect(
+      buildAnymusicTheme(AnymusicAppearance.oled).extension<AnymusicTokens>()!.backgroundDeep,
+      const Color(0xFF000000),
+    );
+    expect(
+      buildAnymusicTheme(AnymusicAppearance.standard).extension<AnymusicTokens>()!.backgroundDeep,
+      isNot(const Color(0xFF000000)),
+    );
+    // L'accessibilité vaut aussi sur le fond noir pur.
+    final oled = buildAnymusicTheme(AnymusicAppearance.oled).extension<AnymusicTokens>()!;
+    expect(_contrast(oled.textPrimary, oled.backgroundDeep), greaterThanOrEqualTo(4.5));
+    expect(_contrast(oled.errorColor, oled.backgroundDeep), greaterThanOrEqualTo(4.5));
+  });
+
+  test("durées d'animation bornées et matière accessible", () {
+    final tok = buildAnymusicTheme(AnymusicAppearance.standard).extension<AnymusicTokens>()!;
+    expect(tok.durationFast, const Duration(milliseconds: 150));
+    expect(tok.durationBase, const Duration(milliseconds: 250));
+    expect(tok.blurSigma, lessThanOrEqualTo(12)); // blur borné, jamais plein écran
+  });
+
+  test('copyWith ne touche qu un champ et lerp conserve les valeurs à t=0', () {
+    final tok = buildAnymusicTheme(AnymusicAppearance.standard).extension<AnymusicTokens>()!;
+    final modified = tok.copyWith(goldAccent: const Color(0xFF00FF00));
+    expect(modified.goldAccent, const Color(0xFF00FF00));
+    expect(modified.backgroundDeep, tok.backgroundDeep);
+    expect(modified.durationBase, tok.durationBase);
+    final lerped = tok.lerp(tok, 0);
+    expect(lerped, tok); // égalité de valeur sur les 20 champs
+    expect(lerped.blurSigma, tok.blurSigma);
+  });
+
+  testWidgets('AnymusicTokens.of lit les jetons injectés par le thème', (tester) async {
+    late AnymusicTokens found;
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildAnymusicTheme(AnymusicAppearance.standard),
+        home: Builder(
+          builder: (context) {
+            found = AnymusicTokens.of(context);
+            return const SizedBox();
+          },
+        ),
+      ),
+    );
+    expect(
+      found,
+      buildAnymusicTheme(AnymusicAppearance.standard).extension<AnymusicTokens>(),
+    );
+  });
+
+  testWidgets('AnymusicTokens.of déclenche une assertion si les jetons sont absents', (
+    tester,
+  ) async {
+    Object? caught;
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData(brightness: Brightness.dark), // aucun AnymusicTokens
+        home: Builder(
+          builder: (context) {
+            try {
+              AnymusicTokens.of(context);
+            } on AssertionError catch (e) {
+              caught = e;
+            }
+            return const SizedBox();
+          },
+        ),
+      ),
+    );
+    expect(caught, isA<AssertionError>());
+  });
+}
