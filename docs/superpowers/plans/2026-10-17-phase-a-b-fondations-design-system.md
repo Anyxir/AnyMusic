@@ -35,6 +35,7 @@ Cinq classes d'entrée/échecs que la spec implique et qu'aucun test de tâche n
 3. **État d'erreur sans réseau avec bouton Réessayer inactif/actif** → attendu : message non vide + callback réellement invoqué au tap. Test : `test/shared/widgets/state_view_test.dart` — `onRetry` appelé une fois (Task 5).
 4. **Couleur d'erreur confondue avec l'or ou contraste faible** → attendu : `errorColor != goldAccent` et ratio ≥ 4,5:1 sur `backgroundDeep`. Test : `test/core/theme/theme_test.dart` — calcul WCAG du ratio (Task 4).
 5. **Éléments non accessibles au lecteur d'écran** → attendu : `Semantics(button/label)` sur chaque cible, taille ≥ 44 px. Test : `test/shared/widgets/state_view_test.dart` + `test/app/router_test.dart` — `SemanticsHandle` et assertions de taille (Task 5, 6).
+6. **Dérive de la couche `domain/`** (import `http`/Drift/Flutter ou déclaration d'écriture distante) → attendu : refus immédiat par la suite de tests. Tests : `test/architecture/domain_is_pure_test.dart` (détection prouvée par violation temporaire, Task 8) + test de contrat `music_catalog_repository` refusant `post|put|delete|patch` (Task 3).
 
 ---
 
@@ -47,27 +48,42 @@ Cinq classes d'entrée/échecs que la spec implique et qu'aucun test de tâche n
 **Interfaces:**
 - Produces: application « vide » lançable, `flutter analyze` sans erreur — socle des tasks suivantes.
 
-- [ ] **Step 1: Générer le squelette**
+- [ ] **Step 1: Vérifier l'environnement réel (aucune version supposée)**
+
+Run: `flutter --version` puis `dart --version`
+Expected : à **enregistrer tel quel** dans le rapport de phase (mesure du 2026-10-17 : Flutter 3.47.6 stable / Dart 3.13.5). Si la version diffère de cette mesure, **s'arrêter** et le signaler avant toute création — ne pas prétendre avoir validé une version non observée.
+
+- [ ] **Step 2: Protéger le dépôt avant toute génération**
+
+Run: `git status --porcelain` puis `Get-ChildItem -Force -Recurse -File | Select FullName,Length`
+Expected : `git status` **propre** (tout est commité) et la liste des fichiers connus = `.gitignore`, `logo.png`, `docs/**`. **Aucun fichier ne doit être supprimé ni remplacé** ; si `flutter create` modifie un fichier existant (`logo.png`, `.gitignore`, `docs/`), restaurer/merger au lieu d'écraser.
+
+- [ ] **Step 3: Générer le squelette**
 
 Run: `flutter create --project-name anymusic --org com.anymusic --platforms=android,windows .`
-Expected: `Existing files found; merging` (ou équivalent), **aucun fichier de `docs/` modifié**.
+Expected: création de `pubspec.yaml`, `android/`, `windows/`, `lib/main.dart`, `analysis_options.yaml` ; **aucun fichier de `docs/` ni `logo.png` modifié** (revérifié par `git status --porcelain` juste après).
 
-- [ ] **Step 2: Vérifier que `.gitignore` contient encore nos règles**
+- [ ] **Step 4: Vérifier que `.gitignore` contient encore nos règles**
 
-Run: `Select-String -Path .gitignore -Pattern "secrets.json"`
-Expected: 1 occurrence ; sinon ré-ajouter le bloc `# Secrets` + `*.apk`/`*.exe`.
+Run: `Select-String -Path .gitignore -Pattern "secrets.json", "*.apk", "*.exe"`
+Expected: 3 occurrences ; sinon ré-ajouter les blocs `# Secrets` et livrables de compilation (sans écraser les règles ajoutées par flutter create).
 
-- [ ] **Step 3: Ajouter les dépendances de la spec**
+- [ ] **Step 5: Ajouter les dépendances de la spec et résoudre**
 
 Run: `flutter pub add flutter_riverpod go_router drift drift_flutter http`
-Expected: `pubspec.yaml` avec caret ranges, `pubspec.lock` créé.
+Expected: résolution réussie (aucun conflit de contrainte) ; `pubspec.lock` créé.
 
-- [ ] **Step 4: Vérifier l'analyse**
+- [ ] **Step 6: Vérifier les versions réellement résolues**
+
+Run: `Select-String -Path pubspec.lock -Pattern "^  (flutter_riverpod|go_router|drift|drift_flutter|http):" -Context 0,2`
+Expected : chaque paquet présent avec sa version résolue (mesure du 2026-10-17 attendue : `flutter_riverpod 3.4.3`, `go_router 18.1.0`, `drift 2.35.2`, `drift_flutter 0.3.1`, `http 1.6.0`) ; **si une version diffère, la noter telle quelle** — seule la valeur du lock fait foi.
+
+- [ ] **Step 7: Vérifier l'analyse**
 
 Run: `flutter analyze`
 Expected: `No issues found!`
 
-- [ ] **Step 5: Commit**
+- [ ] **Step 8: Commit**
 
 ```powershell
 git add -A; git commit -m "chore: squelette Flutter windows+android et dépendances de base"
@@ -139,12 +155,26 @@ Expected: `+N: All tests passed!`
 - Produces (consommé par Plan 2 et les features):
   - `class Song { final String id; final String title; final List<String> artists; final String? albumName; final int? durationSeconds; final String? coverUrl; bool get hasPlayableStream; }` — constructeur **const**, `==`/`hashCode` sur tous les champs, `hasPlayableStream == true` **uniquement** si un flux a été résolu et rattaché (champ `resolvedStream` nullable).
   - `class MediaStream { final String url; final String qualityLabel; final int? bitrateKbps; final String container; }` — `container` attendu `"mp4"` (audit §4).
-  - `abstract interface class MusicCatalogRepository { Future<Result<SearchPage, Failure>> search(String query, {int page = 0}); Future<Result<Song, Failure>> song(String id); }`
+  - `abstract interface class MusicCatalogRepository` — **6 opérations de lecture** alignées sur la spec §5.1, implémentations réseau reportées au Plan 2 :
+
+```dart
+abstract interface class MusicCatalogRepository {
+  Future<Result<SearchPage, Failure>> search(String query, {int page = 0});
+  Future<Result<Song, Failure>> song(String id);
+  Future<Result<List<Song>, Failure>> suggestions(String id, {int limit = 10});
+  Future<Result<ArtistDetail, Failure>> artist(String id);
+  Future<Result<List<Song>, Failure>> artistSongs(String id, {int page = 0});
+  Future<Result<AlbumDetail, Failure>> album(String id);
+}
+```
+
   - `class SearchPage { final List<Song> songs; final int total; final int page; }`
+  - `class ArtistDetail { final String id; final String name; final String? bio; final String? imageUrl; final List<Song> topSongs; }`
+  - `class AlbumDetail { final String id; final String title; final String? artistName; final String? coverUrl; final List<Song> songs; }`
   - `abstract interface class StreamResolver { Future<Result<MediaStream, Failure>> resolve(Song song); }`
   - `abstract interface class LibraryRepository` : méthodes `watchFavorites()`, `toggleFavorite(Song)`, `watchPlaylists()`, `history()` — **aucune** méthode réseau.
 
-- [ ] **Step 1: Test échouant**
+- [ ] **Step 1: Test échouant** (le fichier importe `dart:io`, `flutter_test` et les contrats du domaine)
 
 ```dart
 test('Song sans flux résolu ne propose pas de lecture', () {
@@ -157,10 +187,28 @@ test('Song avec flux résolu propose la lecture', () {
   expect(s.hasPlayableStream, isTrue);
   expect(s.resolvedStream!.container, 'mp4');
 });
-test('égalité de valeur et title absents tolérés', () {
+test('égalité de valeur et champs absents tolérés', () {
   expect(const Song(id: 'a', title: 't', artists: [], resolvedStream: null),
       const Song(id: 'a', title: 't', artists: [], resolvedStream: null));
   expect(const Song(id: 'a', title: 't', artists: [], albumName: null, resolvedStream: null).albumName, isNull);
+});
+// Contrat complet : cette classe doit compiler — toute divergence de signature casse le test.
+class _FakeCatalog implements MusicCatalogRepository {
+  @override Future<Result<SearchPage, Failure>> search(String query, {int page = 0}) async => throw UnimplementedError();
+  @override Future<Result<Song, Failure>> song(String id) async => throw UnimplementedError();
+  @override Future<Result<List<Song>, Failure>> suggestions(String id, {int limit = 10}) async => throw UnimplementedError();
+  @override Future<Result<ArtistDetail, Failure>> artist(String id) async => throw UnimplementedError();
+  @override Future<Result<List<Song>, Failure>> artistSongs(String id, {int page = 0}) async => throw UnimplementedError();
+  @override Future<Result<AlbumDetail, Failure>> album(String id) async => throw UnimplementedError();
+}
+test('contrat: les 6 opérations existent et aucune écriture réseau n\'est déclarée', () {
+  expect(_FakeCatalog(), isA<MusicCatalogRepository>());
+  final src = File('lib/domain/repositories/music_catalog_repository.dart').readAsStringSync();
+  for (final op in ['search', 'song', 'suggestions', 'artist', 'artistSongs', 'album']) {
+    expect(src, contains(op), reason: 'opération manquante: $op');
+  }
+  expect(RegExp(r'\b(post|put|delete|patch)\b', caseSensitive: false).hasMatch(src), isFalse,
+      reason: 'écriture distante interdite (spec C1)');
 });
 ```
 
@@ -395,12 +443,35 @@ test('aucun fichier de lib/domain/ n\'importe http, drift ou flutter', () {
 
 ---
 
+### Task 10: Vérification finale de fin de plan
+
+**Files:** aucun fichier produit — exécutions réelles uniquement.
+
+- [ ] **Step 1: Analyse statique**
+
+Run: `flutter analyze`
+Expected: `No issues found!` — en cas d'erreur, corriger puis relancer jusqu'à ce que la sortie soit propre.
+
+- [ ] **Step 2: Suite de tests complète**
+
+Run: `flutter test`
+Expected: `All tests passed!` (sortie complète à conserver dans le rapport : nombre de tests).
+
+- [ ] **Step 3: Re-vérifier le périmètre**
+
+Run: `git log --oneline` + `Select-String -Path pubspec.yaml -Pattern "just_audio|media_kit"`
+Expected : aucun commit ni dépendance liés au lecteur/audio/réseau — les 5 dépendances de la Task 1 seulement. **Aucun `flutter build`** n'est exécuté (interdit sans accord).
+
+- [ ] **Step 4: Rapport** — consigner commandes et sorties exactes ; aucun test n'est déclaré réussi sans sa sortie.
+
+---
+
 ## Couverture de la spec par ce plan
 
 | Section spec | Task |
 |---|---|
 | §4.1/4.2 structure + DAG | 1, 8 |
-| §5 modèles + `hasPlayableStream` | 3 |
+| §5 modèles + `hasPlayableStream` + contrats (6 opérations, lecture seule) | 3 |
 | §5.1 `Result`/`Failure` | 2 |
 | §6.1 (bases, timeout, annulation) | **Plan 2** (non couvert ici) |
 | §7 local Drift | **Plan 3** (non couvert ici) |
