@@ -1,12 +1,37 @@
 import 'package:anymusic/app/router.dart';
 import 'package:anymusic/core/theme/anymusic_theme.dart';
+import 'package:anymusic/data/remote/listenfree_api_client.dart';
+import 'package:anymusic/data/repositories/music_catalog_repository_impl.dart';
+import 'package:anymusic/features/search/search_controller.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:http/http.dart' as http;
 
-/// Point d'entrée : scope de providers + routeur unique + thème Liquid Glass.
+/// Point d'entrée : composition des dépendances + scope de providers +
+/// routeur unique + thème Liquid Glass.
+///
+/// La composition est délibérément ici (racine) : le vrai catalogue
+/// `ListenFreeMusicCatalogRepository` — sur un `http.Client` créé une seule
+/// fois et fermé avec le scope — est injecté dans le provider surchargeable
+/// de la feature Recherche. La feature ne dépend que des contrats du
+/// domaine, et les tests surchargent ce même provider par un faux (jamais
+/// de réseau réel en test).
 void main() {
-  runApp(const ProviderScope(child: AnymusicApp()));
+  final httpClient = http.Client();
+  runApp(
+    ProviderScope(
+      overrides: [
+        searchRepositoryProvider.overrideWith((ref) {
+          ref.onDispose(httpClient.close);
+          return ListenFreeMusicCatalogRepository(
+            ListenFreeApiClient(client: httpClient),
+          );
+        }),
+      ],
+      child: const AnymusicApp(),
+    ),
+  );
 }
 
 /// Application AnyMusic — un seul routeur ([AnymusicRouter.create]) derrière

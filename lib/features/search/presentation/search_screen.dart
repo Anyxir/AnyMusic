@@ -1,16 +1,14 @@
-import 'package:anymusic/shared/widgets/state_view.dart';
+import 'package:anymusic/features/search/search_view.dart';
 import 'package:flutter/material.dart';
 
-/// Recherche — squelette de navigation (Phase A/B) : la recherche n'est pas
-/// encore câblée. État vide honnête, sans promesse ni bouton factice.
+/// Recherche — route de la feature réelle (plan Phase C, tâche 5) : le
+/// champ de saisie et ses états (chargement, résultats, vide, erreur)
+/// vivent dans [SearchView] ; ce widget n'est que l'emplacement du routeur
+/// (les tests du routeur ciblent ce type, la coquille conserve son clé
+/// `shell-content` et les clés `nav-*`).
 class SearchScreen extends StatelessWidget {
   const SearchScreen({super.key});
 
   @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: const Text('Recherche')),
-      body: const StateView.empty(title: "Aucun élément pour l'instant"),
-    );
-  }
+  Widget build(BuildContext context) => const SearchView();
 }
