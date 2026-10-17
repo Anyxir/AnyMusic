@@ -279,6 +279,14 @@ hors preuve vivante) → `00:08 +103: All tests passed!`.
 
 ## Contrôle fichier local discriminant (C4, §8.3) — 2026-10-17 23:21:58 UTC
 
+Ré-exécutions à coût réseau nul : le MP4 téléchargé est conservé dans un
+fichier de cache stable `anymusic_controle_c4_cache.mp4` de
+`Directory.systemTemp`, réutilisé s'il existe et dépasse 0 octet — les
+exécutions suivantes (par exemple après un changement de périphérique
+audio par défaut de la machine) journalisent alors
+`[controle] cache local: … — aucune requête` et **ne font aucune requête
+réseau**.
+
 **Question** : l'échec vient-il du flux distant (H1 : source/transport
 Media Foundation × CDN ListenFree) ou bien le moteur/l'environnement
 échoue-t-il sur **toute** lecture (H2 : moteur ou pile audio de la

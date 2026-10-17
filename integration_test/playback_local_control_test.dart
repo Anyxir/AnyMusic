@@ -10,8 +10,12 @@
 // 1. résolution réelle `GET /songs/WQhKX4KX` via `ListenFreeStreamResolver`
 //    (1 seule requête catalogue) → `MediaStream` au conteneur `mp4` ;
 // 2. **un seul** GET complet du flux choisi (sobriété C2 : 2 requêtes au
-//    total avec la résolution), écrit dans un fichier de `Directory.systemTemp`,
-//    octets vérifiés (> 0) et taille réelle journalisée ;
+//    total avec la résolution), écrit dans un fichier de cache stable de
+//    `Directory.systemTemp` (`anymusic_controle_c4_cache.mp4`), octets
+//    vérifiés (> 0) et taille réelle journalisée — si ce cache est déjà
+//    présent et non vide, les étapes 1 et 2 sont sautées : **zéro** requête
+//    réseau (ré-exécution après changement de périphérique audio par
+//    défaut) ;
 // 3. montage du fichier local sur un vrai `AudioPlayer` (`setFilePath`)
 //    qui atteint `ready`, sans erreur ;
 // 4. lecture réelle : trajectoire 12 s (1 mesure/s) avec position **et**
@@ -23,7 +27,8 @@
 //    ni exception d'opération, `processingState` reste `ready`.
 //
 // Exécution (seule autorisée à émettre des requêtes réelles — C2, sobriété :
-// exactement 1 requête catalogue + 1 GET du flux) :
+// exactement 1 requête catalogue + 1 GET du flux, ou **0** requête si le
+// fichier de cache local existe déjà) :
 //
 //   flutter test -d windows --dart-define=LIVE_TESTS=true integration_test/playback_local_control_test.dart
 //
@@ -62,70 +67,81 @@ void main() {
   test(
     'controle C4: lecture mp4/aac depuis fichier local sur windows',
     () async {
-      // -- 1. Résolution réelle (1 requête catalogue, repli borné interne) --
-      final httpClient = http.Client();
-      addTearDown(httpClient.close);
-      final resolver = ListenFreeStreamResolver(
-        ListenFreeApiClient(client: httpClient),
-      );
-
-      final resolved = await resolver.resolve(kProofSong);
-      final stream = switch (resolved) {
-        Ok(:final value) => value,
-        Err(:final failure) =>
-          fail('resolution reelle en echec: ${failure.code}'),
-      };
-      expect(
-        stream.container,
-        'mp4',
-        reason: 'le flux résolu doit être un conteneur mp4 (audit §4)',
-      );
-      expect(stream.url, startsWith('https://'));
-      // ignore: avoid_print
-      print(
-        '[controle] flux résolu: ${stream.qualityLabel} '
-        '(${stream.bitrateKbps ?? '?'} kbps déclarés, conteneur ${stream.container})',
-      );
-
-      // -- 2. Un seul GET complet du flux, écrit dans un fichier local --
-      final downloadResponse = await httpClient.get(Uri.parse(stream.url));
-      // ignore: avoid_print
-      print(
-        '[controle] GET flux: HTTP ${downloadResponse.statusCode}, '
-        '${downloadResponse.bodyBytes.length} octets',
-      );
-      expect(
-        downloadResponse.statusCode,
-        200,
-        reason: 'le GET unique du flux doit répondre 200',
-      );
-      expect(
-        downloadResponse.bodyBytes,
-        isNotEmpty,
-        reason: 'le téléchargement doit rapporter des octets',
-      );
-
+      // -- 0. Cache local stable : s'il est chaud, zéro requête réseau --
+      // Chemin fixe (sans horodatage, concaténation simple : `path` n'est
+      // pas une dépendance déclarée) pour permettre de refaire ce contrôle
+      // après un changement de périphérique audio par défaut, à coût
+      // réseau nul. Le fichier n'est jamais supprimé : c'est le cache.
       final tempFile = File(
         '${Directory.systemTemp.path}${Platform.pathSeparator}'
-        'anymusic_controle_c4_${DateTime.now().millisecondsSinceEpoch}.mp4',
+        'anymusic_controle_c4_cache.mp4',
       );
-      await tempFile.writeAsBytes(downloadResponse.bodyBytes, flush: true);
-      addTearDown(() async {
-        if (await tempFile.exists()) {
-          await tempFile.delete();
-        }
-      });
-      final recordedByteSize = await tempFile.length();
-      // ignore: avoid_print
-      print(
-        '[controle] fichier local: ${tempFile.path} '
-        '($recordedByteSize octets)',
-      );
-      expect(
-        recordedByteSize,
-        downloadResponse.bodyBytes.length,
-        reason: 'le fichier local doit contenir tous les octets téléchargés',
-      );
+      final cacheExists = await tempFile.exists();
+      final cachedByteSize = cacheExists ? await tempFile.length() : 0;
+
+      if (cachedByteSize > 0) {
+        // ignore: avoid_print
+        print(
+          '[controle] cache local: ${tempFile.path} '
+          '($cachedByteSize octets) — aucune requête',
+        );
+      } else {
+        // -- 1. Résolution réelle (1 requête catalogue, repli borné interne) --
+        final httpClient = http.Client();
+        addTearDown(httpClient.close);
+        final resolver = ListenFreeStreamResolver(
+          ListenFreeApiClient(client: httpClient),
+        );
+
+        final resolved = await resolver.resolve(kProofSong);
+        final stream = switch (resolved) {
+          Ok(:final value) => value,
+          Err(:final failure) =>
+            fail('resolution reelle en echec: ${failure.code}'),
+        };
+        expect(
+          stream.container,
+          'mp4',
+          reason: 'le flux résolu doit être un conteneur mp4 (audit §4)',
+        );
+        expect(stream.url, startsWith('https://'));
+        // ignore: avoid_print
+        print(
+          '[controle] flux résolu: ${stream.qualityLabel} '
+          '(${stream.bitrateKbps ?? '?'} kbps déclarés, conteneur ${stream.container})',
+        );
+
+        // -- 2. Un seul GET complet du flux, écrit dans le cache local --
+        final downloadResponse = await httpClient.get(Uri.parse(stream.url));
+        // ignore: avoid_print
+        print(
+          '[controle] GET flux: HTTP ${downloadResponse.statusCode}, '
+          '${downloadResponse.bodyBytes.length} octets',
+        );
+        expect(
+          downloadResponse.statusCode,
+          200,
+          reason: 'le GET unique du flux doit répondre 200',
+        );
+        expect(
+          downloadResponse.bodyBytes,
+          isNotEmpty,
+          reason: 'le téléchargement doit rapporter des octets',
+        );
+
+        await tempFile.writeAsBytes(downloadResponse.bodyBytes, flush: true);
+        final recordedByteSize = await tempFile.length();
+        // ignore: avoid_print
+        print(
+          '[controle] fichier local: ${tempFile.path} '
+          '($recordedByteSize octets)',
+        );
+        expect(
+          recordedByteSize,
+          downloadResponse.bodyBytes.length,
+          reason: 'le fichier local doit contenir tous les octets téléchargés',
+        );
+      }
 
       // -- 3. Montage du fichier local sur un vrai AudioPlayer --
       final player = AudioPlayer();
