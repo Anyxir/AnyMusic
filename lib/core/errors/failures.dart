@@ -1,0 +1,224 @@
+/// Taxonomie des échecs de l'application.
+///
+/// Chaque échec est `const`, immuable, et expose un [code] stable — littéral
+/// inchangé — utilisé pour la télémétrie et les messages d'erreur.
+library;
+
+/// Racine `sealed` : ajouter un échec ici force à traiter partout.
+sealed class Failure {
+  const Failure();
+
+  /// Identifiant stable de l'échec (jamais localisé).
+  String get code;
+}
+
+/// Aucune connectivité réseau détectée.
+final class NoConnectionFailure extends Failure {
+  const NoConnectionFailure();
+
+  @override
+  String get code => 'no_connection';
+
+  @override
+  bool operator ==(Object other) =>
+      other is NoConnectionFailure && runtimeType == other.runtimeType;
+
+  @override
+  int get hashCode => runtimeType.hashCode;
+}
+
+/// Délai réseau dépassé.
+final class TimeoutFailure extends Failure {
+  const TimeoutFailure();
+
+  @override
+  String get code => 'timeout';
+
+  @override
+  bool operator ==(Object other) =>
+      other is TimeoutFailure && runtimeType == other.runtimeType;
+
+  @override
+  int get hashCode => runtimeType.hashCode;
+}
+
+/// Réponse HTTP en erreur, portant le [status] transporteur.
+final class HttpFailure extends Failure {
+  const HttpFailure(this.status);
+
+  /// Code HTTP transporteur (ex. 404).
+  final int status;
+
+  @override
+  String get code => 'http_$status';
+
+  @override
+  bool operator ==(Object other) =>
+      other is HttpFailure &&
+      runtimeType == other.runtimeType &&
+      other.status == status;
+
+  @override
+  int get hashCode => Object.hash(runtimeType, status);
+}
+
+/// Réponse attendue en JSON mais illisible ou de forme inattendue.
+final class InvalidJsonFailure extends Failure {
+  const InvalidJsonFailure();
+
+  @override
+  String get code => 'invalid_json';
+
+  @override
+  bool operator ==(Object other) =>
+      other is InvalidJsonFailure && runtimeType == other.runtimeType;
+
+  @override
+  int get hashCode => runtimeType.hashCode;
+}
+
+/// Données parsées mais incomplètes (champs obligatoires manquants).
+final class IncompleteDataFailure extends Failure {
+  const IncompleteDataFailure();
+
+  @override
+  String get code => 'incomplete_data';
+
+  @override
+  bool operator ==(Object other) =>
+      other is IncompleteDataFailure && runtimeType == other.runtimeType;
+
+  @override
+  int get hashCode => runtimeType.hashCode;
+}
+
+/// Trop de requêtes ; réessayer après [retryAfter].
+final class RateLimitedFailure extends Failure {
+  const RateLimitedFailure(this.retryAfter);
+
+  /// Délai avant nouvel essai, tel qu'annoncé par le serveur.
+  final Duration retryAfter;
+
+  @override
+  String get code => 'rate_limited';
+
+  @override
+  bool operator ==(Object other) =>
+      other is RateLimitedFailure &&
+      runtimeType == other.runtimeType &&
+      other.retryAfter == retryAfter;
+
+  @override
+  int get hashCode => Object.hash(runtimeType, retryAfter);
+}
+
+/// Recherche annulée (par l'utilisateur ou remplacée par une autre).
+final class SearchCancelledFailure extends Failure {
+  const SearchCancelledFailure();
+
+  @override
+  String get code => 'search_cancelled';
+
+  @override
+  bool operator ==(Object other) =>
+      other is SearchCancelledFailure && runtimeType == other.runtimeType;
+
+  @override
+  int get hashCode => runtimeType.hashCode;
+}
+
+/// Motif d'échec de résolution d'un flux audio.
+enum StreamFailureReason {
+  /// La URL de flux a expiré (signature ou durée de vie dépassée).
+  expired,
+
+  /// La ressource de flux est introuvable.
+  missing,
+
+  /// Codec non supporté par le lecteur.
+  unsupportedCodec,
+
+  /// Panne réseau pendant la résolution du flux.
+  network,
+}
+
+/// Échec de résolution d'un flux audio, typé par [reason].
+final class StreamFailure extends Failure {
+  const StreamFailure(this.reason);
+
+  /// Motif précis de l'échec.
+  final StreamFailureReason reason;
+
+  @override
+  String get code => switch (reason) {
+    StreamFailureReason.expired => 'stream_expired',
+    StreamFailureReason.missing => 'stream_missing',
+    StreamFailureReason.unsupportedCodec => 'codec_unsupported',
+    StreamFailureReason.network => 'stream_network',
+  };
+
+  @override
+  bool operator ==(Object other) =>
+      other is StreamFailure &&
+      runtimeType == other.runtimeType &&
+      other.reason == reason;
+
+  @override
+  int get hashCode => Object.hash(runtimeType, reason);
+}
+
+/// Motif d'échec de lecture audio.
+enum PlaybackFailureReason {
+  /// Flux lisible mais décodage en échec.
+  decode,
+
+  /// Lecture interrompue (focus perdu, autre média, etc.).
+  interruption,
+
+  /// Échec non classé.
+  unknown,
+}
+
+/// Échec de lecture audio, typé par [reason].
+final class PlaybackFailure extends Failure {
+  const PlaybackFailure(this.reason);
+
+  /// Motif précis de l'échec.
+  final PlaybackFailureReason reason;
+
+  @override
+  String get code => switch (reason) {
+    PlaybackFailureReason.decode => 'playback_decode',
+    PlaybackFailureReason.interruption => 'playback_interrupted',
+    PlaybackFailureReason.unknown => 'playback_unknown',
+  };
+
+  @override
+  bool operator ==(Object other) =>
+      other is PlaybackFailure &&
+      runtimeType == other.runtimeType &&
+      other.reason == reason;
+
+  @override
+  int get hashCode => Object.hash(runtimeType, reason);
+}
+
+/// Ressource introuvable, identifiée par [id].
+final class NotFoundFailure extends Failure {
+  const NotFoundFailure(this.id);
+
+  /// Identifiant de la ressource recherchée.
+  final String id;
+
+  @override
+  String get code => 'not_found';
+
+  @override
+  bool operator ==(Object other) =>
+      other is NotFoundFailure &&
+      runtimeType == other.runtimeType &&
+      other.id == id;
+
+  @override
+  int get hashCode => Object.hash(runtimeType, id);
+}
