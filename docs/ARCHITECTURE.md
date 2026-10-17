@@ -6,7 +6,7 @@
 
 ## 1. Objectif
 
-AnyMusic est une application musicale Flutter pour **Windows et Android** : recherche, lecture audio réelle en flux direct (MP4/AAC), bibliothèque locale (favoris, playlists, historique). Ce document décrit la structure **cible** du code et les règles qui la protègent. À la date de rédaction, la Phase A/B est en cours : `lib/` contient encore le squelette `flutter create` (écran de démonstration) et les premières fondations typées ; les répertoires `domain/`, `data/`, `features/`, `shared/` ne sont pas tous en place et **aucune fonctionnalité** de recherche, de lecture ou de bibliothèque n'existe. Le schéma ci-dessous est le contrat des phases A à E, pas un état des lieux de fonctionnalités livrées.
+AnyMusic est une application musicale Flutter pour **Windows et Android** : recherche, lecture audio réelle en flux direct (MP4/AAC), bibliothèque locale (favoris, playlists, historique). Ce document décrit la structure **cible** du code et les règles qui la protègent. À la date de rédaction, la Phase A/B est en cours : `lib/` contient le shell de navigation réel (`main.dart` avec `MaterialApp.router`, `app/router.dart`, `app/shell/app_shell.dart`), les fondations typées `core/` (erreurs `Result`/`Failure`, thème et tokens), `domain/` (modèles `Song`/`MediaStream`, contrats de repositories) et `shared/` (`GlassSurface`, `StateView`), ainsi que quatre écrans squelette dans `features/` (Accueil, Recherche, Bibliothèque, Réglages), chacun réduit à un état vide honnête. Seul `lib/data/` n'est pas en place (Phase C/D) et **aucune fonctionnalité** de recherche, de lecture ou de bibliothèque n'existe. Le schéma ci-dessous est le contrat des phases A à E, pas un état des lieux de fonctionnalités livrées.
 
 ## 2. Structure en couches
 
@@ -79,7 +79,9 @@ Le fournisseur est isolé derrière les contrats du domaine : si ListenFree disp
 
 ## 7. Stratégie de tests
 
-| Niveau | Contenu | Exécution |
+Le tableau ci-dessous est le **contrat visé pour l'ensemble des phases** (spec §10) ; la liste qui suit dit ce que la suite contient **réellement au 2026-10-17**, à la fin de la Phase A/B.
+
+| Niveau | Contenu (contrat des phases A à E) | Exécution |
 |---|---|---|
 | Unitaires | DTO→domaine, `Result`/`Failure`, repli de bases, annulation des recherches, transitions du lecteur, favoris/playlists/historique, rétention | Toujours |
 | Repositories | Contre `MockClient` (`package:http/testing`) avec réponses réalistes issues de l'audit ; Drift testé sur base mémoire réelle, **jamais de mock de DAO** | Toujours |
@@ -87,6 +89,14 @@ Le fournisseur est isolé derrière les contrats du domaine : si ListenFree disp
 | Architecture | Garde d'imports : `lib/domain/` sans `package:http`, Drift ni Flutter ; contrats sans écriture réseau | Toujours |
 | Fournisseur | Recherche réelle et résolution de flux contre l'API | Désactivables (`--dart-define=LIVE_TESTS=true`) ; marquées **non exécutées** (jamais « réussies ») quand l'accès manque |
 | Intégration | Lancement → recherche → lecture → favori persistant → relance | Quand l'environnement le permet |
+
+**État réel de la suite au 2026-10-17 (Phase A/B) :**
+
+- **Unitaires** : `Result`/`Failure` (codes stables, exhaustivité), modèles `Song`/`MediaStream` (lecture selon flux résolu, égalité de valeur). Pas encore : DTO→domaine, repli, annulation, lecteur, bibliothèque (Phase C/D, faute de `data/` et de lecteur).
+- **Repositories** : aucun — `lib/data/` n'existe pas encore.
+- **Widgets** : shell et navigation (4 branches, deep links, 404, cibles ≥ 44 px sémantiques), largeurs **360/800/1440 px** avec affordance contrainte par la largeur (NavigationBar < 600 px, NavigationRail ≥ 600 px), **texte long : libellés et titres vérifiés en chaîne complète** (`find.text`) sans `RenderFlex` overflow ni `RenderParagraph.didExceedMaxLines` (pas d'ellipsis tronquante), clavier (`viewInsetsOf`), états `StateView` (chargement/vide/erreur, reduced motion, bouton ≥ 44 px), thème (contraste WCAG calculé, erreur ≠ or, OLED, tokens).
+- **Architecture** : garde d'imports de `lib/domain/` (sans HTTP/Drift/Flutter) + contrat `MusicCatalogRepository` sans écriture réseau et opérations présentes.
+- **Fournisseur / Intégration** : **non exécutés** (Phase C/D) — aucun test live n'est déclaré réussi.
 
 Aucun test n'est déclaré réussi sans sortie exécutée et consignée.
 

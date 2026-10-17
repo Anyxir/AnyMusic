@@ -20,7 +20,7 @@ Application musicale **Flutter** pour **Windows et Android** : recherche, lectur
 
 ## État du projet
 
-**Phase A/B en cours** (fondations et design system). À ce stade, le dépôt contient le squelette `flutter create` (écran de démonstration) et les briques de fondation en cours de construction. **Aucune fonctionnalité n'est disponible** : pas de recherche, pas de lecture audio, pas de bibliothèque, pas de lecteur. Rien n'est annoncé comme terminé tant qu'une sortie de test exécutée ne l'a pas prouvé.
+**Phase A/B en cours** (fondations et design system). À ce stade, le dépôt contient le shell de navigation réel — `lib/main.dart` avec `ProviderScope` + `MaterialApp.router` (GoRouter, quatre branches : Accueil, Recherche, Bibliothèque, Réglages) — les fondations typées (`lib/core/`, `lib/domain/`, `lib/shared/`) et quatre écrans squelette dans `lib/features/`, chacun réduit à un état vide honnête. Le dossier `lib/data/` n'existe pas encore (client réseau et base locale : Phases C et D). **Aucune fonctionnalité n'est disponible** : pas de recherche, pas de lecture audio, pas de bibliothèque, pas de lecteur, aucune intégration ListenFree. Rien n'est annoncé comme terminé tant qu'une sortie de test exécutée ne l'a pas prouvé.
 
 L'ordre des phases est décrit dans `docs/ARCHITECTURE.md` : A fondations, B design system, C intégration avec preuve d'écoute MP4/AAC, D application, E fiabilisation.
 
