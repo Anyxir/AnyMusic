@@ -6,6 +6,13 @@
 > environnement. Aucun repli n'a été installé : la bascule documentée
 > `media_kit` (spec §8.3) exige une décision du commanditaire.
 >
+> **Contrôle discriminant (C4, §8.3) exécuté — H2 favorisée** : la même
+> lecture depuis un **fichier local** (11 149 065 octets, durée lue 286 s)
+> échoue **à l'identique** (position figée à 0 pendant 12 s, aucune
+> `PlayerException`). Le chemin distant (CDN/transport, H1) est écarté ;
+> c'est le moteur ou la pile audio de la machine qui ne joue rien. Voir
+> « Contrôle fichier local discriminant » ci-dessous.
+>
 > **Preuve Android : non exécutée (reportée par décision du commanditaire,
 > 2026-10-17)** — le périmètre de cette tâche était Windows seul.
 
@@ -27,6 +34,11 @@
 | `just_audio` | dépendance directe (runtime) | **0.10.6** (`direct main`) |
 | `just_audio_windows` | dépendance directe (runtime) | **0.2.3** (`direct main`) |
 | `integration_test` | dépendance directe (dev, package du **SDK Flutter**) — support d'exécution de la preuve sur appareil | `0.0.0 from sdk flutter` |
+
+> **Note de cadre** : l'ajout de `integration_test` à l'allowlist des
+> dépendances de développement de la garde (`_allowlistedDevDependencies`)
+> est un point de cadrage à **ratifier par le commanditaire en tâche 8** —
+> ce n'est pas une extension silencieuse de la liste approuvée.
 
 Transitives apparues avec les dépendances approuvées (aucune saisie directe) :
 `audio_session 0.2.4`, `just_audio_platform_interface 4.6.0`,
@@ -60,6 +72,12 @@ Failing tests:
   C:/AnyProject/AnyMusic/test/player/just_audio_gating_test.dart: gating tâche 6 — dépendances audio approuvées audio dependencies are declared as approved
 ```
 
+> **Note de cadre** : la ligne de pile `just_audio_gating_test.dart 81:9`
+> de ce cadre rouge correspond à la ligne **83** du fichier commité : le
+> post-rouge a ajouté la normalisation CRLF `trimRight()` ( commentaire +
+> `final line = rawLine.trimRight();` ), décalant l'`expect` de 2 lignes.
+> C'est le correctif documenté, pas une divergence de contenu.
+
 Vert **après** l'ajout des dépendances approuvées — sortie verbatim :
 
 ```
@@ -83,6 +101,12 @@ requêtes réelles) :
 ```
 flutter test -d windows --dart-define=LIVE_TESTS=true integration_test/playback_proof_test.dart
 ```
+
+> **Note de cadre** : seul le variant de harnais de l'exécution 3 (la
+> trajectoire 12 s, décisive) est le fichier commité
+> `integration_test/playback_proof_test.dart`. Les exécutions 1 et 2 ont
+> utilisé des variants intermédiaires du harnais, aujourd'hui non
+> conservés — seules leurs sorties console (verbatim ci-dessus) font foi.
 
 ### Exécution 1 — 21:42:15 UTC
 
@@ -204,6 +228,19 @@ Failing tests:
 
 Éléments **écartés** (vérifiés dans les sources des paquets installés et sur la machine) :
 
+- **Canal d'erreur du plugin non câblé : écarté — diagnostic le plus fort.**
+  `just_audio_windows` 0.2.3 branche explicitement les événements d'échec
+  WinRT : `MediaPlayer.MediaFailed`
+  (`windows/player.hpp:178-204`) et `MediaPlaybackItem.ItemFailed`
+  (`:211-240`). Chacun écrit **à la fois** sur la stderr native
+  (`std::cerr << "[just_audio_windows] Media error: …"` / `"Item error: …"`,
+  lignes 182 et 217) **et** sur le canal d'erreur Dart côté client
+  (`event_sink_->Error(code, …)`, lignes 203 et 239 → `errorStream` côté
+  Dart). Sur les 3 exécutions verbatim ci-dessus, **aucune** ligne
+  `[just_audio_windows] Media error:` ni `Item error:` n'apparaît, et
+  `errorStream` n'a émis aucune `PlayerException` : **WinRT lui-même n'a
+  jamais levé d'événement d'échec**. L'hypothèse « le plugin n'a pas
+  câblé le canal d'erreur » est donc fermée.
 - `audio_session` bloquant : écarté — sur Windows, `setActive(true)` retourne
   `true` inconditionnellement (source `audio_session-0.2.4/lib/src/core.dart`,
   branche `return true`).
@@ -239,3 +276,102 @@ la spec §8.3 :
 Vérifications hors-ligne restantes vertes au moment du commit :
 `flutter analyze` → `No issues found!` ; `flutter test` (suite complète,
 hors preuve vivante) → `00:08 +103: All tests passed!`.
+
+## Contrôle fichier local discriminant (C4, §8.3) — 2026-10-17 23:21:58 UTC
+
+**Question** : l'échec vient-il du flux distant (H1 : source/transport
+Media Foundation × CDN ListenFree) ou bien le moteur/l'environnement
+échoue-t-il sur **toute** lecture (H2 : moteur ou pile audio de la
+machine) ? Contrôle : **même moteur `just_audio` approuvé**, mêmes
+assertions que la preuve, mais lecture depuis un **fichier local** — le
+même MP4 téléchargé une seule fois.
+
+**Sobriété (C2)** : exactement **2 requêtes** pour cette exécution —
+(1) 1 appel catalogue `GET /songs/WQhKX4KX` (repli borné du client),
+(2) **1 seul GET complet** du flux 320 kbps `.mp4` (HTTP 200,
+11 149 065 octets), écrit tel quel dans `Directory.systemTemp`. Aucune
+boucle de retry, aucun autre endpoint, aucune re-télécharge. Hors
+drapeau `LIVE_TESTS`, le test est `skip` avec sa raison explicite :
+exécution de contrôle hors-ligne confirmée `All tests skipped.` (aucun
+appel réseau).
+
+Fichier : `integration_test/playback_local_control_test.dart` (nouveau).
+Commande (seule autorisée à émettre des requêtes réelles) :
+
+```
+flutter test -d windows --dart-define=LIVE_TESTS=true integration_test/playback_local_control_test.dart
+```
+
+Sortie verbatim (exécution unique, 2026-10-17 23:21 UTC) :
+
+```
+00:00 +0: loading C:/AnyProject/AnyMusic/integration_test/playback_local_control_test.dart
+Building Windows application...                                    17,5s
+√ Built build\windows\x64\runner\Debug\anymusic.exe
+00:00 +0: controle C4: lecture mp4/aac depuis fichier local sur windows
+[controle] flux résolu: 320kbps (320 kbps déclarés, conteneur mp4)
+[controle] GET flux: HTTP 200, 11149065 octets
+[controle] fichier local: C:\Users\akram\AppData\Local\Temp\anymusic_controle_c4_1792279276777.mp4 (11149065 octets)
+[controle] durée lue par le moteur: 286 s
+[controle] PlayerState: playing=false, processing=ProcessingState.ready
+[controle] PlayerState: playing=true, processing=ProcessingState.ready
+[controle] PlayerState: playing=false, processing=ProcessingState.ready
+[controle] t+1s: position=0:00:00.000000, bufferedPosition=0:00:00.000000, playing=false, processing=ProcessingState.ready
+[controle] t+2s: position=0:00:00.000000, bufferedPosition=0:00:00.000000, playing=false, processing=ProcessingState.ready
+[controle] t+3s: position=0:00:00.000000, bufferedPosition=0:00:00.000000, playing=false, processing=ProcessingState.ready
+[controle] t+4s: position=0:00:00.000000, bufferedPosition=0:00:00.000000, playing=false, processing=ProcessingState.ready
+[controle] t+5s: position=0:00:00.000000, bufferedPosition=0:00:00.000000, playing=false, processing=ProcessingState.ready
+[controle] t+6s: position=0:00:00.000000, bufferedPosition=0:00:00.000000, playing=false, processing=ProcessingState.ready
+[controle] t+7s: position=0:00:00.000000, bufferedPosition=0:00:00.000000, playing=false, processing=ProcessingState.ready
+[controle] t+8s: position=0:00:00.000000, bufferedPosition=0:00:00.000000, playing=false, processing=ProcessingState.ready
+[controle] t+9s: position=0:00:00.000000, bufferedPosition=0:00:00.000000, playing=false, processing=ProcessingState.ready
+[controle] t+10s: position=0:00:00.000000, bufferedPosition=0:00:00.000000, playing=false, processing=ProcessingState.ready
+[controle] t+11s: position=0:00:00.000000, bufferedPosition=0:00:00.000000, playing=false, processing=ProcessingState.ready
+[controle] t+12s: position=0:00:00.000000, bufferedPosition=0:00:00.000000, playing=false, processing=ProcessingState.ready
+00:13 +0 -1: controle C4: lecture mp4/aac depuis fichier local sur windows [E]
+  Expected: true
+    Actual: <false>
+  après 12 s d'observation, le lecteur doit encore être en lecture (jamais redescendu ni réinitialisé)
+  
+  package:matcher                                                                                              expect
+  package:flutter_test/src/widget_tester.dart 473:18                                                           expect
+  integration_test\playback_local_control_test.dart 196:7                                                      main.<fn>
+  ===== asynchronous gap ===========================
+  package:stream_channel                                                                                       _GuaranteeSink.add
+  c:/Users/akram/AppData/Local/Temp/flutter_tools.4a24e2aa/flutter_test_listener.d5e304c0/listener.dart 56:22  main.<fn>
+  
+00:13 +0 -1: (tearDownAll)
+00:13 +0 -1: Some tests failed.
+
+Failing tests:
+  C:/AnyProject/AnyMusic/integration_test/playback_local_control_test.dart: controle C4: lecture mp4/aac depuis fichier local sur windows
+```
+
+### Résultat du contrôle, assertion par assertion
+
+| Étape (identique à la preuve) | Résultat du contrôle local |
+|---|---|
+| 1. Résolution réelle → `container == 'mp4'`, URL https | **RÉUSSIE** (320 kbps). |
+| 2. GET unique → octets > 0, taille réelle journalisée | **RÉUSSIE** : HTTP 200, **11 149 065 octets**, fichier local de taille identique. |
+| 3. `setFilePath` sans panne, fichier monté | **RÉUSSIE** : `processingState == ready`, aucune `PlayerException`, durée lue **286 s** — le fichier local est compris par Media Foundation, exactement comme le flux distant. |
+| 4. Position qui progresse (> 1 s après ≥ 3 s) et lecture active à 12 s | **ÉCHOUÉE** : même signature qu'avec le CDN — clignotement `Playing` puis `playing=false` dès t+1 s ; `position` **et** `bufferedPosition` figées à **0** pendant 12 s. Échec de l'assertion « le lecteur doit encore être en lecture » (`playback_local_control_test.dart 196:7`). |
+| 5. pause fige / reprise repart | Non atteinte (échec de l'étape 4 en amont). |
+| 6. `seek(30 s)` ± 5 s | Non atteinte (idem). |
+| 7. Aucune panne (canaux réels) | Aucune `PlayerException` sur `errorStream`, aucune exception `play()`, aucune ligne `[just_audio_windows] Media error:`/`Item error:` — échec **silencieux**, à l'identique du flux distant. |
+
+### Verdict du contrôle
+
+**H2 favorisée.** Avec un fichier local de 11 149 065 octets (aucun
+réseau, aucune redirection, aucun transport distant), le moteur approuvé
+reproduit **exactement** la défaillance observée sur le flux CDN :
+`ready` + durée 286 s, clignotement `Playing` de ~1 ms, position (et
+bufferedPosition) remises à 0 puis figées sur toute la fenêtre
+d'observation, sans aucun événement d'échec WinRT. Le chemin
+source/transport distant (H1) est donc **écarté** comme cause : c'est le
+moteur ou la pile audio de la machine (ASIOVADPRO/VB-Cable) qui
+n'accomplit aucune lecture, quelle que soit la source.
+
+**bascule media_kit : accord du commanditaire requis** — rien n'est
+installé ici (`media_kit` absent de `pubspec.yaml`/`pubspec.lock`) ; ce
+contrôle fournit au commanditaire la donnée discriminante qui justifie
+la décision (toujours `BLOCKED` pour la preuve C4 en l'état).
