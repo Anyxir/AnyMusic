@@ -1,0 +1,170 @@
+import 'package:anymusic/core/theme/anymusic_theme.dart';
+import 'package:anymusic/core/theme/app_tokens.dart';
+import 'package:anymusic/shared/widgets/glass_surface.dart';
+import 'package:anymusic/shared/widgets/state_view.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import '../../helpers/app.dart';
+
+/// Jetons du thème standard : les composants ne lisent que par eux, le test
+/// confronte les mêmes valeurs à ce que le widget a réellement peint.
+AnymusicTokens tokensOfStandardTheme() =>
+    buildAnymusicTheme(AnymusicAppearance.standard).extension<AnymusicTokens>()!;
+
+void main() {
+  testWidgets('error: message non vide, onRetry invoqué une seule fois, cible >= 44px', (
+    t,
+  ) async {
+    var calls = 0;
+    await t.pumpWidget(app(StateView.error(message: 'No connection', onRetry: () => calls++)));
+    expect(find.text('No connection'), findsOneWidget);
+    final btn = find.byType(ElevatedButton);
+    final size = t.getSize(btn);
+    expect(size.height, greaterThanOrEqualTo(44));
+    await t.tap(btn);
+    expect(calls, 1);
+    // sémantique : le nœud du bouton est exposé, avec le rôle button.
+    final semantics = t.getSemantics(btn);
+    expect(semantics, isNotNull);
+    expect(semantics.flagsCollection.isButton, isTrue);
+  });
+
+  testWidgets('empty: titre visible, action absente si non fournie', (t) async {
+    await t.pumpWidget(app(const StateView.empty(title: 'No favorites yet')));
+    expect(find.text('No favorites yet'), findsOneWidget);
+    expect(find.byType(ElevatedButton), findsNothing);
+  });
+
+  testWidgets('empty avec action: bouton >= 44 px et un seul tap attendu', (t) async {
+    var taps = 0;
+    await t.pumpWidget(
+      app(StateView.empty(title: 'Empty', action: () => taps++, actionLabel: 'Refresh')),
+    );
+    await t.tap(find.byType(ElevatedButton));
+    expect(taps, 1);
+    expect(t.getSize(find.byType(ElevatedButton)).height, greaterThanOrEqualTo(44));
+  });
+
+  testWidgets('loading: indicateur animé par défaut, anneau statique si disableAnimations', (
+    t,
+  ) async {
+    await t.pumpWidget(app(const StateView.loading(label: 'Loading…')));
+    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+    expect(find.text('Loading…'), findsOneWidget);
+
+    await t.pumpWidget(
+      app(
+        const MediaQuery(
+          data: MediaQueryData(disableAnimations: true),
+          child: Directionality(
+            textDirection: TextDirection.ltr,
+            child: StateView.loading(label: 'Loading…'),
+          ),
+        ),
+      ),
+    );
+    // aucune animation sous reduced-motion
+    expect(find.byType(CircularProgressIndicator), findsNothing);
+    expect(find.byKey(const Key('static-loading-indicator')), findsOneWidget);
+    expect(find.text('Loading…'), findsOneWidget);
+  });
+
+  testWidgets('reduced motion: durationFast ramenée à 0 ms par disableAnimations', (t) async {
+    final fast = tokensOfStandardTheme().durationFast;
+    final switcher = find.descendant(
+      of: find.byType(StateView),
+      matching: find.byType(AnimatedSwitcher),
+    );
+
+    await t.pumpWidget(app(const StateView.loading()));
+    expect(t.widget<AnimatedSwitcher>(switcher).duration, fast);
+
+    await t.pumpWidget(
+      app(
+        const MediaQuery(
+          data: MediaQueryData(disableAnimations: true),
+          child: StateView.loading(),
+        ),
+      ),
+    );
+    expect(t.widget<AnimatedSwitcher>(switcher).duration, Duration.zero);
+  });
+
+  testWidgets('changement d\'état en motion normale: fondu de durationFast', (t) async {
+    Widget tree({required bool disableAnimations, required Widget child}) =>
+        app(MediaQuery(data: MediaQueryData(disableAnimations: disableAnimations), child: child));
+
+    await t.pumpWidget(
+      tree(disableAnimations: false, child: const StateView.loading(label: 'Loading…')),
+    );
+    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+
+    await t.pumpWidget(
+      tree(disableAnimations: false, child: const StateView.error(message: 'No connection')),
+    );
+    await t.pump(const Duration(milliseconds: 20));
+    // Le fondu (durationFast = 150 ms) garde l'ancien état en vie : la
+    // transition existe réellement, elle n'est pas écrêtée à zéro.
+    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+
+    await t.pumpAndSettle();
+    expect(find.byType(CircularProgressIndicator), findsNothing);
+    expect(find.text('Loading…'), findsNothing);
+    expect(find.text('No connection'), findsOneWidget);
+  });
+
+  testWidgets('changement d\'état sous reduced motion: plus aucun résidu de transition', (
+    t,
+  ) async {
+    Widget tree({required bool disableAnimations, required Widget child}) =>
+        app(MediaQuery(data: MediaQueryData(disableAnimations: disableAnimations), child: child));
+
+    await t.pumpWidget(
+      tree(disableAnimations: true, child: const StateView.loading(label: 'Loading…')),
+    );
+    // Sous reduced-motion le chargement est déjà un anneau statique.
+    expect(find.byKey(const Key('static-loading-indicator')), findsOneWidget);
+    expect(find.byType(CircularProgressIndicator), findsNothing);
+
+    await t.pumpWidget(
+      tree(disableAnimations: true, child: const StateView.error(message: 'No connection')),
+    );
+    await t.pump(const Duration(milliseconds: 20));
+    // Durée 0 ms : l'ancien état a disparu dans le même frame, sans fondu.
+    expect(find.byKey(const Key('static-loading-indicator')), findsNothing);
+    expect(find.text('Loading…'), findsNothing);
+    expect(find.text('No connection'), findsOneWidget);
+  });
+
+  testWidgets('GlassSurface: clip + bordure hairline, sans blur plein écran', (t) async {
+    await t.pumpWidget(app(const GlassSurface(child: SizedBox(width: 40, height: 40))));
+
+    final clipFinder = find.byType(ClipRRect);
+    expect(clipFinder, findsOneWidget);
+
+    final tokens = tokensOfStandardTheme();
+    final clip = t.widget<ClipRRect>(clipFinder);
+    expect(clip.borderRadius, BorderRadius.circular(tokens.radiusMd));
+
+    final box = t.widget<DecoratedBox>(
+      find.descendant(of: clipFinder, matching: find.byType(DecoratedBox)),
+    );
+    final decoration = box.decoration as BoxDecoration;
+    expect(decoration.border?.top.color, tokens.hairlineBorder);
+    expect(decoration.border?.top.width, 1); // filet, pas un trait gras
+    expect(decoration.color, tokens.surfaceGlass);
+
+    // Pas de BackdropFilter par défaut : la surface ne floute jamais
+    // l'arrière-plan de la fenêtre, a fortiori en plein écran.
+    expect(find.byType(BackdropFilter), findsNothing);
+  });
+
+  testWidgets('GlassSurface blur: le flou est borné à la surface par le ClipRRect', (t) async {
+    await t.pumpWidget(app(const GlassSurface(blur: true, child: SizedBox(width: 40, height: 40))));
+
+    final filterFinder = find.byType(BackdropFilter);
+    expect(filterFinder, findsOneWidget);
+    expect(find.descendant(of: find.byType(ClipRRect), matching: filterFinder), findsOneWidget);
+  });
+}

@@ -1,0 +1,177 @@
+import 'package:anymusic/core/theme/app_tokens.dart';
+import 'package:flutter/material.dart';
+
+/// États transitoires partagés par tous les écrans : chargement, vide, erreur.
+///
+/// Un seul composant pour les trois états garantit la même composition
+/// partout — centrement, espacements, cibles — et fait de [StateView.error]
+/// la seule porte des messages d'erreur côté UI.
+///
+/// Motion : les changements d'état se fondent en `tokens.durationFast`, réduits
+/// à 0 ms dès que `MediaQuery.disableAnimations` est actif (reduced motion) ;
+/// sous reduced motion l'indicateur de chargement n'est de toute façon pas
+/// animé — c'est un anneau statique.
+class StateView extends StatelessWidget {
+  /// Chargement : indicateur animé et libellé optionnel ; anneau statique
+  /// (jamais d'animation) sous reduced-motion.
+  const StateView.loading({super.key, this.label})
+    : _kind = _StateViewKind.loading,
+      title = null,
+      message = null,
+      action = null,
+      actionLabel = null;
+
+  /// État vide : titre, message optionnel, action optionnelle.
+  const StateView.empty({
+    super.key,
+    required this.title,
+    this.message,
+    this.action,
+    this.actionLabel,
+  }) : assert(
+         action == null || actionLabel != null,
+         'StateView.empty : actionLabel est requis dès que action est fourni.',
+       ),
+       _kind = _StateViewKind.empty,
+       label = null;
+
+  /// Erreur : [message] est le texte affiché ; bouton « Réessayer » seulement
+  /// si [onRetry] est fourni — aucun bouton, donc aucune fausse promesse.
+  const StateView.error({
+    super.key,
+    required this.message,
+    VoidCallback? onRetry,
+  }) : _kind = _StateViewKind.error,
+       label = null,
+       title = null,
+       action = onRetry,
+       actionLabel = null;
+
+  /// Libellé sous l'indicateur de chargement.
+  final String? label;
+
+  /// Titre de l'état vide.
+  final String? title;
+
+  /// Message secondaire (vide) ou message d'erreur (erreur).
+  final String? message;
+
+  /// Action secondaire (vide) ou nouvelle tentative (erreur).
+  final VoidCallback? action;
+
+  /// Libellé de [action] ; obligatoire avec une action dans l'état vide.
+  final String? actionLabel;
+
+  /// Seule copie écrite en dur du composant : libellé de repli du bouton de
+  /// nouvelle tentative, à emmener dans la table de chaînes dès que l'app est
+  /// localisée.
+  static const String _retryLabel = 'Retry';
+
+  final _StateViewKind _kind;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = AnymusicTokens.of(context);
+    // Reduced motion : toute animation du composant s'écroule à 0 ms.
+    final motion = MediaQuery.disableAnimationsOf(context)
+        ? Duration.zero
+        : tokens.durationFast;
+    return Center(
+      child: Padding(
+        padding: EdgeInsets.all(tokens.spaceLg),
+        child: AnimatedSwitcher(duration: motion, child: _body(context)),
+      ),
+    );
+  }
+
+  /// Le corps porte la clé de l'état : deux États consécutifs occupent la même
+  /// position dans l'arbre, c'est cette clé qui déclenche le fondu de
+  /// [AnimatedSwitcher] — un rebuild du même état, lui, ne rejoue rien.
+  Widget _body(BuildContext context) {
+    final tokens = AnymusicTokens.of(context);
+    final textTheme = Theme.of(context).textTheme;
+    return switch (_kind) {
+      _StateViewKind.loading => _loadingBody(context, tokens, textTheme),
+      _StateViewKind.empty => _emptyBody(tokens, textTheme),
+      _StateViewKind.error => _errorBody(tokens, textTheme),
+    };
+  }
+
+  Widget _loadingBody(BuildContext context, AnymusicTokens tokens, TextTheme textTheme) {
+    // Sous reduced-motion, aucune animation : un anneau d'or immobile tient
+    // lieu d'indicateur, à la même place et de la même taille.
+    final indicator = MediaQuery.disableAnimationsOf(context)
+        ? SizedBox(
+            key: const Key('static-loading-indicator'),
+            width: tokens.spaceXl,
+            height: tokens.spaceXl,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                border: Border.all(color: tokens.goldAccent),
+              ),
+            ),
+          )
+        : const CircularProgressIndicator();
+    return Column(
+      key: const ValueKey<_StateViewKind>(_StateViewKind.loading),
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        indicator,
+        if (label != null) ...[
+          SizedBox(height: tokens.spaceMd),
+          Text(label!, style: textTheme.bodyMedium?.copyWith(color: tokens.textSecondary)),
+        ],
+      ],
+    );
+  }
+
+  Widget _emptyBody(AnymusicTokens tokens, TextTheme textTheme) {
+    return Column(
+      key: const ValueKey<_StateViewKind>(_StateViewKind.empty),
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(title!, style: textTheme.titleLarge?.copyWith(color: tokens.textPrimary)),
+        if (message != null) ...[
+          SizedBox(height: tokens.spaceSm),
+          Text(message!, style: textTheme.bodyMedium?.copyWith(color: tokens.textSecondary)),
+        ],
+        if (action != null) ...[
+          SizedBox(height: tokens.spaceLg),
+          _actionButton(),
+        ],
+      ],
+    );
+  }
+
+  Widget _errorBody(AnymusicTokens tokens, TextTheme textTheme) {
+    return Column(
+      key: const ValueKey<_StateViewKind>(_StateViewKind.error),
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(message!, style: textTheme.bodyLarge?.copyWith(color: tokens.errorColor)),
+        if (action != null) ...[
+          SizedBox(height: tokens.spaceLg),
+          _actionButton(),
+        ],
+      ],
+    );
+  }
+
+  /// Cible interactive unique du composant : rôle `button` explicite pour le
+  /// lecteur d'écran et plancher de cible ≥ 44 px — `tapTargetSize: padded`
+  /// impose `kMinInteractiveDimension` (48 px) sur toutes les plateformes,
+  /// y compris le desktop qui passerait sinon en `shrinkWrap`.
+  Widget _actionButton() {
+    return Semantics(
+      button: true,
+      child: ElevatedButton(
+        onPressed: action,
+        style: ElevatedButton.styleFrom(tapTargetSize: MaterialTapTargetSize.padded),
+        child: Text(actionLabel ?? _retryLabel),
+      ),
+    );
+  }
+}
+
+enum _StateViewKind { loading, empty, error }
