@@ -41,6 +41,10 @@ dependencies:
   http: ^1.6.0
   just_audio: 0.10.6
   just_audio_windows: 0.2.3
+  # Repli moteur documenté (spec §8.1/§8.3), autorisé par le commanditaire
+  # après la défaillance de la preuve C4 sur le moteur approuvé.
+  media_kit: 1.2.6
+  media_kit_libs_audio: 1.0.7
 
 dev_dependencies:
   flutter_test:

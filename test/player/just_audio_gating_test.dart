@@ -11,7 +11,8 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 
 /// Seules les dépendances de runtime autorisées (Phase A + les deux audio
-/// approuvées de la tâche 6). Toute autre clé fait échouer la garde.
+/// approuvées de la tâche 6 + le repli `media_kit` approuvé par le
+/// commanditaire, spec §8.1/§8.3). Toute autre clé fait échouer la garde.
 const List<String> _allowlistedDependencies = [
   'cupertino_icons',
   'drift',
@@ -22,6 +23,8 @@ const List<String> _allowlistedDependencies = [
   'http',
   'just_audio',
   'just_audio_windows',
+  'media_kit',
+  'media_kit_libs_audio',
 ];
 
 /// Seules les dépendances de développement autorisées (`integration_test` :
@@ -33,10 +36,15 @@ const List<String> _allowlistedDevDependencies = [
 ];
 
 /// Dépendances audio approuvées par le commanditaire, au cadrage exact
-/// imposé par le plan (aucune autre version n'est acceptée).
+/// imposé par le plan (aucune autre version n'est acceptée) — moteur
+/// approuvé (`just_audio` + `just_audio_windows`) **et** repli documenté
+/// `media_kit` (spec §8.3, explicitement autorisé après la défaillance
+/// de la preuve C4 sur le moteur approuvé).
 const Map<String, String> _approvedAudioDependencies = {
   'just_audio': '0.10.6',
   'just_audio_windows': '0.2.3',
+  'media_kit': '1.2.6',
+  'media_kit_libs_audio': '1.0.7',
 };
 
 /// Porte partagée avec `integration_test/playback_proof_test.dart`, qui
@@ -46,6 +54,11 @@ const bool kLiveTestsEnabled = bool.fromEnvironment('LIVE_TESTS');
 
 /// Fichier de preuve vivante, vérifié dans son état commité.
 const String _proofFilePath = 'integration_test/playback_proof_test.dart';
+
+/// Fichier de preuve vivante du repli `media_kit` (C4, même discipline de
+/// gate que la preuve du moteur approuvé).
+const String _mediaKitProofFilePath =
+    'integration_test/playback_proof_media_kit_test.dart';
 
 /// Clés de la section [sectionName] de `pubspec.yaml`, avec leur valeur
 /// brute. Analyse textuelle par indentation : aucune dépendance de parsing
@@ -115,25 +128,30 @@ void main() {
     });
 
     test('live proof file declares its LIVE_TESTS gate', () {
-      // Le fichier de preuve est écrit à l'étape 5 de la même tâche : la
-      // garde se renforce dès qu'il existe (elle échoue alors sur tout
-      // fichier qui n'exprimerait pas le gate LIVE_TESTS + son skip).
-      final proofFile = File(_proofFilePath);
-      if (!proofFile.existsSync()) return;
+      // Les fichiers de preuve vivante sont écrits à l'étape 5 de la même
+      // tâche : la garde se renforce dès qu'ils existent (elle échoue alors
+      // sur tout fichier qui n'exprimerait pas le gate LIVE_TESTS + son
+      // skip). La preuve du moteur approuvé (`just_audio`) garde ses
+      // assertions ; la preuve du repli `media_kit` est soumise à la
+      // même discipline.
+      for (final path in [_proofFilePath, _mediaKitProofFilePath]) {
+        final proofFile = File(path);
+        if (!proofFile.existsSync()) continue;
 
-      final source = proofFile.readAsStringSync();
-      expect(
-        source,
-        contains("bool.fromEnvironment('LIVE_TESTS')"),
-        reason: 'la preuve vivante doit lire la porte LIVE_TESTS',
-      );
-      expect(
-        source,
-        contains('skip:'),
-        reason:
-            "la preuve vivante doit se déclarer skip sans le drapeau "
-            "(avec sa raison explicite)",
-      );
+        final source = proofFile.readAsStringSync();
+        expect(
+          source,
+          contains("bool.fromEnvironment('LIVE_TESTS')"),
+          reason: 'la preuve vivante ($path) doit lire la porte LIVE_TESTS',
+        );
+        expect(
+          source,
+          contains('skip:'),
+          reason:
+              "la preuve vivante ($path) doit se déclarer skip sans le "
+              'drapeau (avec sa raison explicite)',
+        );
+      }
     });
   });
 }

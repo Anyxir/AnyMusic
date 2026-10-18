@@ -1,10 +1,12 @@
 # Preuve d'écoute MP4/AAC réelle sur Windows (C4) — Phase C, tâche 6
 
-> **Verdict : PREUVE ÉCHOUÉE → `BLOCKED`** — le moteur approuvé
-> `just_audio` 0.10.6 + `just_audio_windows` 0.2.3 (WinRT MediaPlayer) ne
-> fait pas progresser la position sur le flux réel ListenFree dans cet
-> environnement. Aucun repli n'a été installé : la bascule documentée
-> `media_kit` (spec §8.3) exige une décision du commanditaire.
+> **Verdict du moteur approuvé : PREUVE ÉCHOUÉE → `BLOCKED`** — le moteur
+> approuvé `just_audio` 0.10.6 + `just_audio_windows` 0.2.3 (WinRT
+> MediaPlayer) ne fait pas progresser la position sur le flux réel
+> ListenFree dans cet environnement. **Décision du commanditaire (suite) :
+> le repli documenté `media_kit` (spec §8.3) a été autorisé, installé, et la
+> preuve C4 a été ré-exécutée avec succès — voir « Repli documenté
+> `media_kit` … » en fin de document (remote PASSED / local PASSED).**
 >
 > **Contrôle discriminant (C4, §8.3) exécuté — H2 favorisée** : la même
 > lecture depuis un **fichier local** (11 149 065 octets, durée lue 286 s)
@@ -383,3 +385,284 @@ n'accomplit aucune lecture, quelle que soit la source.
 installé ici (`media_kit` absent de `pubspec.yaml`/`pubspec.lock`) ; ce
 contrôle fournit au commanditaire la donnée discriminante qui justifie
 la décision (toujours `BLOCKED` pour la preuve C4 en l'état).
+
+> **Suite : accord rendu.** Le commanditaire a autorisé l'installation du
+> repli documenté `media_kit` 1.2.6 + `media_kit_libs_audio` 1.0.7 ; il a
+> été installé et la preuve C4 ré-exécutée avec succès (voir la section
+> finale « Repli documenté `media_kit` »).
+
+## Repli documenté `media_kit` installé, preuve C4 ré-exécutée — 2026-10-17 23:39 → 23:59 UTC
+
+> **Verdict du repli : PREUVE C4 RÉUSSIE — remote `PASSED`, local `PASSED`.**
+> Le même harnais, les mêmes assertions, la même machine, le même flux et le
+> même fichier : seul le moteur change (`just_audio` → `media_kit`) et seul le
+> verdict change (`FAILED` ×4 → `PASSED` ×2). **Le résultat soutient H2 au
+> niveau moteur : WinRT MediaPlayer / Media Foundation de
+> `just_audio_windows` 0.2.3 est en cause** (détail dans « Lecture du
+> résultat » ci-dessous).
+
+### Décision et dépendances installées (liste approuvée, cadrage exact)
+
+Autorisation explicite du commanditaire (repli de la spec §8.1/§8.3),
+exécutée **après** la défaillance du moteur approuvé (3 exécutions distant +
+1 contrôle local, tous `BLOCKED` ci-dessus) :
+
+| Dépendance | Rôle | Version verrouillée (pubspec.lock) |
+|---|---|---|
+| `media_kit` | dépendance directe (runtime) — moteur de repli (libmpv) | **1.2.6** (`direct main`) |
+| `media_kit_libs_audio` | dépendance directe (runtime) — bibliothèques natives audio | **1.0.7** (`direct main`) |
+
+Rien d'autre : `just_audio` 0.10.6 et `just_audio_windows` 0.2.3 **restent**
+déclarés (non retirés), `lib/main.dart` n'a pas été touché
+(`MediaKit.ensureInitialized()` est appelé dans le harnais de preuve, sous
+le drapeau `LIVE_TESTS`, avant toute création de `Player` — le câblage
+application viendra en phase ultérieure).
+
+Transitifs **nouveaux** dans `pubspec.lock` (aucune saisie directe) :
+`archive 4.5.2`, `image 4.12.0`, `media_kit_libs_android_audio 1.3.8`,
+`media_kit_libs_ios_audio 1.1.4`, `media_kit_libs_linux 1.2.1`,
+`media_kit_libs_macos_audio 1.1.4`, `media_kit_libs_windows_audio 1.0.9`,
+`posix 6.5.2`, `safe_local_storage 2.0.6`, `universal_platform 1.1.0`,
+`uri_parser 3.0.2`.
+
+Note de cadre (pas un endpoint du service) : à la compilation, le plugin
+`media_kit_libs_windows_audio` 1.0.9 télécharge **une seule fois** l'archive
+`mpv-dev-x86_64-20230924-git-652a1dd.7z` (5 392 413 octets, md5 vérifié par
+CMake) depuis les releases GitHub `media-kit/libmpv-win32-audio-build` ;
+elle est conservée dans `build/windows/x64/` (ignoré par git). Résultat
+observable : `libmpv-2.dll` (15 525 902 octets) empaqueté à côté de
+`anymusic.exe`, avec `media_kit_libs_windows_audio_plugin.dll` — c'est une
+dépendance de compilation, **pas** une requête vers le service (C2
+inchangé). Le registre de plugins Windows a été régénéré mécaniquement par
+`flutter pub get` (`windows/flutter/generated_plugins.cmake`,
+`windows/flutter/generated_plugin_registrant.cc`), sur le même modèle que
+le commit `1c5c92e` après l'ajout de `just_audio`.
+
+### Garde hors-ligne mise à jour (TDD : rouge avant / vert après)
+
+Fichier : `test/player/just_audio_gating_test.dart` — `media_kit` et
+`media_kit_libs_audio` ajoutés à `_allowlistedDependencies` **et** à
+`_approvedAudioDependencies` (cadrage exact `1.2.6` / `1.0.7`) ; les
+assertions `just_audio` sont **conservées à l'identique** ; la vérification
+du gate `LIVE_TESTS` des fichiers de preuve couvre désormais les deux
+harnais (preuve `just_audio` + preuve `media_kit`).
+
+**Rouge avant l'ajout au `pubspec.yaml`** (exécuté entre 23:39:43 et
+23:39:56 UTC, bornes vérifiées sur les mtimes des deux fichiers) — sortie
+verbatim :
+
+```
+00:00 +0: loading C:/AnyProject/AnyMusic/test/player/just_audio_gating_test.dart
+00:00 +0: gating tâche 6 — dépendances audio approuvées audio dependencies are declared as approved
+00:00 +0 -1: gating tâche 6 — dépendances audio approuvées audio dependencies are declared as approved [E]
+  Expected: '1.2.6'
+    Actual: <null>
+     Which: not an <Instance of 'String'>
+  pubspec.yaml doit déclarer media_kit: 1.2.6 (cadrage exact approuvé, aucune autre version)
+  
+  package:matcher                                     expect
+  package:flutter_test/src/widget_tester.dart 473:18  expect
+  test\player\just_audio_gating_test.dart 96:9        main.<fn>.<fn>
+  
+00:00 +0 -1: gating tâche 6 — dépendances audio approuvées live proof test is skipped without LIVE_TESTS
+00:00 +1 -1: gating tâche 6 — dépendances audio approuvées live proof file declares its LIVE_TESTS gate
+00:00 +2 -1: Some tests failed.
+
+Failing tests:
+  C:/AnyProject/AnyMusic/test/player/just_audio_gating_test.dart: gating tâche 6 — dépendances audio approuvées audio dependencies are declared as approved
+```
+
+> La seule ligne de pile `just_audio_gating_test.dart 96:9` est celle de
+> l'`expect` du cadrage exact (les assertions `just_audio` ne sont pas en
+> échec : leur clé du pubspec est toujours présente).
+
+**Vert après `flutter pub get`** (`pubspec.lock` réécrit à 23:40:08 UTC ;
+exécution située entre 23:40:08 et 23:46:20 UTC) — sortie verbatim :
+
+```
+00:00 +0: loading C:/AnyProject/AnyMusic/test/player/just_audio_gating_test.dart
+00:00 +0: gating tâche 6 — dépendances audio approuvées audio dependencies are declared as approved
+00:00 +1: gating tâche 6 — dépendances audio approuvées live proof test is skipped without LIVE_TESTS
+00:00 +2: gating tâche 6 — dépendances audio approuvées live proof file declares its LIVE_TESTS gate
+00:00 +3: All tests passed!
+```
+
+### Harnais ajouté : `integration_test/playback_proof_media_kit_test.dart` (nouveau)
+
+Deux tests dans un seul fichier, **assertions identiques** à
+`playback_proof_test.dart` / `playback_local_control_test.dart` (bornes de
+pause ramenées à 500 ms comme cadrage C4) :
+
+- **variante distant** : résolution réelle (1 requête catalogue) →
+  `Media(stream.url)` ouvert par libmpv ;
+- **variante local** : `Media(file:///…anymusic_controle_c4_cache.mp4)` —
+  **zéro requête réseau** (échec explicite si le cache est absent/vide) ;
+- gate : `skip` avec raison explicite sans `--dart-define=LIVE_TESTS=true`
+  (`MediaKit.ensureInitialized()` n'est alors même pas invoqué) ;
+- à chaque échantillon : `position`, `buffer` (tampon libmpv),
+  `playing`, `state` ; tous les `player.stream.error` sont collectés en
+  verbatim, les logs mpv de niveau `error`/`fatal` sont imprimés ;
+- le `Player` est fermé **au teardown**, après quoi l'absence totale d'erreur
+  est ré-assertée.
+
+### Exécution de la preuve media_kit — 1 exécution, 2 variantes, 0 échec
+
+Commande (seule autorisée à émettre des requêtes réelles) :
+
+```
+flutter test -d windows --dart-define=LIVE_TESTS=true integration_test/playback_proof_media_kit_test.dart
+```
+
+**Sobriété réseau (C2)** : exactement **1 requête catalogue**
+(`GET /songs/WQhKX4KX`, variante distant) **+ le flux CDN** ouvert par
+libmpv ; variante locale : fichier de cache de 11 149 065 octets → **0
+requête**. Une seule exécution réseau au total pour ce repli (aucune
+boucle, aucun autre endpoint). Hors drapeau : `skip` confirmé, **0 requête**.
+
+Horodatage exécution unique : **23:47:28 → 23:48:26 UTC**. Sortie verbatim
+(intégrale, les deux variantes) :
+
+```
+00:00 +0: loading C:/AnyProject/AnyMusic/integration_test/playback_proof_media_kit_test.dart
+Building Windows application...                                    20,9s
+√ Built build\windows\x64\runner\Debug\anymusic.exe
+00:00 +0: preuve C4 (media_kit): lecture mp4/aac reelle sur windows
+00:00 +0: loading C:/AnyProject/AnyMusic/integration_test/playback_proof_media_kit_test.dart
+media_kit: NativeReferenceHolder: Allocated 2274528705600
+00:00 +0: preuve C4 (media_kit): lecture mp4/aac reelle sur windows
+[media_kit][distant] flux résolu: 320kbps (320 kbps déclarés, conteneur mp4)
+[media_kit][distant] mpv error (media_kit): error: property not found _setProperty(osc, 1)
+[media_kit][distant] mpv error (lavf): Failed to create file cache.
+[media_kit][distant] durée lue par le moteur: 286 s (attendu 286 s +/- 5 s)
+[media_kit][distant] durée conforme à la cible +/- 5 s
+[media_kit][distant] t+1s: position=0:00:01.170117, buffer=0:04:46.464580, playing=true, state={playing: true, buffering: false, completed: false, duration: 0:04:46.503219}
+[media_kit][distant] t+2s: position=0:00:02.190116, buffer=0:04:46.464580, playing=true, state={playing: true, buffering: false, completed: false, duration: 0:04:46.503219}
+[media_kit][distant] t+3s: position=0:00:03.190158, buffer=0:04:46.464580, playing=true, state={playing: true, buffering: false, completed: false, duration: 0:04:46.503219}
+[media_kit][distant] t+4s: position=0:00:04.140235, buffer=0:04:46.464580, playing=true, state={playing: true, buffering: false, completed: false, duration: 0:04:46.503219}
+[media_kit][distant] t+5s: position=0:00:05.140197, buffer=0:04:46.464580, playing=true, state={playing: true, buffering: false, completed: false, duration: 0:04:46.503219}
+[media_kit][distant] t+6s: position=0:00:06.160207, buffer=0:04:46.464580, playing=true, state={playing: true, buffering: false, completed: false, duration: 0:04:46.503219}
+[media_kit][distant] t+7s: position=0:00:07.160132, buffer=0:04:46.464580, playing=true, state={playing: true, buffering: false, completed: false, duration: 0:04:46.503219}
+[media_kit][distant] t+8s: position=0:00:08.180133, buffer=0:04:46.464580, playing=true, state={playing: true, buffering: false, completed: false, duration: 0:04:46.503219}
+[media_kit][distant] t+9s: position=0:00:09.200231, buffer=0:04:46.464580, playing=true, state={playing: true, buffering: false, completed: false, duration: 0:04:46.503219}
+[media_kit][distant] t+10s: position=0:00:10.170120, buffer=0:04:46.464580, playing=true, state={playing: true, buffering: false, completed: false, duration: 0:04:46.503219}
+[media_kit][distant] t+11s: position=0:00:11.200136, buffer=0:04:46.464580, playing=true, state={playing: true, buffering: false, completed: false, duration: 0:04:46.503219}
+[media_kit][distant] t+12s: position=0:00:12.190135, buffer=0:04:46.464580, playing=true, state={playing: true, buffering: false, completed: false, duration: 0:04:46.503219}
+[media_kit][distant] pause: 0:00:12.190135 puis 0:00:12.190135 (stable attendu)
+[media_kit][distant] reprise: 0:00:12.190135 -> 0:00:14.240236
+[media_kit][distant] après seek(30 s): 0:00:14.240236 puis position retenue 0:00:30.050497
+[media_kit][distant] verdict C4: lecture mp4/aac réelle confirmée avec media_kit sur windows
+00:17 +1: preuve C4 (media_kit): lecture fichier local mp4/aac (zero reseau)
+[media_kit][local] cache local: C:\Users\akram\AppData\Local\Temp\anymusic_controle_c4_cache.mp4 (11149065 octets) — aucune requête
+[media_kit][local] mpv error (media_kit): error: property not found _setProperty(osc, 1)
+[media_kit][local] mpv error (lavf): Failed to create file cache.
+[media_kit][local] durée lue par le moteur: 286 s (attendu 286 s +/- 5 s)
+[media_kit][local] durée conforme à la cible +/- 5 s
+[media_kit][local] t+1s: position=0:00:00.820138, buffer=0:04:46.464580, playing=true, state={playing: true, buffering: false, completed: false, duration: 0:04:46.503219}
+[media_kit][local] t+2s: position=0:00:01.820136, buffer=0:04:46.464580, playing=true, state={playing: true, buffering: false, completed: false, duration: 0:04:46.503219}
+[media_kit][local] t+3s: position=0:00:02.829234, buffer=0:04:46.464580, playing=true, state={playing: true, buffering: false, completed: false, duration: 0:04:46.503219}
+[media_kit][local] t+4s: position=0:00:03.840118, buffer=0:04:46.464580, playing=true, state={playing: true, buffering: false, completed: false, duration: 0:04:46.503219}
+[media_kit][local] t+5s: position=0:00:04.860182, buffer=0:04:46.464580, playing=true, state={playing: true, buffering: false, completed: false, duration: 0:04:46.503219}
+[media_kit][local] t+6s: position=0:00:05.860158, buffer=0:04:46.464580, playing=true, state={playing: true, buffering: false, completed: false, duration: 0:04:46.503219}
+[media_kit][local] t+7s: position=0:00:06.880183, buffer=0:04:46.464580, playing=true, state={playing: true, buffering: false, completed: false, duration: 0:04:46.503219}
+[media_kit][local] t+8s: position=0:00:07.880234, buffer=0:04:46.464580, playing=true, state={playing: true, buffering: false, completed: false, duration: 0:04:46.503219}
+[media_kit][local] t+9s: position=0:00:08.850133, buffer=0:04:46.464580, playing=true, state={playing: true, buffering: false, completed: false, duration: 0:04:46.503219}
+[media_kit][local] t+10s: position=0:00:09.830221, buffer=0:04:46.464580, playing=true, state={playing: true, buffering: false, completed: false, duration: 0:04:46.503219}
+[media_kit][local] t+11s: position=0:00:10.870133, buffer=0:04:46.464580, playing=true, state={playing: true, buffering: false, completed: false, duration: 0:04:46.503219}
+[media_kit][local] t+12s: position=0:00:11.850208, buffer=0:04:46.464580, playing=true, state={playing: true, buffering: false, completed: false, duration: 0:04:46.503219}
+[media_kit][local] pause: 0:00:11.850208 puis 0:00:11.850208 (stable attendu)
+[media_kit][local] reprise: 0:00:11.850208 -> 0:00:13.940161
+[media_kit][local] après seek(30 s): 0:00:13.940161 puis position retenue 0:00:30.085792
+[media_kit][local] verdict C4: lecture fichier local mp4/aac confirmée avec media_kit sur windows
+00:33 +2: (tearDownAll)
+00:33 +2: All tests passed!
+```
+
+Deux lignes mpv de niveau `error` apparaissent dans les **logs** (jamais
+dans `stream.error`, et sans effet sur le rendu) : `property not found
+_setProperty(osc, 1)` (option d'overlay vidéo sans objet sur une
+bibliothèque audio-only) et `lavf: Failed to create file cache.` (cache
+disque de libavformat refusé — le tampon mémoire atteint quand même
+4:46/4:46). La ligne `media_kit: NativeReferenceHolder: Allocated …` est
+une trace de débogage émise à la création du `Player`. Aucun des trois
+n'est un événement d'erreur du lecteur : la liste `stream.error` est vide à
+la fin de chaque variante **et** après `dispose()` (assertion du teardown).
+
+### Résultat assertion par assertion — les deux moteurs, mêmes assertions
+
+| Étape C4 (assertions identiques) | `just_audio` 0.10.6 + `just_audio_windows` 0.2.3 | `media_kit` 1.2.6 — variante **distant** | `media_kit` 1.2.6 — variante **local** |
+|---|---|---|---|
+| 1. Résolution réelle → `container == 'mp4'` | **RÉUSSIE** (3/3) | **RÉUSSIE** (320 kbps, mp4) | non applicable (cache local, 0 requête) |
+| 2. Montage sans panne, durée lue > 0 (≈ 286 s) | **RÉUSSIE** (286 s) | **RÉUSSIE** (286 s, écart 0 s) | **RÉUSSIE** (286 s, écart 0 s) |
+| 3. Position > 1 s après 12 s **et** lecture encore active | **ÉCHOUÉE** : position 0 s sur 12 mesures, `playing=false` (×4 exécutions) | **RÉUSSIE** : position **12,190 s**, `playing=true` à t+12 s | **RÉUSSIE** : position **11,850 s**, `playing=true` à t+12 s |
+| 4. `pause()` fige / reprise repart | Non atteinte (échec en amont) | **RÉUSSIE** : écart 0 ms sur 1,5 s ; reprise +2,050 s | **RÉUSSIE** : écart 0 ms sur 1,5 s ; reprise +2,090 s |
+| 5. `seek(30 s)` à ± 5 s | Non atteinte | **RÉUSSIE** : 30,050 s | **RÉUSSIE** : 30,086 s |
+| 6. Aucun événement d'erreur (canaux réels) | Aucune `PlayerException` — mais échec **silencieux** | **RÉUSSIE** : 0 `stream.error`, y compris après `dispose()` | idem |
+| **Verdict moteur** | **FAILED** (×4 exécutions : 3 distant + 1 local) | **PASSED** | **PASSED** |
+
+### Lecture du résultat : hypothèse soutenue
+
+- **H2 confirmée et localisée au moteur WinRT** : machine, fichier, flux,
+  résolution, assertions et horloge d'observation sont identiques ; **seul
+  le moteur change, seul le verdict change**. C'est la définition d'un
+  facteur discriminant : la défaillance est dans `just_audio_windows` 0.2.3
+  (WinRT `MediaPlayer` / Media Foundation) dans cet environnement, pas dans
+  le harnais ni dans les données.
+- **H1 (source/transport distant) définitivement écartée** : libmpv joue le
+  **flux CDN réel** de bout en bout (position 1 → 12 s, pause, reprise,
+  seek) : réseau, DNS, TLS, redirections et plage HTTP du CDN
+  fonctionnent.
+- **Pile audio de la machine (hypothèse n° 2, ASIOVADPRO/VB-Cable)
+  écartée** : le rendu de libmpv démarre et se stabilise sur la même
+  machine et le même périphérique par défaut ; si la pile audio était en
+  cause, media_kit échouerait aussi.
+- **Conséquence pour la suite** : la condition C4 Windows (lecture MP4/AAC
+  réelle, position qui progresse, pause/seek fonctionnels, aucune panne)
+  est **satisfaite avec le repli `media_kit`**. Le problème observé n'était
+  pas « machine-wide » : il est propre au moteur approuvé. Android reste
+  **non exécuté** (reporté par décision du commanditaire — hors périmètre).
+
+### Vérifications hors-lignes après exécution
+
+- `flutter analyze` (23:56:33 UTC) → verbatim : `No issues found! (ran in 5.5s)`.
+- Preuve **hors drapeau** : `flutter test integration_test/playback_proof_media_kit_test.dart`
+  (23:58:59 → 23:59:24 UTC, `EXIT=0`) → les deux tests `skip` avec leur
+  raison, sortie verbatim **intégrale** :
+
+```
+00:00 +0: loading C:/AnyProject/AnyMusic/integration_test/playback_proof_media_kit_test.dart
+Building Windows application...                                    20,5s
+√ Built build\windows\x64\runner\Debug\anymusic.exe
+00:00 +0: preuve C4 (media_kit): lecture mp4/aac reelle sur windows
+  Skip: LIVE_TESTS absent: preuve media_kit non executee (spec §10)
+00:00 +0 ~1: preuve C4 (media_kit): lecture fichier local mp4/aac (zero reseau)
+  Skip: LIVE_TESTS absent: preuve media_kit non executee (spec §10)
+00:00 +0 ~2: (tearDownAll)
+00:00 +0 ~2: All tests skipped.
+```
+
+  (La construction publie les DLL natives, mais **aucun** `Player` n'est
+  créé et **aucune** requête n'est émise : `MediaKit.ensureInitialized()`
+  est sous le drapeau. À la première construction du repli, le plugin
+  `media_kit_libs_windows_audio` émet un avertissement CMake **non
+  bloquant** — `CMake Warning (dev) … CMakeLists.txt:89
+  (add_custom_command) : Exactly one of PRE_BUILD, PRE_LINK, or POST_BUILD
+  must be given … Policy CMP0175 is not set` — la construction réussit.)
+
+- Suite complète (23:56:41 → 23:57:04 UTC, `flutter test`, 15 suites dont
+  la garde) → verbatim : `00:18 +103: All tests passed!` (exit 0).
+  Analyse du rapporteur JSON d'une exécution équivalente
+  (23:51:18 → 23:52:23 UTC) : 103 `testDone`, dont **3/3 `success` pour
+  `test/player/just_audio_gating_test.dart`** et 0 test sauvé. Par défaut
+  `flutter test` n'exécute que `test/**` : les fichiers
+  `integration_test/` (preuves vivantes) s'exécutent explicitement, et la
+  preuve media_kit y est `skip` hors drapeau — donc **jamais « réussie »
+  à vide**.
+
+### Verdict C4 après repli
+
+**Preuve C4 Windows : RÉUSSIE avec le repli `media_kit` 1.2.6 — remote
+`PASSED`, local `PASSED`.** L'enchaînement complet est désormais : moteur
+approuvé `FAILED` (distant ×3 + local ×1) → contrôle discriminant qui
+favorise H2 → repli documenté autorisé puis **réussi**. Le `BLOCKED`
+initial de ce document est attribuable à `just_audio_windows` 0.2.3, ni au
+réseau, ni au fichier, ni à la machine.
