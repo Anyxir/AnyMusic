@@ -72,11 +72,11 @@ Toute la connaissance du fournisseur vit dans `data/remote` ; `domain/` n'a **pa
 
 ## 6. Moteur audio — preuve et statut (Phase C — état réel)
 
-- **Preuve d'écoute exécutée hors-application**, dans `integration_test/` (aucun `Player` n'est créé par `lib/main.dart`) : `playback_proof_test.dart` (moteur approuvé `just_audio`), `playback_local_control_test.dart` (contrôle fichier local discriminant), `playback_proof_media_kit_test.dart` (repli). Tous gate `LIVE_TESTS` (skip avec raison hors drapeau).
+- **Preuve d'écoute exécutée hors-application**, dans `integration_test/` : `playback_proof_test.dart` et `playback_local_control_test.dart` (registres historiques du moteur approuvé `just_audio`, devenus **non exécutables** après son retrait — verdicts inchangés) et `playback_proof_media_kit_test.dart` (repli, exécutable). Tous gate `LIVE_TESTS` (skip avec raison hors drapeau).
 - **Verdict C4 Windows (spec §8.3), consigné verbatim `docs/phase-c/PLAYBACK_PROOF.md`** : le moteur approuvé `just_audio 0.10.6` + `just_audio_windows 0.2.3` (WinRT MediaPlayer) échoue sur cette machine (flux `ready`, durée 286 s lue, position figée à 0, échec silencieux — identique depuis un fichier local de 11 149 065 octets et avec la sortie matérielle Realtek comme défaut) ; le **repli documenté `media_kit 1.2.6` + `media_kit_libs_audio 1.0.7`** (accord explicite du commanditaire) réussit **remote et local** : position qui progresse (1,17 s → 12,19 s), pause figée, reprise, seek à 30,05 s, 0 erreur. **C4 Windows satisfaite via le repli documenté.**
-- **Les deux moteurs coexistent dans `pubspec.yaml`** (`just_audio`/`just_audio_windows` **non retirés**) ; le choix du moteur de production et son câblage sont une décision de la Phase D.
-- **Preuve Android : non exécutée — reportée par décision explicite du commanditaire** (2026-10-17). C4 Android reste à prouver avant toute construction par-dessus le lecteur sur cette plateforme.
-- `lib/main.dart` ne crée aucun `Player` ; `MediaKit.ensureInitialized()` n'est appelé que dans les harnais de preuve, sous le drapeau.
+- **Décision de câblage (Phase D) appliquée** : `just_audio`/`just_audio_windows` **retirés** de `pubspec.yaml` (défaillants sur cette machine, aucun n'a passé la moindre preuve) ; **`media_kit 1.2.6` + `media_kit_libs_audio 1.0.7` sont le moteur audio unique**. Garde `test/player/just_audio_gating_test.dart` retendue par un test nommé qui échoue si l'une des deux clés `just_audio` réapparaît.
+- **Preuve Android : non exécutée — reportée par décision explicite du commanditaire** (2026-10-17). C4 Android reste à prouver sur cette plateforme.
+- **Câblage application (Phase D, tâche 2)** : `lib/main.dart` appelle `MediaKit.ensureInitialized()` (idempotent) via le provider de composition ; le moteur est exposé par le contrat domaine `PlaybackEngine` (`lib/domain/repositories/playback_engine.dart`, sans import `media_kit`) et l'adaptateur `lib/data/audio/media_kit_playback_engine.dart`. Aucune lecture n'est déclenchée hors d'un geste utilisateur ; les preuves d'intégration restent gate `LIVE_TESTS`.
 
 ## 7. Gestion d'état — Riverpod
 
