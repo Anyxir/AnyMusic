@@ -81,6 +81,10 @@ class PlayerNotifier extends Notifier<PlayerState> {
   /// été demandé entre-temps) n'a aucun droit sur l'état ni sur le moteur.
   int _generation = 0;
 
+  /// Génération de la piste effectivement ouverte sur le moteur ; `null`
+  /// tant qu'aucune piste n'y a été ouverte.
+  int? _openGeneration;
+
   @override
   PlayerState build() {
     final engine = ref.read(playbackEngineProvider);
@@ -88,20 +92,29 @@ class PlayerNotifier extends Notifier<PlayerState> {
 
     // Les événements moteur sont les seules sources de position / durée /
     // lecture-pause / traitement / erreur : le contrôleur ne devine rien.
+    // Ils ne s'appliquent que si la piste ouverte sur le moteur est celle de
+    // la génération courante (_holdsCurrentTrack) : une piste supplantée par
+    // un changement de morceau n'a aucun droit sur le nouvel état.
     final subscriptions = <StreamSubscription<Object?>>[
-      engine.position.listen((value) => _update(position: value)),
-      engine.duration.listen((value) => _update(duration: value)),
+      engine.position.listen((value) {
+        if (_holdsCurrentTrack) _update(position: value);
+      }),
+      engine.duration.listen((value) {
+        if (_holdsCurrentTrack) _update(duration: value);
+      }),
       engine.playing.listen((value) {
+        if (!_holdsCurrentTrack) return;
         _playing = value;
         _playIntent = value;
         _update();
       }),
       engine.processingState.listen((value) {
+        if (!_holdsCurrentTrack) return;
         _processing = value;
         _update();
       }),
       engine.error.listen((failure) {
-        _onEngineFailure(failure);
+        if (_holdsCurrentTrack) _onEngineFailure(failure);
       }),
     ];
 
@@ -138,6 +151,23 @@ class PlayerNotifier extends Notifier<PlayerState> {
           : Duration(seconds: catalogDuration),
     );
 
+    // Silencier délibérément la piste en cours avant de résoudre la nouvelle
+    // : elle ne doit plus sonner sous le titre de [song] — surtout si la
+    // résolution échoue (l'écran affiche alors `failed` avec les commandes
+    // neutralisées ; sans cette pause, l'ancien audio continuerait sans
+    // moyen de l'arrêter). La génération est déjà incrémentée : les
+    // événements de l'ancienne piste sont de toute façon sans effet.
+    if (_openGeneration != null) {
+      try {
+        await _engine.pause();
+      } catch (error) {
+        // Frontière : un moteur trop défaillant pour se taire devient un
+        // échec typé — la séquence s'arrête, jamais d'exception au-delà.
+        if (_isCurrent(generation)) _fail(error);
+        return;
+      }
+    }
+
     final Result<MediaStream, Failure> result;
     try {
       result = await ref.read(streamResolverProvider).resolve(song);
@@ -155,7 +185,15 @@ class PlayerNotifier extends Notifier<PlayerState> {
     switch (result) {
       case Ok<MediaStream, Failure>(:final value):
         try {
+          // La piste ouverte devient LA piste du moteur : ses événements
+          // (y compris ceux publiés pendant l'ouverture, prévus par le
+          // contrat) sont les seuls désormais applicables.
+          _openGeneration = generation;
           await _engine.open(value);
+          // Un morceau a pu être demandé pendant l'ouverture : la piste
+          // ouverte ne doit alors jamais démarrer à son profit — le morceau
+          // demandé la remplacera par la sienne.
+          if (!_isCurrent(generation)) return;
           await _engine.play();
         } catch (error) {
           if (_isCurrent(generation)) _fail(error);
@@ -166,28 +204,39 @@ class PlayerNotifier extends Notifier<PlayerState> {
   }
 
   /// Bascule lecture/pause. Neutre hors `paused`/`playing`/`completed` :
-  /// les contrôles correspondants sont désactivés à l'écran.
+  /// les contrôles correspondants sont désactivés à l'écran. Une exception
+  /// du moteur (course de démontage, démontage natif) devient un échec
+  /// typé : l'UI n'attend jamais le Future, aucune erreur asynchrone ne
+  /// doit s'échapper.
   Future<void> togglePlayPause() async {
-    switch (state.status) {
-      case PlayerStatus.playing:
-        _playIntent = false;
-        await _engine.pause();
-      case PlayerStatus.paused:
-      case PlayerStatus.completed:
-        _playIntent = true;
-        if (state.status == PlayerStatus.completed) {
-          // Fin de piste : rejouer depuis le début, jamais au milieu du néant.
-          await _engine.seek(Duration.zero);
-        }
-        await _engine.play();
-      case PlayerStatus.idle:
-      case PlayerStatus.loading:
-      case PlayerStatus.failed:
-        break;
+    try {
+      switch (state.status) {
+        case PlayerStatus.playing:
+          _playIntent = false;
+          await _engine.pause();
+        case PlayerStatus.paused:
+        case PlayerStatus.completed:
+          _playIntent = true;
+          if (state.status == PlayerStatus.completed) {
+            // Fin de piste : rejouer depuis le début, jamais au milieu du néant.
+            await _engine.seek(Duration.zero);
+          }
+          await _engine.play();
+        case PlayerStatus.idle:
+        case PlayerStatus.loading:
+        case PlayerStatus.failed:
+          break;
+      }
+    } catch (error) {
+      // Frontière : l'intention échoue → échec typé unique ([_fail]),
+      // jamais d'exception propagée ni de publication en double.
+      _fail(error);
     }
   }
 
-  /// Positionne la lecture à [position], bornée à `[0, durée]`.
+  /// Positionne la lecture à [position], bornée à `[0, durée]`. Même
+  /// discipline que [togglePlayPause] : un moteur qui rejette devient un
+  /// échec typé, pas une exception asynchrane non traitée.
   Future<void> seekTo(Duration position) async {
     if (state.song == null ||
         _processing == PlaybackProcessingState.idle ||
@@ -197,7 +246,11 @@ class PlayerNotifier extends Notifier<PlayerState> {
     var bounded = position < Duration.zero ? Duration.zero : position;
     final max = state.duration;
     if (max != null && bounded > max) bounded = max;
-    await _engine.seek(bounded);
+    try {
+      await _engine.seek(bounded);
+    } catch (error) {
+      _fail(error);
+    }
   }
 
   /// Publie l'état avec les champs donnés, en recalcule le statut.
@@ -246,4 +299,11 @@ class PlayerNotifier extends Notifier<PlayerState> {
   /// courante et que le contrôleur est toujours monté.
   bool _isCurrent(int generation) =>
       ref.mounted && generation == _generation;
+
+  /// Les événements moteur ne s'appliquent que si la piste ouverte sur le
+  /// moteur (`_openGeneration`) est bien celle de la génération courante :
+  /// une piste supplantée par un changement de morceau n'a aucun droit sur
+  /// le nouvel état (position, durée, lecture, traitement, erreur).
+  bool get _holdsCurrentTrack =>
+      ref.mounted && _openGeneration != null && _openGeneration == _generation;
 }

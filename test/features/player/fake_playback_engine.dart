@@ -32,6 +32,18 @@ class FakePlaybackEngine implements PlaybackEngine {
   /// Positions réellement demandées par [seek].
   final seeks = <Duration>[];
 
+  /// Exceptions à lever à l'appel correspondant, pour simuler un moteur
+  /// défaillant (course de démontage, démontage natif) : la commande rejette
+  /// au lieu de s'exécuter.
+  Object? throwOnPlay;
+  Object? throwOnPause;
+  Object? throwOnSeek;
+
+  /// Vrai quand le média du faux est effectivement audible : [play] ouvre
+  /// l'audio, [pause] le ferme. Permet d'affirmer qu'aucune piste supplantée
+  /// ne continue de sonner sous un nouveau titre.
+  bool isAudible = false;
+
   /// Dernière valeur publiée sur chaque flux (relecture par le test).
   Duration? lastPosition;
   Duration? lastDuration;
@@ -62,16 +74,24 @@ class FakePlaybackEngine implements PlaybackEngine {
   @override
   Future<void> play() async {
     playCalls += 1;
+    final error = throwOnPlay;
+    if (error != null) throw error;
+    isAudible = true;
   }
 
   @override
   Future<void> pause() async {
     pauseCalls += 1;
+    final error = throwOnPause;
+    if (error != null) throw error;
+    isAudible = false;
   }
 
   @override
   Future<void> seek(Duration position) async {
     seeks.add(position);
+    final error = throwOnSeek;
+    if (error != null) throw error;
     emitPosition(position);
   }
 
