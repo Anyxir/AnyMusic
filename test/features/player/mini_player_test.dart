@@ -1,0 +1,292 @@
+// Tests widget du mini-lecteur persistant (plan Phase D, tâche 3 — spec
+// §8.2) : présence/absence selon l'état, lecture/pause, ouverture du lecteur
+// complet, barre de progression fine **non interactive**, sémantique et
+// cibles ≥ 44 px, largeurs 360/800/1440 px, reduced motion. Montage =
+// production : vrai thème AnyMusic, moteur et résolveur surchargés par les
+// faux (jamais media_kit, jamais réseau).
+import 'dart:async';
+
+import 'package:anymusic/domain/models/player_state.dart';
+import 'package:anymusic/domain/models/song.dart';
+import 'package:anymusic/features/player/player_controller.dart';
+import 'package:anymusic/features/player/presentation/mini_player.dart';
+import 'package:anymusic/features/player/presentation/player_screen.dart';
+import 'package:anymusic/main.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import '../../helpers/app.dart';
+import 'fake_playback_engine.dart';
+
+const Song _song = Song(
+  id: 'WQhKX4KX',
+  title: 'Skyfall',
+  artists: ['Adele'],
+  durationSeconds: 286,
+);
+
+/// Mini-lecteur seul, sous le vrai thème AnyMusic.
+Widget _harness(FakePlaybackEngine engine, FakeStreamResolver resolver) =>
+    ProviderScope(
+      overrides: [
+        playbackEngineProvider.overrideWithValue(engine),
+        streamResolverProvider.overrideWithValue(resolver),
+      ],
+      child: app(const MiniPlayer()),
+    );
+
+/// Pousse la lecture jusqu'à l'état « en lecture » sur le harnais donné.
+Future<void> _startPlaying(WidgetTester t) async {
+  final container = ProviderScope.containerOf(
+    t.element(find.byType(MiniPlayer)),
+  );
+  await container.read(playerControllerProvider.notifier).playSong(_song);
+  final engine = container.read(playbackEngineProvider);
+  engine as FakePlaybackEngine;
+  engine.emitProcessingState(PlaybackProcessingState.ready);
+  engine.emitPlaying(true);
+  await t.pump();
+}
+
+void main() {
+  testWidgets('aucun morceau : rien n’est peint, aucun contrôle fantôme', (
+    t,
+  ) async {
+    final engine = FakePlaybackEngine();
+    final resolver = FakeStreamResolver.resolving(kFakeStream);
+    await t.pumpWidget(_harness(engine, resolver));
+
+    expect(find.byKey(const Key('mini-player')), findsNothing);
+    expect(find.byKey(const Key('mini-player-play-toggle')), findsNothing);
+    expect(t.takeException(), isNull);
+  });
+
+  testWidgets('lecture : pochette, titre/artiste, lecture/pause, progression', (
+    t,
+  ) async {
+    final engine = FakePlaybackEngine();
+    final resolver = FakeStreamResolver.resolving(kFakeStream);
+    await t.pumpWidget(_harness(engine, resolver));
+    await _startPlaying(t);
+
+    expect(find.byKey(const Key('mini-player')), findsOneWidget);
+    expect(find.byKey(const Key('mini-player-cover')), findsOneWidget);
+    expect(find.byKey(const Key('mini-player-title')), findsOneWidget);
+    expect(find.text('Skyfall'), findsOneWidget);
+    expect(find.byKey(const Key('mini-player-artist')), findsOneWidget);
+    expect(find.text('Adele'), findsOneWidget);
+    expect(find.byKey(const Key('mini-player-play-toggle')), findsOneWidget);
+    expect(find.byIcon(Icons.pause), findsOneWidget, reason: 'en lecture');
+    expect(
+      find.byKey(const Key('mini-player-progress')),
+      findsOneWidget,
+      reason: 'barre de progression fine',
+    );
+    expect(t.takeException(), isNull);
+  });
+
+  testWidgets('appui sur lecture/pause : bascule d’état via le moteur', (
+    t,
+  ) async {
+    final engine = FakePlaybackEngine();
+    final resolver = FakeStreamResolver.resolving(kFakeStream);
+    await t.pumpWidget(_harness(engine, resolver));
+    await _startPlaying(t);
+
+    await t.tap(find.byKey(const Key('mini-player-play-toggle')));
+    await t.pump();
+    expect(engine.pauseCalls, 1, reason: 'le tap met en pause');
+
+    engine.emitPlaying(false);
+    await t.pump();
+    expect(find.byIcon(Icons.play_arrow), findsOneWidget, reason: 'en pause');
+
+    await t.tap(find.byKey(const Key('mini-player-play-toggle')));
+    await t.pump();
+    expect(engine.playCalls, 2, reason: 'le second tap relance la lecture');
+    expect(t.takeException(), isNull);
+  });
+
+  testWidgets('barre de progression : reflète position et durée réelles', (
+    t,
+  ) async {
+    final engine = FakePlaybackEngine();
+    final resolver = FakeStreamResolver.resolving(kFakeStream);
+    await t.pumpWidget(_harness(engine, resolver));
+    await _startPlaying(t);
+
+    engine.emitPosition(const Duration(seconds: 143));
+    engine.emitDuration(const Duration(seconds: 286));
+    // La livraison des événements du flux moteur est asynchrone : le premier
+    // pump vide la file (l'état reçoit position/durée), le second repeint la
+    // barre sur le nouvel état.
+    await t.pump();
+    await t.pump();
+
+    final bar = t.getSize(find.byKey(const Key('mini-player-progress')));
+    final filled = t.getSize(find.byKey(const Key('mini-player-progress-fill')));
+    expect(
+      filled.width,
+      moreOrLessEquals(bar.width / 2, epsilon: 2),
+      reason: '143 s sur 286 s = moitié de la barre',
+    );
+    expect(t.takeException(), isNull);
+  });
+
+  testWidgets('aucun contrôle réservé au lecteur complet', (t) async {
+    final engine = FakePlaybackEngine();
+    final resolver = FakeStreamResolver.resolving(kFakeStream);
+    await t.pumpWidget(_harness(engine, resolver));
+    await _startPlaying(t);
+
+    expect(find.byType(Slider), findsNothing, reason: 'pas de seek glissé');
+    expect(find.byIcon(Icons.skip_previous), findsNothing);
+    expect(find.byIcon(Icons.skip_next), findsNothing);
+    expect(find.byIcon(Icons.repeat), findsNothing);
+    expect(find.byIcon(Icons.shuffle), findsNothing);
+    expect(
+      find.byKey(const Key('player-seek-bar')),
+      findsNothing,
+      reason: 'la barre du lecteur complet n’est pas réutilisée',
+    );
+    expect(t.takeException(), isNull);
+  });
+
+  testWidgets('barre non interactive : aucun drag n’interrompt la lecture', (
+    t,
+  ) async {
+    final engine = FakePlaybackEngine();
+    final resolver = FakeStreamResolver.resolving(kFakeStream);
+    await t.pumpWidget(_harness(engine, resolver));
+    await _startPlaying(t);
+
+    await t.drag(find.byKey(const Key('mini-player-progress')), const Offset(80, 0));
+    await t.pump();
+
+    expect(engine.seeks, isEmpty, reason: 'aucun seek demandé au moteur');
+    expect(t.takeException(), isNull);
+  });
+
+  testWidgets('sémantique : rôles et libellés sur chaque commande', (t) async {
+    final engine = FakePlaybackEngine();
+    final resolver = FakeStreamResolver.resolving(kFakeStream);
+    await t.pumpWidget(_harness(engine, resolver));
+    await _startPlaying(t);
+
+    final toggle = t.getSemantics(
+      find.byKey(const Key('mini-player-play-semantics')),
+    );
+    expect(toggle.flagsCollection.isButton, isTrue, reason: 'rôle button');
+    expect(toggle.label, 'Mettre en pause', reason: 'libellé explicite de l’état');
+
+    final open = t.getSemantics(find.byKey(const Key('mini-player-open')));
+    expect(open.flagsCollection.isButton, isTrue, reason: 'rôle button');
+    expect(
+      open.label,
+      contains('Skyfall'),
+      reason: 'la cible d’ouverture nomme le morceau',
+    );
+
+    final bar = t.getSemantics(find.byKey(const Key('mini-player-progress')));
+    expect(bar, isNotNull, reason: 'la barre expose une sémantique');
+  });
+
+  testWidgets('cibles ≥ 44 px sur les contrôles', (t) async {
+    final engine = FakePlaybackEngine();
+    final resolver = FakeStreamResolver.resolving(kFakeStream);
+    await t.pumpWidget(_harness(engine, resolver));
+    await _startPlaying(t);
+
+    expect(
+      t.getSize(find.byKey(const Key('mini-player-play-toggle'))).shortestSide,
+      greaterThanOrEqualTo(44),
+      reason: 'bouton play/pause',
+    );
+    expect(
+      t.getSize(find.byKey(const Key('mini-player-open'))).height,
+      greaterThanOrEqualTo(44),
+      reason: 'cible d’ouverture du lecteur complet',
+    );
+    expect(t.takeException(), isNull);
+  });
+
+  for (final size in const [(360, 640), (800, 900), (1440, 900)]) {
+    testWidgets('${size.$1}×${size.$2} px : sans débordement', (t) async {
+      t.view.physicalSize = Size(size.$1.toDouble(), size.$2.toDouble());
+      t.view.devicePixelRatio = 1.0;
+      addTearDown(t.view.reset);
+
+      final engine = FakePlaybackEngine();
+      final resolver = FakeStreamResolver.resolving(kFakeStream);
+      await t.pumpWidget(_harness(engine, resolver));
+      await _startPlaying(t);
+
+      expect(find.byKey(const Key('mini-player')), findsOneWidget);
+      expect(t.takeException(), isNull, reason: 'aucun débordement ni exception');
+    });
+  }
+
+  testWidgets('reduced motion : aucune animation en attente', (t) async {
+    final engine = FakePlaybackEngine();
+    final resolver = FakeStreamResolver.resolving(kFakeStream);
+    await t.pumpWidget(
+      ProviderScope(
+        overrides: [
+          playbackEngineProvider.overrideWithValue(engine),
+          streamResolverProvider.overrideWithValue(resolver),
+        ],
+        child: app(
+          const MediaQuery(
+            data: MediaQueryData(disableAnimations: true),
+            child: MiniPlayer(),
+          ),
+        ),
+      ),
+    );
+    final container = ProviderScope.containerOf(
+      t.element(find.byType(MiniPlayer)),
+    );
+    await container.read(playerControllerProvider.notifier).playSong(_song);
+    engine.emitProcessingState(PlaybackProcessingState.ready);
+    engine.emitPlaying(true);
+    await t.pump();
+
+    expect(find.byKey(const Key('mini-player')), findsOneWidget);
+    expect(t.hasRunningAnimations, isFalse, reason: 'zéro motion ajoutée');
+    expect(t.takeException(), isNull);
+  });
+
+  testWidgets('tap sur la barre : ouvre le lecteur complet', (t) async {
+    final engine = FakePlaybackEngine();
+    final resolver = FakeStreamResolver.resolving(kFakeStream);
+    // Application complète routée : le mini-lecteur vit dans la coquille et
+    // doit ouvrir `/player` par-dessus la branche courante.
+    await t.pumpWidget(
+      ProviderScope(
+        overrides: [
+          playbackEngineProvider.overrideWithValue(engine),
+          streamResolverProvider.overrideWithValue(resolver),
+        ],
+        child: const AnymusicApp(key: Key('app')),
+      ),
+    );
+    await t.pumpAndSettle();
+
+    final container = ProviderScope.containerOf(
+      t.element(find.byType(MiniPlayer)),
+    );
+    unawaited(
+      container.read(playerControllerProvider.notifier).playSong(_song),
+    );
+    await t.pump();
+
+    await t.tap(find.byKey(const Key('mini-player-open')));
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 400));
+
+    expect(find.byType(PlayerScreen), findsOneWidget, reason: '/player ouvert');
+    expect(find.byKey(const Key('player-title')), findsOneWidget);
+    expect(t.takeException(), isNull);
+  });
+}

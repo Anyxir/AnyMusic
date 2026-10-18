@@ -2,6 +2,7 @@ import 'package:anymusic/app/not_found_screen.dart';
 import 'package:anymusic/app/shell/app_shell.dart';
 import 'package:anymusic/features/home/presentation/home_screen.dart';
 import 'package:anymusic/features/library/presentation/library_screen.dart';
+import 'package:anymusic/features/player/presentation/mini_player.dart';
 import 'package:anymusic/features/player/presentation/player_screen.dart';
 import 'package:anymusic/features/search/presentation/search_screen.dart';
 import 'package:anymusic/features/settings/presentation/settings_screen.dart';
@@ -39,8 +40,13 @@ class AnymusicRouter {
               const MaterialPage(child: PlayerScreen()),
         ),
         StatefulShellRoute.indexedStack(
-          builder: (context, state, navigationShell) =>
-              AppShell(shell: navigationShell),
+          // Le mini-lecteur vit dans l'emplacement bas de la coquille : il
+          // suit l'utilisateur d'une branche à l'autre (le provider lecteur
+          // n'est pas autoDispose) et n'est jamais peint sans morceau.
+          builder: (context, state, navigationShell) => AppShell(
+            shell: navigationShell,
+            bottomSlot: const MiniPlayer(),
+          ),
           branches: [
             StatefulShellBranch(routes: [
               GoRoute(

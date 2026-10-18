@@ -135,7 +135,14 @@ void main() {
     await t.pumpAndSettle();
 
     expect(find.byType(SearchScreen), findsOneWidget);
-    expect(find.text('Skyfall'), findsOneWidget, reason: 'résultats conservés');
+    expect(
+      find.descendant(
+        of: find.byType(SearchScreen),
+        matching: find.text('Skyfall'),
+      ),
+      findsOneWidget,
+      reason: 'résultats conservés (hors mini-lecteur, qui peint le même titre)',
+    );
     expect(find.byType(PlayerScreen), findsNothing);
     expect(t.takeException(), isNull);
   });

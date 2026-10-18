@@ -21,6 +21,7 @@
 library;
 
 import 'dart:async';
+import 'dart:math';
 
 import 'package:anymusic/core/errors/failures.dart';
 import 'package:anymusic/core/errors/result.dart';
@@ -55,6 +56,14 @@ final streamResolverProvider = Provider<StreamResolver>((ref) {
   );
 });
 
+/// Source aléatoire de l'ordre de lecture mélangé (spec §8.2 : `shuffle`).
+///
+/// En production, un `Random()` sans graine (l'ordre n'a pas besoin d'être
+/// reproductible pour l'utilisateur). En test, un `Random(graine)` surchargé
+/// rend le parcours mélangé **entièrement déterministe** — les tests ne
+/// s'appuient jamais sur un `Random()` nu.
+final shuffleRandomProvider = Provider<Random>((ref) => Random());
+
 /// Provider du contrôleur lecteur — non autoDispose : la lecture survit aux
 /// changements d'onglet (le son ne s'arrête pas en changeant de branche).
 final playerControllerProvider =
@@ -85,6 +94,19 @@ class PlayerNotifier extends Notifier<PlayerState> {
   /// tant qu'aucune piste n'y a été ouverte.
   int? _openGeneration;
 
+  /// Ordre de lecture mélangé : permutation des index de la file, en
+  /// service uniquement quand [PlayerState.shuffle] est actif. La piste
+  /// courante ouvre le parcours ; les autres index sont tirés au sort au
+  /// moment de l'activation (ou d'un changement de file) depuis
+  /// [shuffleRandomProvider] — déterministe sous graine. Une simple avance
+  /// ne le reconstruit jamais : `next()`/`previous()` marchent et
+  /// remarchent dans le même ordre.
+  List<int>? _shuffleOrder;
+
+  /// File sur laquelle [_shuffleOrder] a été tiré : permet de détecter un
+  /// changement de file sans reconstruire l'ordre à chaque avance.
+  List<Song>? _shuffleOrderQueue;
+
   @override
   PlayerState build() {
     final engine = ref.read(playbackEngineProvider);
@@ -112,6 +134,14 @@ class PlayerNotifier extends Notifier<PlayerState> {
         if (!_holdsCurrentTrack) return;
         _processing = value;
         _update();
+        // Fin de piste : avance automatique selon `repeatMode` (spec §8.2,
+        // `completed` est un statut de premier plan). La garde de génération
+        // ci-dessous retoque toute action périmée ; en fin de file sans
+        // répétition, rien ne se passe — jamais d'invention de contenu.
+        if (value == PlaybackProcessingState.completed) {
+          final generation = _generation;
+          unawaited(_autoAdvanceOnCompleted(generation));
+        }
       }),
       engine.error.listen((failure) {
         if (_holdsCurrentTrack) _onEngineFailure(failure);
@@ -130,10 +160,25 @@ class PlayerNotifier extends Notifier<PlayerState> {
     return const PlayerState();
   }
 
-  /// Lance la lecture de [song] : résolution du flux puis ouverture et
-  /// lecture sur le moteur. L'état passe immédiatement en `loading` (la
-  /// résolution est réseau) ; un échec de résolution devient `failed` typé.
-  Future<void> playSong(Song song) async {
+  /// Lance la lecture de [song] : le morceau choisi devient la file
+  /// d'attente ([song] seule, index 0), puis résolution du flux puis
+  /// ouverture et lecture sur le moteur. L'état passe immédiatement en
+  /// `loading` (la résolution est réseau) ; un échec de résolution devient
+  /// `failed` typé. Les réglages `repeatMode`/`shuffle` sont conservés.
+  Future<void> playSong(Song song) =>
+      _play(song, queue: List<Song>.unmodifiable([song]), currentIndex: 0);
+
+  /// Résout [song] sur [streamResolverProvider], ouvre le résultat sur le
+  /// moteur et le joue — le chemin unique de toute lecture (piste choisie,
+  /// file, avance, relance). Publie d'emblée la nouvelle file et l'index
+  /// courant avec l'état `loading`, puis laisse les événements moteur
+  /// piloter la suite. La garde de génération et les échecs typés de la
+  /// tâche 2 sont intacts.
+  Future<void> _play(
+    Song song, {
+    required List<Song> queue,
+    required int? currentIndex,
+  }) async {
     final generation = ++_generation;
     _processing = PlaybackProcessingState.loading;
     _playing = false;
@@ -142,6 +187,8 @@ class PlayerNotifier extends Notifier<PlayerState> {
     // Durée de catalogue connue : affichable pendant le chargement, jamais
     // inventée ; remplacée par la durée réelle dès que le moteur la publie.
     final catalogDuration = song.durationSeconds;
+    final repeatMode = state.repeatMode;
+    final shuffle = state.shuffle;
     state = PlayerState(
       song: song,
       status: PlayerStatus.loading,
@@ -149,7 +196,14 @@ class PlayerNotifier extends Notifier<PlayerState> {
       duration: catalogDuration == null
           ? null
           : Duration(seconds: catalogDuration),
+      queue: queue,
+      currentIndex: currentIndex,
+      repeatMode: repeatMode,
+      shuffle: shuffle,
     );
+    // La file vient de changer : l'ordre mélangé (s'il est en service) doit
+    // couvrir exactement cette nouvelle file.
+    _syncShuffleOrder();
 
     // Silencier délibérément la piste en cours avant de résoudre la nouvelle
     // : elle ne doit plus sonner sous le titre de [song] — surtout si la
@@ -201,6 +255,341 @@ class PlayerNotifier extends Notifier<PlayerState> {
       case Err<MediaStream, Failure>(:final failure):
         _fail(failure);
     }
+  }
+
+  /// Remplace la file par [songs] et lance la piste [startIndex] (bornée aux
+  /// bornes de la file). File vide : la file est purgée et l'index devient
+  /// `null`, mais la lecture éventuellement en cours continue — aucun appel
+  /// moteur, aucun contenu inventé.
+  Future<void> setQueue(List<Song> songs, {int startIndex = 0}) async {
+    if (songs.isEmpty) {
+      state = state.copyWith(queue: const [], clearCurrentIndex: true);
+      _syncShuffleOrder();
+      return;
+    }
+    var index = startIndex;
+    if (index < 0) index = 0;
+    if (index >= songs.length) index = songs.length - 1;
+    await _play(
+      songs[index],
+      queue: List<Song>.unmodifiable(songs),
+      currentIndex: index,
+    );
+  }
+
+  /// Insère [song] juste après la piste courante, sans la lire. File vide :
+  /// la piste est en file sans devenir courante (rien ne joue, index `null`).
+  void playNext(Song song) {
+    if (state.queue.isEmpty) {
+      state = state.copyWith(
+        queue: List<Song>.unmodifiable([song]),
+        clearCurrentIndex: true,
+      );
+      _syncShuffleOrder();
+      return;
+    }
+    final queue = List<Song>.of(state.queue);
+    final at = _insertionIndex();
+    queue.insert(at, song);
+    state = state.copyWith(queue: List<Song>.unmodifiable(queue));
+    // La file a changé : l'ordre mélangé (s'il est en service) la re-couvre.
+    _shuffleInsert(at);
+  }
+
+  /// Ajoute [song] à la fin de la file, sans la lire.
+  void addToQueue(Song song) {
+    final queue = List<Song>.of(state.queue)..add(song);
+    state = state.copyWith(queue: List<Song>.unmodifiable(queue));
+    _shuffleInsert(queue.length - 1);
+  }
+
+  /// Retire la piste à [index]. Si c'est la piste courante, celle qui prend
+  /// sa place enfile la lecture ; si elle était la dernière jouée, la lecture
+  /// s'arrête honnête (moteur silencieux, `idle`, sans contenu inventé) tout
+  /// en gardant le reste de la file.
+  Future<void> removeFromQueue(int index) async {
+    final queue = List<Song>.of(state.queue);
+    if (index < 0 || index >= queue.length) return;
+    final current = state.currentIndex;
+    final removingCurrent = current != null && index == current;
+    queue.removeAt(index);
+
+    if (removingCurrent) {
+      final newIndex = index < queue.length ? index : null;
+      if (newIndex == null) {
+        // Rien à enchaîner : arrêt délibéré, jamais une piste inventée.
+        await _stopPlayback(remainingQueue: List.unmodifiable(queue));
+        return;
+      }
+      state = state.copyWith(
+        queue: List.unmodifiable(queue),
+        currentIndex: newIndex,
+      );
+      _shuffleRemove(index);
+      await _play(
+        queue[newIndex],
+        queue: List.unmodifiable(queue),
+        currentIndex: newIndex,
+      );
+      return;
+    }
+
+    final int? newIndex;
+    if (current == null) {
+      newIndex = null;
+    } else if (index < current) {
+      newIndex = current - 1;
+    } else {
+      newIndex = current;
+    }
+    state = state.copyWith(
+      queue: List.unmodifiable(queue),
+      currentIndex: newIndex,
+      clearCurrentIndex: newIndex == null,
+    );
+    _shuffleRemove(index);
+  }
+
+  /// Arrêt volontaire de la lecture (file vidée, dernière piste retirée) :
+  /// le moteur est mis en silence, l'état revient à `idle` sans morceau —
+  /// les événements tardifs de la piste supprimée n'ont plus aucun droit
+  /// sur l'état (génération incrémentée).
+  Future<void> _stopPlayback({List<Song> remainingQueue = const []}) async {
+    _generation++;
+    _processing = PlaybackProcessingState.idle;
+    _playing = false;
+    _playIntent = false;
+    state = PlayerState(
+      queue: remainingQueue,
+      repeatMode: state.repeatMode,
+      shuffle: state.shuffle,
+    );
+    _syncShuffleOrder(force: true);
+    try {
+      await _engine.pause();
+    } catch (error) {
+      // Un moteur qui refuse de se taire reste un échec typé, jamais une
+      // exception asynchrone non traitée.
+      if (!ref.mounted) return;
+      _fail(error);
+    }
+  }
+
+  /// Saute à la piste [index] de la file et la joue.
+  Future<void> playAt(int index) async {
+    if (index < 0 || index >= state.queue.length) return;
+    await _play(
+      state.queue[index],
+      queue: state.queue,
+      currentIndex: index,
+    );
+  }
+
+  /// Piste suivante selon `repeatMode`/`shuffle` ; en fin de file avec
+  /// répétition éteinte, la lecture est arrêtée (pause), jamais rebouclée.
+  Future<void> next() async {
+    final target = _peekNext();
+    if (target == null) {
+      if (state.song != null) {
+        _playIntent = false;
+        try {
+          await _engine.pause();
+        } catch (error) {
+          _fail(error);
+        }
+      }
+      return;
+    }
+    await _play(
+      state.queue[target],
+      queue: state.queue,
+      currentIndex: target,
+    );
+  }
+
+  /// Piste précédente : `one` relance la piste courante ; au-delà de 3 s,
+  /// retour au début de la piste ; sinon la piste d'avant (wrap en `all`),
+  /// ou simple retour à zéro en `off`.
+  Future<void> previous() async {
+    final queue = state.queue;
+    final current = state.currentIndex;
+    if (queue.isEmpty || current == null || state.song == null) return;
+
+    if (state.position > const Duration(seconds: 3)) {
+      await seekTo(Duration.zero);
+      return;
+    }
+    if (state.repeatMode == RepeatMode.one) {
+      await _play(queue[current], queue: queue, currentIndex: current);
+      return;
+    }
+
+    int? target;
+    if (state.shuffle && _shuffleOrder != null) {
+      final order = _shuffleOrder!;
+      final pos = order.indexOf(current);
+      if (pos > 0) {
+        target = order[pos - 1];
+      } else if (state.repeatMode == RepeatMode.all) {
+        target = order[order.length - 1];
+      }
+    } else if (current > 0) {
+      target = current - 1;
+    } else if (state.repeatMode == RepeatMode.all) {
+      target = queue.length - 1;
+    }
+
+    if (target == null) {
+      // Début de file, répétition éteinte : retour au début, sans invention.
+      await seekTo(Duration.zero);
+      return;
+    }
+    await _play(queue[target], queue: queue, currentIndex: target);
+  }
+
+  /// Fixe le mode de répétition.
+  void setRepeatMode(RepeatMode mode) {
+    state = state.copyWith(repeatMode: mode);
+  }
+
+  /// Cycle : `off → all → one → off`.
+  void cycleRepeatMode() {
+    state = state.copyWith(repeatMode: state.repeatMode.next);
+  }
+
+  /// Active ou désactive le mélange. L'activation tire une nouvelle
+  /// permutation depuis [shuffleRandomProvider] (semable en test) ; la piste
+  /// courante reste courante.
+  void setShuffle(bool enabled) {
+    if (enabled == state.shuffle) return;
+    state = state.copyWith(shuffle: enabled);
+    _syncShuffleOrder();
+  }
+
+  /// Reconstruit l'ordre mélangé si la file a changé (ou si [force]) :
+  /// la piste courante ouvre le parcours, les autres sont tirées au sort
+  /// depuis [shuffleRandomProvider] — déterministe sous graine en test.
+  /// Une simple avance (même file) ne remélange jamais.
+  void _syncShuffleOrder({bool force = false}) {
+    final queue = state.queue;
+    if (!state.shuffle || queue.isEmpty) {
+      _shuffleOrder = null;
+      _shuffleOrderQueue = null;
+      return;
+    }
+    if (!force && _sameQueue(_shuffleOrderQueue, queue)) return;
+    final current = state.currentIndex;
+    final rest = <int>[
+      for (var i = 0; i < queue.length; i++)
+        if (i != current) i,
+    ];
+    final random = ref.read(shuffleRandomProvider);
+    for (var i = rest.length - 1; i > 0; i--) {
+      final j = random.nextInt(i + 1);
+      final tmp = rest[i];
+      rest[i] = rest[j];
+      rest[j] = tmp;
+    }
+    _shuffleOrder = List<int>.unmodifiable([
+      if (current != null && current < queue.length) current,
+      ...rest,
+    ]);
+    _shuffleOrderQueue = List<Song>.unmodifiable(queue);
+  }
+
+  /// Égalité de contenu entre la file mémorisée par l'ordre mélangé et la
+  /// file courante (élément par élément, aucune allocation).
+  bool _sameQueue(List<Song>? remembered, List<Song> queue) {
+    if (remembered == null || remembered.length != queue.length) return false;
+    for (var i = 0; i < queue.length; i++) {
+      if (remembered[i] != queue[i]) return false;
+    }
+    return true;
+  }
+
+  /// Insère l'index [at] dans l'ordre mélangé, juste après la piste courante
+  /// (à la fin si rien ne joue) : les index sont re-basés, le reste du
+  /// parcours est préservé — une insertion ne remélange pas la file.
+  void _shuffleInsert(int at) {
+    final order = _shuffleOrder;
+    if (order == null) return;
+    final shifted = <int>[
+      for (final i in order)
+        if (i >= at) i + 1 else i,
+    ];
+    final current = state.currentIndex;
+    final pos = current == null ? shifted.length - 1 : shifted.indexOf(current);
+    shifted.insert(pos < 0 ? shifted.length : pos + 1, at);
+    _shuffleOrder = List<int>.unmodifiable(shifted);
+    _shuffleOrderQueue = List<Song>.unmodifiable(state.queue);
+  }
+
+  /// Retire l'index [index] de l'ordre mélangé, en re-basant les index
+  /// supérieurs : le parcours reste cohérent avec la file publiée.
+  void _shuffleRemove(int index) {
+    final order = _shuffleOrder;
+    if (order == null) return;
+    _shuffleOrder = List<int>.unmodifiable([
+      for (final i in order)
+        if (i != index) i > index ? i - 1 : i,
+    ]);
+    _shuffleOrderQueue = List<Song>.unmodifiable(state.queue);
+  }
+
+  /// Index suivant dans la file, ou `null` si la lecture doit s'arrêter.
+  int? _peekNext() {
+    final queue = state.queue;
+    if (queue.isEmpty) return null;
+    final current = state.currentIndex ?? 0;
+    switch (state.repeatMode) {
+      case RepeatMode.one:
+        return current < queue.length ? current : null;
+      case RepeatMode.all:
+        if (state.shuffle && _shuffleOrder != null) {
+          final pos = _shuffleOrder!.indexOf(current);
+          if (pos < 0) return null;
+          return _shuffleOrder![(pos + 1) % queue.length];
+        }
+        if (queue.isEmpty) return null;
+        return (current + 1) % queue.length;
+      case RepeatMode.off:
+        if (state.shuffle && _shuffleOrder != null) {
+          final pos = _shuffleOrder!.indexOf(current);
+          if (pos < 0 || pos + 1 >= _shuffleOrder!.length) return null;
+          return _shuffleOrder![pos + 1];
+        }
+        final candidate = current + 1;
+        return candidate < queue.length ? candidate : null;
+    }
+  }
+
+  /// Auto-avance à la fin de piste (`ProcessingState.completed`) selon
+  /// `repeatMode`. Jamais d'avance au-delà de la file : `off` s'arrête.
+  Future<void> _autoAdvanceOnCompleted(int generation) async {
+    final target = _peekNext();
+    if (target == null) return;
+    // Course avec une action utilisateur : l'événement a vieilli.
+    if (generation != _generation) return;
+    if (target < 0 || target >= state.queue.length) return;
+    await _play(
+      state.queue[target],
+      queue: state.queue,
+      currentIndex: target,
+    );
+  }
+
+  /// Index d'insertion de `playNext`, cohérent avec l'ordre mélangé.
+  int _insertionIndex() {
+    final currentIndex = state.currentIndex;
+    if (currentIndex == null) return state.queue.length;
+    if (state.shuffle && _shuffleOrder != null) {
+      final pos = _shuffleOrder!.indexOf(currentIndex);
+      if (pos >= 0 && pos + 1 < _shuffleOrder!.length) {
+        return _shuffleOrder![pos + 1];
+      }
+      return state.queue.length;
+    }
+    return currentIndex + 1;
   }
 
   /// Bascule lecture/pause. Neutre hors `paused`/`playing`/`completed` :

@@ -34,6 +34,29 @@ enum PlaybackProcessingState {
   failed,
 }
 
+/// Mode de répétition de la file d'attente (spec §8.2 : off / all / one).
+///
+/// Dart pur, comme tout le modèle du domaine. La sémantique exacte de
+/// chaque mode (wrap sur la fin de file, relance de la piste courante) est
+/// portée par le contrôleur lecteur — ici n'est que le vocabulaire.
+enum RepeatMode {
+  /// Pas de répétition : en fin de file, la lecture s'arrête (pas de wrap).
+  off,
+
+  /// La fin de file reboucle sur le début.
+  all,
+
+  /// La piste courante se répète (réouverture) avant toute avance.
+  one;
+
+  /// Mode suivant du cycle `off → all → one → off`.
+  RepeatMode get next => switch (this) {
+    RepeatMode.off => RepeatMode.all,
+    RepeatMode.all => RepeatMode.one,
+    RepeatMode.one => RepeatMode.off,
+  };
+}
+
 /// Statut affichable du lecteur : la dérivation [PlaybackProcessingState] ×
 /// `playing` opérée par le contrôleur, dans le vocabulaire de la spec §8.2
 /// (idle → loading → playing → paused → completed → failed).
@@ -60,17 +83,29 @@ enum PlayerStatus {
 /// État immuable du lecteur, piloté entièrement par le contrôleur.
 ///
 /// Une seule valeur d'état par morceau (spec §8.2) : le morceau courant, la
-/// position, la durée, le statut affichable, et l'échec typé s'il y en a un.
+/// file d'attente, la position, la durée, le statut affichable, le mode de
+/// répétition, l'ordre aléatoire et l'échec typé s'il y en a un.
 /// Égalité de valeur sur tous les champs : deux états identiques ne
 /// reconstruisent aucun abonné.
 class PlayerState {
-  /// État de [song] au statut [status].
+  /// État de [song] au statut [status], dans la file [queue].
+  ///
+  /// Invariants (maintenus par le contrôleur, jamais violés par ce modèle) :
+  /// - [currentIndex] est l'index de [song] dans [queue] quand le morceau
+  ///   courant fait partie de la file, `null` sinon (aucune file, morceau
+  ///   retiré de la file, ou rien en lecture) ;
+  /// - [queue] est immuable : aucune opération ne la mute sur place, chaque
+  ///   opération publie une nouvelle liste.
   const PlayerState({
     this.song,
     this.status = PlayerStatus.idle,
     this.position = Duration.zero,
     this.duration,
     this.failure,
+    this.queue = const [],
+    this.currentIndex,
+    this.repeatMode = RepeatMode.off,
+    this.shuffle = false,
   });
 
   /// Morceau en lecture ; `null` tant qu'aucun morceau n'a été choisi.
@@ -89,6 +124,19 @@ class PlayerState {
   /// Échec typé quand [status] est [PlayerStatus.failed] ; `null` sinon.
   final Failure? failure;
 
+  /// File d'attente immuable ; vide tant qu'aucune file n'a été constituée.
+  final List<Song> queue;
+
+  /// Index de [song] dans [queue], ou `null` (voir invariant du modèle).
+  final int? currentIndex;
+
+  /// Mode de répétition de la file.
+  final RepeatMode repeatMode;
+
+  /// Ordre de lecture aléatoire actif (le contrôleur en porte l'ordre
+  /// concret, déterministe sous graine injectée).
+  final bool shuffle;
+
   /// Copie avec les champs donnés (les autres sont conservés).
   PlayerState copyWith({
     Song? song,
@@ -96,8 +144,13 @@ class PlayerState {
     Duration? position,
     Duration? duration,
     Failure? failure,
+    List<Song>? queue,
+    int? currentIndex,
+    RepeatMode? repeatMode,
+    bool? shuffle,
     bool clearDuration = false,
     bool clearFailure = false,
+    bool clearCurrentIndex = false,
   }) {
     return PlayerState(
       song: song ?? this.song,
@@ -105,6 +158,10 @@ class PlayerState {
       position: position ?? this.position,
       duration: clearDuration ? null : (duration ?? this.duration),
       failure: clearFailure ? null : (failure ?? this.failure),
+      queue: queue ?? this.queue,
+      currentIndex: clearCurrentIndex ? null : (currentIndex ?? this.currentIndex),
+      repeatMode: repeatMode ?? this.repeatMode,
+      shuffle: shuffle ?? this.shuffle,
     );
   }
 
@@ -116,10 +173,24 @@ class PlayerState {
       other.status == status &&
       other.position == position &&
       other.duration == duration &&
-      other.failure == failure;
+      other.failure == failure &&
+      _listEquals(other.queue, queue) &&
+      other.currentIndex == currentIndex &&
+      other.repeatMode == repeatMode &&
+      other.shuffle == shuffle;
 
   @override
-  int get hashCode => Object.hash(song, status, position, duration, failure);
+  int get hashCode => Object.hash(
+    song,
+    status,
+    position,
+    duration,
+    failure,
+    Object.hashAll(queue),
+    currentIndex,
+    repeatMode,
+    shuffle,
+  );
 
   @override
   String toString() => 'PlayerState('
@@ -127,5 +198,20 @@ class PlayerState {
       'status: $status, '
       'position: $position, '
       'duration: $duration, '
-      'failure: $failure)';
+      'failure: $failure, '
+      'queue: ${queue.length} piste(s), '
+      'currentIndex: $currentIndex, '
+      'repeatMode: $repeatMode, '
+      'shuffle: $shuffle)';
+}
+
+/// Égalité de contenu pour les listes immuables (pas d'import Flutter ici —
+/// la garde `domain_is_pure_test.dart` le vérifie).
+bool _listEquals<T>(List<T> a, List<T> b) {
+  if (identical(a, b)) return true;
+  if (a.length != b.length) return false;
+  for (var i = 0; i < a.length; i++) {
+    if (a[i] != b[i]) return false;
+  }
+  return true;
 }

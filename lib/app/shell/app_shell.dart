@@ -18,9 +18,11 @@ class AppShell extends StatelessWidget {
   /// Contenu de la branche courante, piloté par le routeur.
   final StatefulNavigationShell shell;
 
-  /// Emplacement réservé au mini-lecteur (Phase D) : `null` aujourd'hui,
-  /// donc rien n'est peint — aucun faux contrôle tant que le lecteur n'existe
-  /// pas.
+  /// Emplacement réservé au mini-lecteur (Phase D, tâche 3) : passé par le
+  /// routeur ([MiniPlayer]) et peint au-dessus de la barre de navigation.
+  /// `null` (montage isolé de la coquille) → rien n'est peint — aucun faux
+  /// contrôle. Être ici et non dans chaque branche est ce qui rend le
+  /// lecteur persistant d'un onglet à l'autre.
   final Widget? bottomSlot;
 
   /// Frontière Material 3 entre fenêtre compacte (< 600 px) et medium
