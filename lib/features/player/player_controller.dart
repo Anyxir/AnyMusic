@@ -291,8 +291,19 @@ class PlayerNotifier extends Notifier<PlayerState> {
     final queue = List<Song>.of(state.queue);
     final at = _insertionIndex();
     queue.insert(at, song);
-    state = state.copyWith(queue: List<Song>.unmodifiable(queue));
-    // La file a changé : l'ordre mélangé (s'il est en service) la re-couvre.
+    // L'insertion décale tout index ≥ [at] d'un cran : si la piste courante
+    // était à cet index ou au-delà, son index réel dans la nouvelle file
+    // avance d'un rang. Sans ce re-basage, [PlayerState.currentIndex] pointe
+    // une autre piste que [PlayerState.song] — violation de l'invariant du
+    // modèle (`currentIndex` = index de `song` dans `queue`).
+    final current = state.currentIndex;
+    final shiftedCurrent = (current != null && at <= current) ? current + 1 : current;
+    state = state.copyWith(
+      queue: List<Song>.unmodifiable(queue),
+      currentIndex: shiftedCurrent,
+    );
+    // La file a changée : l'ordre mélangé (s'il est en service) la re-couvre,
+    // en partant du courant déjà re-basé.
     _shuffleInsert(at);
   }
 

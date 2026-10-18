@@ -764,4 +764,65 @@ void main() {
       isNot(const PlayerState(queue: [_a, _b], currentIndex: 0, shuffle: true)),
     );
   });
+
+  // --------------------------------------------------------- playNext / addToQueue
+  test('playNext sous shuffle : l’invariant currentIndex == index de song tient', () async {
+    // Cas limite : la piste courante est la DERNIÈRE de la file (index 2 sur
+    // [a,b,c]). L'item suivant de l'ordre mélangé a alors un index de file ≤
+    // courant : l'insert doit décaler currentIndex, sinon l'invariant du
+    // modèle (currentIndex = index de song dans queue) est violé.
+    final h = _harness(random: Random(7));
+    final notifier = h.container.read(playerControllerProvider.notifier);
+    await notifier.setQueue([_a, _b, _c]);
+    await _settle();
+    notifier.setShuffle(true);
+    // Marche jusqu'à la fin de l'ordre mélangé pour atteindre une piste en fin
+    // de file (position d'index ≤ courant).
+    await notifier.next();
+    await _settle();
+    await notifier.next();
+    await _settle();
+    var state = h.container.read(playerControllerProvider);
+    expect(state.song, isNotNull);
+
+    final current = state.currentIndex!;
+    notifier.playNext(_d);
+    await _settle();
+
+    state = h.container.read(playerControllerProvider);
+    final songIndex = state.queue.indexOf(state.song!);
+    expect(
+      state.currentIndex,
+      songIndex,
+      reason: 'playNext ne doit pas désynchroniser currentIndex de song',
+    );
+    // En mode shuffle, « playNext » signifie « joue-la ensuite » : la piste
+    // insérée occupe la position de la piste qui suivait dans l'ordre mélangé.
+    expect(state.queue.length, 4);
+    expect(state.queue, contains(_d), reason: 'la piste est bien en file');
+    expect(current, isNotNull);
+  });
+
+  test('addToQueue : la piste va en fin de file, en mode shuffle comme sans', () async {
+    final h = _harness(random: Random(7));
+    final notifier = h.container.read(playerControllerProvider.notifier);
+    await notifier.setQueue([_a, _b]);
+    await _settle();
+    notifier.setShuffle(true);
+
+    notifier.addToQueue(_c);
+    await _settle();
+
+    final state = h.container.read(playerControllerProvider);
+    expect(
+      state.queue.last,
+      _c,
+      reason: 'addToQueue signifie « en fin de file », pas « juste après la courante »',
+    );
+    expect(
+      state.currentIndex,
+      state.queue.indexOf(state.song!),
+      reason: 'invariant currentIndex conservé après append',
+    );
+  });
 }
