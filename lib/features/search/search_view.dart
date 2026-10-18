@@ -6,6 +6,10 @@
 /// viennent exclusivement des jetons [AnymusicTokens] : aucun littéral de
 /// style n'est écrit ici.
 ///
+/// Porte d'entrée du lecteur (plan Phase D, tâche 2) : le tap sur un
+/// résultat démarre la lecture via [playerControllerProvider] puis pousse
+/// la route `/player` — voir [SearchView._playSong].
+///
 /// Sémantique et cibles : le champ est un vrai `TextField` (rôle natif),
 /// la liste est faite de `ListTile` (≥ 44 px, sémantique native) et le
 /// bouton « Réessayer » vient de [StateView.error] (rôle `button`,
@@ -13,13 +17,17 @@
 /// zéro sous reduced-motion ; cette vue n'ajoute aucune animation.
 library;
 
+import 'dart:async';
+
 import 'package:anymusic/core/errors/failures.dart';
 import 'package:anymusic/core/theme/app_tokens.dart';
 import 'package:anymusic/domain/models/song.dart';
+import 'package:anymusic/features/player/player_controller.dart';
 import 'package:anymusic/features/search/search_controller.dart';
 import 'package:anymusic/shared/widgets/state_view.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 /// Écran de recherche, consommateur du [searchControllerProvider].
 class SearchView extends ConsumerWidget {
@@ -89,16 +97,42 @@ class SearchView extends ConsumerWidget {
     return ListView.separated(
       itemCount: songs.length,
       separatorBuilder: (context, index) => Divider(height: tokens.spaceXs),
-      itemBuilder: (context, index) => _SongTile(song: songs[index]),
+      itemBuilder: (context, index) => _SongTile(
+        song: songs[index],
+        onPlay: () => _playSong(context, ref, songs[index]),
+      ),
     );
+  }
+
+  /// Lancement de lecture depuis un résultat : le contrôleur résout le flux
+  /// et ouvre le morceau (états chargement/erreur portés par l'écran), puis
+  /// l'écran de lecture est poussé par-dessus la branche — le retour y
+  /// ramène, résultats conservés.
+  ///
+  /// La lecture commence **avant** la navigation : dès la première frame du
+  /// lecteur, la résolution progresre (état `loading` visible), sans délai
+  /// perçu.
+  ///
+  /// `maybeOf` : dans un montage sans routeur (test widget isolé de la
+  /// vue), la lecture démarre quand même — seule la navigation est
+  /// conditionnée à la présence du routeur.
+  void _playSong(BuildContext context, WidgetRef ref, Song song) {
+    unawaited(ref.read(playerControllerProvider.notifier).playSong(song));
+    if (GoRouter.maybeOf(context) != null) {
+      context.pushNamed('player');
+    }
   }
 }
 
 /// Ligne de résultat : titre, artistes et durée, sur la matière du thème.
+/// Un `ListTile` au comportement de bouton natif (sémantique + cible ≥ 44 px).
 class _SongTile extends StatelessWidget {
-  const _SongTile({required this.song});
+  const _SongTile({required this.song, required this.onPlay});
 
   final Song song;
+
+  /// Démarre la lecture du morceau (voir `SearchView._playSong`).
+  final VoidCallback onPlay;
 
   @override
   Widget build(BuildContext context) {
@@ -106,6 +140,7 @@ class _SongTile extends StatelessWidget {
     final textTheme = Theme.of(context).textTheme;
     final durationSeconds = song.durationSeconds;
     return ListTile(
+      onTap: onPlay,
       title: Text(
         song.title,
         style: textTheme.titleMedium?.copyWith(color: tokens.textPrimary),

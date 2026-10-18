@@ -1,0 +1,376 @@
+/// Écran de lecture complet (plan Phase D, tâche 2 — spec §8.2).
+///
+/// Consomme le [playerControllerProvider] : titre/artiste, pochette
+/// (emplacement), barre de progression réelle (glisser → [PlayerNotifier
+/// .seekTo]), positions, lecture/pause, et les états chargement / échec avec
+/// message lisible ([playerErrorMessage], table dédiée à la feature).
+///
+/// Sémantique et cibles : chaque commande est un rôle `button` explicite
+/// avec libellé non réduit à une couleur (le statut est aussi un texte,
+/// l'icône est aussi une forme) ; cibles ≥ 44 px garanties par
+/// `minimumSize` / `SizedBox` — mesurées par les tests widget à 360, 800 et
+/// 1440 px. Aucune animation ajoutée : sous `disableAnimations` (reduced
+/// motion) l'écran se comporte exactement pareil, le chargement passant par
+/// [StateView] qui réduit déjà sa motion à zéro.
+library;
+
+import 'package:anymusic/core/errors/failures.dart';
+import 'package:anymusic/core/theme/app_tokens.dart';
+import 'package:anymusic/domain/models/player_state.dart';
+import 'package:anymusic/domain/models/song.dart';
+import 'package:anymusic/features/player/player_controller.dart';
+import 'package:anymusic/shared/widgets/glass_surface.dart';
+import 'package:anymusic/shared/widgets/state_view.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+/// Écran de lecture — route `/player`.
+class PlayerScreen extends ConsumerWidget {
+  const PlayerScreen({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final tokens = AnymusicTokens.of(context);
+    final state = ref.watch(playerControllerProvider);
+    final song = state.song;
+
+    return Scaffold(
+      appBar: AppBar(title: const Text('Lecture')),
+      body: SafeArea(
+        child: song == null
+            // Aucun morceau : invite honnête, aucun contrôle fantôme.
+            ? const StateView.empty(
+                key: Key('player-idle'),
+                title: 'Aucun morceau en lecture',
+                message: 'Choisissez un morceau depuis la Recherche.',
+              )
+            : _PlayerBody(state: state, song: song, tokens: tokens),
+      ),
+    );
+  }
+}
+
+/// Corps du lecteur : couverture, métadonnées, état, progression, contrôles.
+class _PlayerBody extends ConsumerWidget {
+  const _PlayerBody({required this.state, required this.song, required this.tokens});
+
+  final PlayerState state;
+  final Song song;
+  final AnymusicTokens tokens;
+
+  bool get _isPlaying => state.status == PlayerStatus.playing;
+
+  bool get _controlsEnabled =>
+      state.status == PlayerStatus.playing ||
+      state.status == PlayerStatus.paused ||
+      state.status == PlayerStatus.completed;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final textTheme = Theme.of(context).textTheme;
+    final notifier = ref.read(playerControllerProvider.notifier);
+
+    return Padding(
+      padding: EdgeInsets.all(tokens.spaceLg),
+      child: Column(
+        children: [
+          // Pochette : emplacement décoratif (aucune image réseau en test,
+          // aucune requête surprise hors de la résolution de flux).
+          // Élément flexible unique de la colonne : elle rétrécit d'abord
+          // quand un état (chargement, échec) ajoute du contenu — jamais de
+          // débordement sur une fenêtre compacte (360×640).
+          Flexible(
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 320),
+                child: const AspectRatio(
+                  aspectRatio: 1,
+                  child: KeyedSubtree(
+                    key: Key('player-cover'),
+                    child: ExcludeSemantics(
+                      // Rayon par défaut du composant : lu dans les jetons
+                      // (aucun littéral de style ici).
+                      child: GlassSurface(
+                        blur: true,
+                        child: Center(
+                          child: Icon(Icons.music_note, size: 72),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+          SizedBox(height: tokens.spaceLg),
+          Text(
+            song.title,
+            key: const Key('player-title'),
+            textAlign: TextAlign.center,
+            style: textTheme.titleLarge?.copyWith(color: tokens.textPrimary),
+          ),
+          SizedBox(height: tokens.spaceXs),
+          Text(
+            song.artists.join(', '),
+            key: const Key('player-artist'),
+            textAlign: TextAlign.center,
+            style: textTheme.bodyMedium?.copyWith(color: tokens.textSecondary),
+          ),
+          SizedBox(height: tokens.spaceMd),
+          // Statut : texte + icône, jamais la couleur seule.
+          _StatusLine(status: state.status, tokens: tokens),
+          if (state.status == PlayerStatus.loading) ...[
+            SizedBox(height: tokens.spaceMd),
+            const StateView.loading(label: 'Chargement du morceau…'),
+          ],
+          if (state.status == PlayerStatus.failed && state.failure != null) ...[
+            SizedBox(height: tokens.spaceMd),
+            // En échec, le panneau d'erreur remplace la progression : sans
+            // flux lisible il n'y a ni position ni durée à piloter — et la
+            // colonne reste tenue sur une fenêtre compacte (360×640).
+            StateView.error(
+              key: const Key('player-error'),
+              message: playerErrorMessage(state.failure!),
+              onRetry: () => notifier.playSong(song),
+            ),
+          ],
+          if (state.status != PlayerStatus.failed) ...[
+            _SeekSlider(
+              position: state.position,
+              duration: state.duration,
+              enabled: _controlsEnabled,
+              onSeek: notifier.seekTo,
+            ),
+            SizedBox(height: tokens.spaceSm),
+            _TimesRow(
+              position: state.position,
+              duration: state.duration,
+              tokens: tokens,
+            ),
+          ],
+          SizedBox(height: tokens.spaceLg),
+          _PlayPauseButton(
+            playing: _isPlaying,
+            enabled: _controlsEnabled,
+            onPressed: notifier.togglePlayPause,
+          ),
+          SizedBox(height: tokens.spaceMd),
+        ],
+      ),
+    );
+  }
+}
+
+/// Ligne de statut : icône + texte, lisibles sans couleur.
+class _StatusLine extends StatelessWidget {
+  const _StatusLine({required this.status, required this.tokens});
+
+  final PlayerStatus status;
+  final AnymusicTokens tokens;
+
+  @override
+  Widget build(BuildContext context) {
+    final (icon, label) = switch (status) {
+      PlayerStatus.idle => (Icons.music_off_outlined, 'Aucun morceau'),
+      PlayerStatus.loading => (Icons.hourglass_top, 'Chargement…'),
+      PlayerStatus.playing => (Icons.graphic_eq, 'En lecture'),
+      PlayerStatus.paused => (Icons.pause_circle_outline, 'En pause'),
+      PlayerStatus.completed => (Icons.check_circle_outline, 'Terminé'),
+      PlayerStatus.failed => (Icons.error_outline, 'Échec de lecture'),
+    };
+    final textTheme = Theme.of(context).textTheme;
+    return Semantics(
+      key: const Key('player-status'),
+      liveRegion: true,
+      label: label,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Icon(icon, size: 18, color: tokens.textSecondary),
+          SizedBox(width: tokens.spaceXs),
+          Text(
+            label,
+            style: textTheme.bodyMedium?.copyWith(color: tokens.textSecondary),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Barre de progression réelle : glisser = demande de positionnement
+/// ([onSeek]) ; désactivée (non interactive) hors lecture/pause/fin, ou
+/// quand la durée est encore inconnue.
+class _SeekSlider extends StatefulWidget {
+  const _SeekSlider({
+    required this.position,
+    required this.duration,
+    required this.enabled,
+    required this.onSeek,
+  });
+
+  final Duration position;
+  final Duration? duration;
+  final bool enabled;
+  final ValueChanged<Duration> onSeek;
+
+  @override
+  State<_SeekSlider> createState() => _SeekSliderState();
+}
+
+class _SeekSliderState extends State<_SeekSlider> {
+  /// Position pendant le glisser ; `null` = suivi direct de l'état moteur.
+  Duration? _dragPosition;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = AnymusicTokens.of(context);
+    final duration = widget.duration;
+    final max = duration?.inMilliseconds.toDouble() ?? 0;
+    final shown = _dragPosition ?? widget.position;
+    final value = shown.inMilliseconds
+        .toDouble()
+        .clamp(0.0, max <= 0 ? 1 : max)
+        .toDouble();
+    final enabled = widget.enabled && duration != null && duration > Duration.zero;
+
+    return Semantics(
+      container: true,
+      label: 'Progression de la lecture',
+      child: SizedBox(
+        // Plancher de cible ≥ 44 px sur toute plateforme.
+        height: 48,
+        child: Slider(
+          key: const Key('player-seek-bar'),
+          value: value,
+          min: 0,
+          max: max <= 0 ? 1 : max,
+          activeColor: tokens.goldAccent,
+          inactiveColor: tokens.surfaceSmoked,
+          onChanged: enabled
+              ? (milliseconds) => setState(
+                  () => _dragPosition = Duration(milliseconds: milliseconds.round()),
+                )
+              : null,
+          onChangeEnd: enabled
+              ? (milliseconds) {
+                  setState(() => _dragPosition = null);
+                  widget.onSeek(Duration(milliseconds: milliseconds.round()));
+                }
+              : null,
+        ),
+      ),
+    );
+  }
+}
+
+/// Positions `1:23 / 4:46` sous la barre ; durée inconnue affichée `--:--`
+/// (jamais une durée fabriquée).
+class _TimesRow extends StatelessWidget {
+  const _TimesRow({required this.position, required this.duration, required this.tokens});
+
+  final Duration position;
+  final Duration? duration;
+  final AnymusicTokens tokens;
+
+  @override
+  Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
+    final style = textTheme.bodySmall?.copyWith(color: tokens.textSecondary);
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      children: [
+        Text(
+          formatPlayerDuration(position),
+          key: const Key('player-position'),
+          style: style,
+        ),
+        Text(
+          duration == null ? '--:--' : formatPlayerDuration(duration!),
+          key: const Key('player-duration'),
+          style: style,
+        ),
+      ],
+    );
+  }
+}
+
+/// Bouton lecture/pause unique : rôle `button` + libellé explicite (« Lire »
+/// / « Mettre en pause »), icône redondante (forme), cible 48 px.
+class _PlayPauseButton extends StatelessWidget {
+  const _PlayPauseButton({
+    required this.playing,
+    required this.enabled,
+    required this.onPressed,
+  });
+
+  final bool playing;
+  final bool enabled;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = AnymusicTokens.of(context);
+    return Semantics(
+      key: const Key('player-play-semantics'),
+      button: true,
+      label: playing ? 'Mettre en pause' : 'Lire',
+      child: IconButton.filled(
+        key: const Key('player-play-toggle'),
+        onPressed: enabled ? onPressed : null,
+        iconSize: 32,
+        color: tokens.goldAccent,
+        style: IconButton.styleFrom(
+          minimumSize: const Size(48, 48),
+        ),
+        icon: Icon(playing ? Icons.pause : Icons.play_arrow),
+      ),
+    );
+  }
+}
+
+/// Durée `286 s` → `'4:46'` (affichage seul, même motif que la Recherche).
+@visibleForTesting
+String formatPlayerDuration(Duration duration) {
+  final totalSeconds = duration.inSeconds;
+  final minutes = totalSeconds ~/ 60;
+  final seconds = (totalSeconds % 60).toString().padLeft(2, '0');
+  return '$minutes:$seconds';
+}
+
+/// Message d'erreur lisible pour un échec de lecture ou de résolution — la
+/// table dédiée du lecteur (comme `searchErrorMessage` pour la Recherche) :
+/// chaque code de [Failure] a son message, le repli ne cache jamais le code.
+@visibleForTesting
+String playerErrorMessage(Object error) => switch (error) {
+  PlaybackFailure(:final reason) => switch (reason) {
+    PlaybackFailureReason.decode =>
+      'La piste ne peut pas être décodée par le lecteur. Réessayez ou choisissez un autre morceau.',
+    PlaybackFailureReason.interruption =>
+      'La lecture a été interrompue. Réessayez.',
+    PlaybackFailureReason.unknown => 'La lecture a échoué. Réessayez.',
+  },
+  StreamFailure(:final reason) => switch (reason) {
+    StreamFailureReason.expired =>
+      'Le lien de lecture a expiré. Réessayez pour en obtenir un nouveau.',
+    StreamFailureReason.missing => 'Aucun flux lisible pour ce morceau.',
+    StreamFailureReason.unsupportedCodec =>
+      'Format audio non pris en charge par le lecteur.',
+    StreamFailureReason.network =>
+      'Panne réseau pendant la résolution du flux. Réessayez.',
+  },
+  NoConnectionFailure() =>
+    'Aucune connexion réseau. Vérifiez votre accès internet puis réessayez.',
+  TimeoutFailure() => 'Le serveur ne répond pas. Réessayez dans un instant.',
+  RateLimitedFailure() =>
+    'Trop de requêtes. Patientez un instant avant de réessayer.',
+  HttpFailure(:final status) =>
+    'Erreur du serveur (HTTP $status). Réessayez plus tard.',
+  InvalidJsonFailure() => 'Réponse illisible du serveur. Réessayez plus tard.',
+  IncompleteDataFailure() =>
+    'Réponse incomplète du serveur. Réessayez plus tard.',
+  NotFoundFailure() => 'Ce morceau est introuvable.',
+  SearchCancelledFailure() => 'Opération annulée.',
+  _ => 'Une erreur est survenue. Réessayez.',
+};

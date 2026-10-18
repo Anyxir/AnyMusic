@@ -2,6 +2,7 @@ import 'package:anymusic/app/not_found_screen.dart';
 import 'package:anymusic/app/shell/app_shell.dart';
 import 'package:anymusic/features/home/presentation/home_screen.dart';
 import 'package:anymusic/features/library/presentation/library_screen.dart';
+import 'package:anymusic/features/player/presentation/player_screen.dart';
 import 'package:anymusic/features/search/presentation/search_screen.dart';
 import 'package:anymusic/features/settings/presentation/settings_screen.dart';
 import 'package:flutter/material.dart';
@@ -28,6 +29,15 @@ class AnymusicRouter {
       initialLocation: initialLocation,
       errorBuilder: (context, state) => const NotFoundScreen(),
       routes: [
+        // Lecteur complet : route haute niveau (hors coquille), poussée par-
+        // dessus les branches — le retour (flèche du `AppBar`) revient à
+        // l'écran d'origine (résultats de recherche) sans perdre sa branche.
+        GoRoute(
+          name: 'player',
+          path: '/player',
+          pageBuilder: (context, state) =>
+              const MaterialPage(child: PlayerScreen()),
+        ),
         StatefulShellRoute.indexedStack(
           builder: (context, state, navigationShell) =>
               AppShell(shell: navigationShell),

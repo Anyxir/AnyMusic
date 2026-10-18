@@ -1,0 +1,306 @@
+// Tests du contrôleur lecteur (spec §8.2) : chaque transition
+// idle→loading→playing→paused→completed→failed est pilotée par le faux moteur
+// et nommée à part. Aucun media_kit, aucun réseau : le contrat domaine est
+// seul en jeu ici (review focus « zéro live »).
+import 'dart:async';
+
+import 'package:anymusic/core/errors/failures.dart';
+import 'package:anymusic/core/errors/result.dart';
+import 'package:anymusic/domain/models/player_state.dart';
+import 'package:anymusic/domain/models/song.dart';
+import 'package:anymusic/domain/repositories/stream_resolver.dart';
+import 'package:anymusic/features/player/player_controller.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import 'fake_playback_engine.dart';
+
+const Song _song = Song(
+  id: 'WQhKX4KX',
+  title: 'Skyfall',
+  artists: ['Adele'],
+  durationSeconds: 286,
+);
+
+/// Montage headless : moteur et résolveur surchargés par les faux, jamais le
+/// vrai media_kit (le contrat est tout ce que le contrôleur connaît).
+({
+  ProviderContainer container,
+  FakePlaybackEngine engine,
+  StreamResolver resolver,
+})
+_harness({required StreamResolver resolver}) {
+  final engine = FakePlaybackEngine();
+  final container = ProviderContainer(
+    overrides: [
+      playbackEngineProvider.overrideWithValue(engine),
+      streamResolverProvider.overrideWithValue(resolver),
+    ],
+  );
+  addTearDown(container.dispose);
+  return (container: container, engine: engine, resolver: resolver);
+}
+
+/// Laisse les événements de flux (broadcast) être livrés.
+Future<void> _settle() => pumpEventQueue();
+
+void main() {
+  test('transition idle → loading : playSong passe en chargement immédiatement', () async {
+    // Résolution en vol : le test la contrôle lui-même.
+    final pending = _pendingResolver();
+    final h = _harness(resolver: pending.resolver);
+
+    final notifier = h.container.read(playerControllerProvider.notifier);
+    var settled = false;
+    final flight = notifier.playSong(_song).then((_) => settled = true);
+
+    expect(
+      h.container.read(playerControllerProvider).status,
+      PlayerStatus.loading,
+      reason: 'idle → loading : le chargement est publié dès playSong, avant '
+          'toute résolution',
+    );
+    expect(h.container.read(playerControllerProvider).song, _song);
+
+    pending.resolver.completeOk(kFakeStream);
+    await flight;
+    await _settle();
+    expect(settled, isTrue);
+  });
+
+  test('transition loading → playing : flux résolu, ouvert puis lecture', () async {
+    final resolver = FakeStreamResolver.resolving(kFakeStream);
+    final h = _harness(resolver: resolver);
+    final notifier = h.container.read(playerControllerProvider.notifier);
+
+    await notifier.playSong(_song);
+    await _settle();
+
+    expect(resolver.resolved, [_song], reason: 'le flux est résolu via StreamResolver');
+    expect(h.engine.opened, [kFakeStream], reason: 'le flux résolu est ouvert sur le moteur');
+    expect(h.engine.playCalls, 1, reason: 'la lecture suit l’ouverture');
+
+    // Le moteur publie « prêt » puis « lecture » : le contrôleur reflète.
+    h.engine.emitProcessingState(PlaybackProcessingState.ready);
+    h.engine.emitPlaying(true);
+    await _settle();
+
+    expect(h.container.read(playerControllerProvider).status, PlayerStatus.playing);
+  });
+
+  test('transition playing → paused : togglePlayPause met en pause', () async {
+    final h = await _playingHarness();
+    final notifier = h.container.read(playerControllerProvider.notifier);
+
+    await notifier.togglePlayPause();
+    await _settle();
+    expect(h.engine.pauseCalls, 1);
+
+    h.engine.emitPlaying(false);
+    await _settle();
+    expect(h.container.read(playerControllerProvider).status, PlayerStatus.paused);
+  });
+
+  test('transition paused → playing : togglePlayPause reprend la lecture', () async {
+    final h = await _playingHarness();
+    final notifier = h.container.read(playerControllerProvider.notifier);
+
+    await notifier.togglePlayPause();
+    h.engine.emitPlaying(false);
+    await _settle();
+    expect(h.container.read(playerControllerProvider).status, PlayerStatus.paused);
+
+    await notifier.togglePlayPause();
+    await _settle();
+    expect(h.engine.playCalls, 2, reason: 'la reprise rappelle play');
+
+    h.engine.emitPlaying(true);
+    await _settle();
+    expect(h.container.read(playerControllerProvider).status, PlayerStatus.playing);
+  });
+
+  test('transition playing → completed : le moteur publie la fin de piste', () async {
+    final h = await _playingHarness();
+
+    h.engine.emitProcessingState(PlaybackProcessingState.completed);
+    h.engine.emitPlaying(false);
+    await _settle();
+
+    expect(h.container.read(playerControllerProvider).status, PlayerStatus.completed);
+  });
+
+  test('transition → failed (erreur moteur) : PlaybackFailure typé, état failed', () async {
+    final h = await _playingHarness();
+    const failure = PlaybackFailure(PlaybackFailureReason.decode);
+
+    h.engine.emitError(failure);
+    await _settle();
+
+    final state = h.container.read(playerControllerProvider);
+    expect(state.status, PlayerStatus.failed);
+    expect(state.failure, failure, reason: 'l’échec du moteur est porté tel quel');
+  });
+
+  test('transition → failed (résolution en échec) : échec typé, rien d’inventé', () async {
+    const failure = StreamFailure(StreamFailureReason.expired);
+    final h = _harness(
+      resolver: FakeStreamResolver(
+        (_) => const Err<MediaStream, Failure>(failure),
+      ),
+    );
+
+    await h.container.read(playerControllerProvider.notifier).playSong(_song);
+    await _settle();
+
+    final state = h.container.read(playerControllerProvider);
+    expect(state.status, PlayerStatus.failed);
+    expect(state.failure, failure, reason: 'l’échec de résolution devient un état typé');
+    expect(h.engine.opened, isEmpty, reason: 'rien n’est ouvert sans flux résolu');
+    expect(h.engine.playCalls, 0);
+  });
+
+  test('seekTo délègue au moteur, position publiée répercutée', () async {
+    final h = await _playingHarness();
+    final notifier = h.container.read(playerControllerProvider.notifier);
+
+    await notifier.seekTo(const Duration(seconds: 90));
+    await _settle();
+
+    expect(h.engine.seeks, [const Duration(seconds: 90)]);
+    expect(h.container.read(playerControllerProvider).position,
+        const Duration(seconds: 90));
+  });
+
+  test('togglePlayPause sans morceau : neutre, aucun appel moteur', () async {
+    final h = _harness(resolver: FakeStreamResolver.resolving(kFakeStream));
+
+    await h.container.read(playerControllerProvider.notifier).togglePlayPause();
+    await _settle();
+
+    expect(h.engine.playCalls, 0);
+    expect(h.engine.pauseCalls, 0);
+    expect(h.container.read(playerControllerProvider).status, PlayerStatus.idle);
+  });
+
+  test('course entre deux playSong : seule la dernière résolution s’applique', () async {
+    final first = _pendingResolver();
+    final second = _pendingResolver();
+    final engine = FakePlaybackEngine();
+    final container = ProviderContainer(
+      overrides: [
+        playbackEngineProvider.overrideWithValue(engine),
+        // Deux résolveurs : le premier appel reste en vol, le second répond.
+        streamResolverProvider.overrideWithValue(_FirstThen(second.resolver, first.resolver)),
+      ],
+    );
+    addTearDown(container.dispose);
+    final notifier = container.read(playerControllerProvider.notifier);
+
+    const other = Song(id: 'OTHER', title: 'Autre', artists: ['X']);
+    final a = notifier.playSong(_song);
+    final b = notifier.playSong(other);
+    first.resolver.completeOk(kFakeStream); // réponse périmée : ignorée
+    second.resolver.completeOk(kFakeStream);
+    await Future.wait([a, b]);
+    await _settle();
+
+    expect(engine.opened, [kFakeStream], reason: 'une seule ouverture, la plus récente');
+    expect(container.read(playerControllerProvider).song, other);
+  });
+
+  test('position publiée par le moteur alimente l’état', () async {
+    final h = await _playingHarness();
+
+    h.engine.emitPosition(const Duration(seconds: 42));
+    await _settle();
+
+    expect(h.container.read(playerControllerProvider).position,
+        const Duration(seconds: 42));
+  });
+
+  test('durée publiée par le moteur alimente l’état', () async {
+    final h = await _playingHarness();
+
+    h.engine.emitDuration(const Duration(seconds: 286));
+    await _settle();
+
+    expect(h.container.read(playerControllerProvider).duration,
+        const Duration(seconds: 286));
+  });
+
+  test('dispose du conteneur libère le moteur', () async {
+    final h = await _playingHarness();
+
+    h.container.dispose();
+    expect(h.engine.disposeCalls, 1);
+  });
+
+  test('PlayerState : égalité de valeur (deux états identiques sont égaux)', () {
+    const a = PlayerState(
+      song: _song,
+      status: PlayerStatus.playing,
+      position: Duration(seconds: 10),
+      duration: Duration(seconds: 286),
+    );
+    const b = PlayerState(
+      song: _song,
+      status: PlayerStatus.playing,
+      position: Duration(seconds: 10),
+      duration: Duration(seconds: 286),
+    );
+    expect(a, b);
+    expect(a.hashCode, b.hashCode);
+    expect(
+      a,
+      isNot(const PlayerState(song: _song, status: PlayerStatus.paused)),
+    );
+  });
+}
+
+/// Résolveur dont la réponse est tenue par le test ([completeOk]).
+class _PendingResolver implements StreamResolver {
+  final _completer = Completer<Result<MediaStream, Failure>>();
+
+  @override
+  Future<Result<MediaStream, Failure>> resolve(Song song) => _completer.future;
+
+  void completeOk(MediaStream stream) =>
+      _completer.complete(Ok<MediaStream, Failure>(stream));
+}
+
+({_PendingResolver resolver}) _pendingResolver() =>
+    (resolver: _PendingResolver());
+
+/// Deux résolveurs en chaîne : le premier appel obtient [first], les suivants
+/// [then] — pour rejouer une course entre deux morceaux.
+class _FirstThen implements StreamResolver {
+  _FirstThen(this.first, this.then);
+
+  final StreamResolver first;
+  final StreamResolver then;
+  var _calls = 0;
+
+  @override
+  Future<Result<MediaStream, Failure>> resolve(Song song) =>
+      _calls++ == 0 ? first.resolve(song) : then.resolve(song);
+}
+
+/// Harnais « déjà en lecture » : playSong + ready + playing publiés.
+Future<({
+  ProviderContainer container,
+  FakePlaybackEngine engine,
+  StreamResolver resolver,
+})>
+_playingHarness() async {
+  final h = _harness(resolver: FakeStreamResolver.resolving(kFakeStream));
+  await h.container.read(playerControllerProvider.notifier).playSong(_song);
+  h.engine.emitProcessingState(PlaybackProcessingState.ready);
+  h.engine.emitPlaying(true);
+  await _settle();
+  expect(
+    h.container.read(playerControllerProvider).status,
+    PlayerStatus.playing,
+    reason: 'précondition : la lecture est bien lancée',
+  );
+  return h;
+}
