@@ -1,12 +1,12 @@
 # AnyMusic — Architecture
 
-- **Date** : 2026-10-17
+- **Date** : 2026-10-17 (mise à jour Phase C : 2026-10-18)
 - **Références** : spécification approuvée `docs/superpowers/specs/2026-10-17-anymusic-design.md`, audit `docs/LISTENFREE_AUDIT.md`, plan Phase A+B `docs/superpowers/plans/2026-10-17-phase-a-b-fondations-design-system.md`
 - **Contexte légal** : source ListenFree/JioSaavn via API non officielle, **aucune autorisation** de redistribution établie, usage personnel/local, distribution publique suspendue (détails dans `README.md` et l'audit §5).
 
 ## 1. Objectif
 
-AnyMusic est une application musicale Flutter pour **Windows et Android** : recherche, lecture audio réelle en flux direct (MP4/AAC), bibliothèque locale (favoris, playlists, historique). Ce document décrit la structure **cible** du code et les règles qui la protègent. À la date de rédaction, la Phase A/B est en cours : `lib/` contient le shell de navigation réel (`main.dart` avec `MaterialApp.router`, `app/router.dart`, `app/shell/app_shell.dart`), les fondations typées `core/` (erreurs `Result`/`Failure`, thème et tokens), `domain/` (modèles `Song`/`MediaStream`, contrats de repositories) et `shared/` (`GlassSurface`, `StateView`), ainsi que quatre écrans squelette dans `features/` (Accueil, Recherche, Bibliothèque, Réglages), chacun réduit à un état vide honnête. Seul `lib/data/` n'est pas en place (Phase C/D) et **aucune fonctionnalité** de recherche, de lecture ou de bibliothèque n'existe. Le schéma ci-dessous est le contrat des phases A à E, pas un état des lieux de fonctionnalités livrées.
+AnyMusic est une application musicale Flutter pour **Windows et Android** : recherche, lecture audio réelle en flux direct (MP4/AAC), bibliothèque locale (favoris, playlists, historique). Ce document décrit la structure **cible** du code et les règles qui la protègent. À la date de cette mise à jour (2026-10-18), les **Phases A, B et C sont livrées** : `lib/` contient le shell de navigation réel (`main.dart` avec `MaterialApp.router`, `app/router.dart`, `app/shell/app_shell.dart`), les fondations typées `core/` (erreurs `Result`/`Failure`, thème et tokens), `domain/` (modèles `Song`/`MediaStream`, contrats de repositories), `shared/` (`GlassSurface`, `StateView`), la **couche `data/remote`** (client ListenFree, DTO tolérants, mapping DTO→domaine), **`data/repositories`** (implémentations catalogue et résolution de flux) et la **feature Recherche réellement branchée** sur l'API confirmée. `lib/data/local/` (Drift) et le **lecteur audio** ne sont pas encore câblés (Phase D) : aucun `Player` n'est créé par l'application, la preuve d'écoute a été exécutée hors-application (`integration_test/`). Favoris, playlists et lecteur complet restent absents (Phase D). Le schéma ci-dessous est le contrat des phases A à E ; les sections 4 à 6 décrivent l'état réellement livré en Phase C.
 
 ## 2. Structure en couches
 
@@ -54,7 +54,31 @@ Règles :
 
 Le fournisseur est isolé derrière les contrats du domaine : si ListenFree disparaît ou si l'usage est refusé, seule la couche `data/remote` change.
 
-## 4. Gestion d'état — Riverpod
+## 4. Couche remote livrée (Phase C — état réel)
+
+Toute la connaissance du fournisseur vit dans `data/remote` ; `domain/` n'a **pas changé** en Phase C (garde d'imports verte).
+
+- **`lib/data/remote/listenfree_api_client.dart` — `ListenFreeApiClient`** : `package:http` avec `Client` injecté ; `getJson(pathAndQuery) → Result<String, Failure>` (corps JSON brut en `Ok`). Les **4 bases** dans l'ordre exact de l'audit (`backend2.listenfree.in/api` → `music-api2…workers.dev/api` → `backend.listenfree.in/api` → `music-api…workers.dev/api`), **première réponse 2xx gagne** ; timeout **8 s** par tentative ; **429** → backoff borné `1 s × (n+1)` (une fois ; le header `Retry-After` du serveur est ignoré) puis base suivante ; autre statut → base suivante ; corps non-JSON (cas réel du HTML servi en 2xx) → `invalid_json` puis base suivante ; `SocketException` → `no_connection` (panne globale, on sort) ; **une seule séquence bornée à 4 itérations**, puis le `Failure` le plus spécifique. Aucun verbe d'écriture : uniquement `client.get(...)` (test de source + test de contrat).
+- **DTO et mapping** (`lib/data/remote/dto/`, `lib/data/remote/mappers.dart`) : DTO tolérants aux champs absents, stricts sur `id`/`name` ; mapping testé contre les exemples réels de l'audit : `downloadUrl[] → List<MediaStream>` avec `container == 'mp4'` et qualité lue dans le libellé (`"320kbps"` → 320) ; **résolution différée** : le mapping catalogue n'attache jamais `resolvedStream` (le faire relève de `StreamResolver`, opération séparée) ; structure corrompue → `FormatException` convertie en `invalid_json`/`incomplete_data` par le repository.
+- **`lib/data/repositories/music_catalog_repository_impl.dart` — `ListenFreeMusicCatalogRepository`** : les 6 opérations du contrat Phase A (`search`, `song`, `suggestions`, `artist`, `artistSongs`, `album`), sur **uniquement des endpoints confirmés** (`/search/songs`, `/songs/{id}`, `/songs/{id}/suggestions`, `/artists/{id}`, `/artists/{id}/songs`, `/albums`) ; codes propagés : `http_###`, `not_found`, `rate_limited`, `no_connection`, `invalid_json`, `incomplete_data` — chacun porté par un test.
+- **`lib/data/repositories/stream_resolver_impl.dart` — `ListenFreeStreamResolver`** : `resolve(song)` fait **une seule** requête (`/songs/{id}`), filtre les entrées sans `url` ou non-`.mp4`, trie par bitrate décroissant et retourne le meilleur ; liste vide → `stream_missing`. Aucune action de lecture n'est affichée active sans flux exploitable.
+
+## 5. Feature Recherche livrée (Phase C — état réel)
+
+- **`lib/features/search/search_controller.dart` — `SearchController`** (`AsyncNotifier<SearchResults>`, écrit à la main sans codegen) : `query()` avec **debounce réel de 250 ms** ; protection anti-course à double barrière — **compteur de génération** (la réponse d'une génération antérieure est ignorée à sa résolution) **et** `SearchCancelToken` annulé à la saisie suivante (le contrat `search` reste inchangé ; le jetet n'est exposé qu'aux tests).
+- **Provider surchargeable** : `searchRepositoryProvider` (`Provider<MusicCatalogRepository>`) jette `UnimplementedError` par défaut ; la **composition de production vit dans `main.dart`** — un `http.Client` unique, fermé avec le scope, surchargé vers `ListenFreeMusicCatalogRepository` adossé à `ListenFreeApiClient`. Les tests surchargent le même provider par un faux : aucun réseau réel dans les tests de feature.
+- **`lib/features/search/search_view.dart`** : `AsyncValue.when` → `StateView` chargement/vide/erreur + liste ; erreurs affichées par code (`no_connection` etc.), jamais de contenu inventé ; le placeholder de la branche Recherche délègue à `SearchView` (`features/search/presentation/search_screen.dart`), clés de shell conservées.
+- **Tests vivants fournisseur** : `test/live/live_provider_test.dart`, gate `bool.fromEnvironment('LIVE_TESTS')` — **sans le drapeau : 3 `skip` avec leur raison et 0 requête** (les corps ne s'exécutent pas) ; avec le drapeau : 3 PASS en exactement 3 requêtes (consigné `docs/phase-c/LIVE_TESTS.md`). Jamais rapportés « réussis » à vide.
+
+## 6. Moteur audio — preuve et statut (Phase C — état réel)
+
+- **Preuve d'écoute exécutée hors-application**, dans `integration_test/` (aucun `Player` n'est créé par `lib/main.dart`) : `playback_proof_test.dart` (moteur approuvé `just_audio`), `playback_local_control_test.dart` (contrôle fichier local discriminant), `playback_proof_media_kit_test.dart` (repli). Tous gate `LIVE_TESTS` (skip avec raison hors drapeau).
+- **Verdict C4 Windows (spec §8.3), consigné verbatim `docs/phase-c/PLAYBACK_PROOF.md`** : le moteur approuvé `just_audio 0.10.6` + `just_audio_windows 0.2.3` (WinRT MediaPlayer) échoue sur cette machine (flux `ready`, durée 286 s lue, position figée à 0, échec silencieux — identique depuis un fichier local de 11 149 065 octets et avec la sortie matérielle Realtek comme défaut) ; le **repli documenté `media_kit 1.2.6` + `media_kit_libs_audio 1.0.7`** (accord explicite du commanditaire) réussit **remote et local** : position qui progresse (1,17 s → 12,19 s), pause figée, reprise, seek à 30,05 s, 0 erreur. **C4 Windows satisfaite via le repli documenté.**
+- **Les deux moteurs coexistent dans `pubspec.yaml`** (`just_audio`/`just_audio_windows` **non retirés**) ; le choix du moteur de production et son câblage sont une décision de la Phase D.
+- **Preuve Android : non exécutée — reportée par décision explicite du commanditaire** (2026-10-17). C4 Android reste à prouver avant toute construction par-dessus le lecteur sur cette plateforme.
+- `lib/main.dart` ne crée aucun `Player` ; `MediaKit.ensureInitialized()` n'est appelé que dans les harnais de preuve, sous le drapeau.
+
+## 7. Gestion d'état — Riverpod
 
 - **Riverpod 3.x** (`flutter_riverpod` 3.4.3) : un `Notifier`/`AsyncNotifier` par feature, sur un état immutable à égalité de valeur.
 - `ref.watch` pour l'affichage, `ref.read(notifier)` dans les callbacks, `ref.listen` pour les effets de bord.
@@ -62,7 +86,7 @@ Le fournisseur est isolé derrière les contrats du domaine : si ListenFree disp
 - Interdits : `StateProvider` legacy, `get_it`, `package:provider`.
 - Une seule source de vérité par donnée : les repositories sont le seul chemin d'écriture (locale) ; l'UI ne fabrique jamais son propre état métier.
 
-## 5. Navigation — GoRouter (shell)
+## 8. Navigation — GoRouter (shell)
 
 - **GoRouter** (18.1.0) unique, monté via `MaterialApp.router`.
 - `StatefulShellRoute.indexedStack` avec quatre branches : **Accueil, Recherche, Bibliothèque, Paramètres** — l'état de chaque branche est préservé au changement d'onglet.
@@ -71,15 +95,15 @@ Le fournisseur est isolé derrière les contrats du domaine : si ListenFree disp
 - Transitions respectant la réduction des animations (`disableAnimations`).
 - Choix de la barre de navigation par **largeur disponible** (NavigationBar < 600 px, NavigationRail ≥ 600 px), jamais par vérification de plateforme ; SafeArea, clavier (`viewInsetsOf`) et rotations gérés.
 
-## 6. Erreurs et résultats typés
+## 9. Erreurs et résultats typés
 
 - `Result<T, F>` scellé (`Ok`/`Err`) : aucun `throw` au-delà d'une frontière de couche.
 - `Failure` scellé portant un **code stable** (`no_connection`, `timeout`, `http_###`, `stream_expired`, …) et des paramètres typés — jamais de chaîne localisée dans le domaine.
 - L'UI construit ses messages à partir des codes ; toute erreur réseau passe par `StateView.error`.
 
-## 7. Stratégie de tests
+## 10. Stratégie de tests
 
-Le tableau ci-dessous est le **contrat visé pour l'ensemble des phases** (spec §10) ; la liste qui suit dit ce que la suite contient **réellement au 2026-10-17**, à la fin de la Phase A/B.
+Le tableau ci-dessous est le **contrat visé pour l'ensemble des phases** (spec §10) ; la liste qui suit dit ce que la suite contient **réellement au 2026-10-18**, à la fin de la Phase C (re-vérifié : `flutter analyze` → `No issues found!` ; `flutter test` → `00:07 +103 ~3: All tests passed!`, les 3 sauts étant le fichier vivant, avec sa raison).
 
 | Niveau | Contenu (contrat des phases A à E) | Exécution |
 |---|---|---|
@@ -90,17 +114,18 @@ Le tableau ci-dessous est le **contrat visé pour l'ensemble des phases** (spec 
 | Fournisseur | Recherche réelle et résolution de flux contre l'API | Désactivables (`--dart-define=LIVE_TESTS=true`) ; marquées **non exécutées** (jamais « réussies ») quand l'accès manque |
 | Intégration | Lancement → recherche → lecture → favori persistant → relance | Quand l'environnement le permet |
 
-**État réel de la suite au 2026-10-17 (Phase A/B) :**
+**État réel de la suite au 2026-10-18 (fin de Phase C) :**
 
-- **Unitaires** : `Result`/`Failure` (codes stables, exhaustivité), modèles `Song`/`MediaStream` (lecture selon flux résolu, égalité de valeur). Pas encore : DTO→domaine, repli, annulation, lecteur, bibliothèque (Phase C/D, faute de `data/` et de lecteur).
-- **Repositories** : aucun — `lib/data/` n'existe pas encore.
-- **Widgets** : shell et navigation (4 branches, deep links, 404, cibles ≥ 44 px sémantiques), largeurs **360/800/1440 px** avec affordance contrainte par la largeur (NavigationBar < 600 px, NavigationRail ≥ 600 px), **texte long : libellés et titres vérifiés en chaîne complète** (`find.text`) sans `RenderFlex` overflow ni `RenderParagraph.didExceedMaxLines` (pas d'ellipsis tronquante), clavier (`viewInsetsOf`), états `StateView` (chargement/vide/erreur, reduced motion, bouton ≥ 44 px), thème (contraste WCAG calculé, erreur ≠ or, OLED, tokens).
+- **Unitaires** : `Result`/`Failure`, modèles `Song`/`MediaStream`, **DTO→domaine contre les exemples réels de l'audit** (happy/absents/corrompu/champs inconnus), **client** (première 2xx gagne, ordre des bases, HTML 200 → `invalid_json`, 429 borné ≤ 4 appels, `Retry-After` ignoré, timeout, `no_connection`). Pas encore : lecteur, bibliothèque (Phase D).
+- **Repositories** : `ListenFreeMusicCatalogRepository` (6 opérations du contrat, codes d'erreur, contrat sans écriture) et `ListenFreeStreamResolver` (meilleur bitrate mp4, `stream_missing`, non-mp4 rejeté) contre `MockClient` avec les formes réelles ; Drift toujours non testé (`data/local` absent, Phase D).
+- **Widgets** : shell et navigation (4 branches, deep links, 404, cibles ≥ 44 px sémantiques), largeurs **360/800/1440 px** avec affordance contrainte par la largeur, **texte long vérifié en chaîne complète** sans troncature, clavier (`viewInsetsOf`), états `StateView`, thème (contraste WCAG calculé, erreur ≠ or, OLED, tokens), **recherche** (chargement → résultats, vide, erreur avec retry, réseau coupé sans contenu inventé, debounce, réponse périmée ignorée).
 - **Architecture** : garde d'imports de `lib/domain/` (sans HTTP/Drift/Flutter) + contrat `MusicCatalogRepository` sans écriture réseau et opérations présentes.
-- **Fournisseur / Intégration** : **non exécutés** (Phase C/D) — aucun test live n'est déclaré réussi.
+- **Fournisseur** : 3 tests vivants gate `LIVE_TESTS` — **3 `skip` avec raison et 0 requête** sans drapeau ; **3 PASS en exactement 3 requêtes** avec le drapeau (consigné `docs/phase-c/LIVE_TESTS.md`). Aucun déclaré réussi sans sortie exécutée.
+- **Intégration** : preuves d'écoute Windows exécutées et consignées (`docs/phase-c/PLAYBACK_PROOF.md`) — moteur approuvé `just_audio` FAILED (documenté), repli `media_kit` **PASSED remote + local** ; hors drapeau, les harnais se déclarent `skip`. **Preuve Android : non exécutée (reportée par décision du commanditaire).**
 
 Aucun test n'est déclaré réussi sans sortie exécutée et consignée.
 
-## 8. Ordre des phases
+## 11. Ordre des phases
 
 | Phase | Contenu | Porte de sortie |
 |---|---|---|
@@ -112,7 +137,9 @@ Aucun test n'est déclaré réussi sans sortie exécutée et consignée.
 
 La Phase C est une **condition** (contrainte C4 de la spec) : la compatibilité audio MP4/AAC n'est pas acquise tant qu'elle n'a pas été prouvée sur les deux plateformes.
 
-## 9. Contraintes transversales
+**État de la Phase C au 2026-10-18 : livrée sur Windows** — client, DTO, repositories, feature Recherche branchée, preuve d'écoute Windows **réussie via le repli documenté `media_kit`** (échec tracé du moteur approuvé `just_audio`, décision du commanditaire) ; **preuve Android non exécutée — reportée par décision du commanditaire** (reste à prouver avant de construire par-dessus le lecteur sur cette plateforme). Rapport complet : `docs/phase-c/PHASE_C_REPORT.md`.
+
+## 12. Contraintes transversales
 
 - **Réseau sobre** : un seul appel par opération, timeout 8 s par tentative, une seule séquence de repli des bases, attente `1 s × (n+1)` uniquement sur 429, jamais de boucle après échec, annulation des recherches obsolètes.
 - **Aucun secret en dur** : aucune clé n'est requise (audit §3.4) ; aucun token journalisé.

@@ -5,7 +5,8 @@ Application musicale **Flutter** pour **Windows et Android** : recherche, lectur
 - **Spécification approuvée** : `docs/superpowers/specs/2026-10-17-anymusic-design.md`
 - **Architecture** : `docs/ARCHITECTURE.md`
 - **Audit de la source (Phase 0)** : `docs/LISTENFREE_AUDIT.md`
-- **Plan en cours** : `docs/superpowers/plans/2026-10-17-phase-a-b-fondations-design-system.md`
+- **Plan Phase C (livrée)** : `docs/superpowers/plans/2026-10-17-phase-c-integration-reseau-lecture.md`
+- **Rapport de phase C** : `docs/phase-c/PHASE_C_REPORT.md`
 
 ## Mention légale — source musicale
 
@@ -20,9 +21,9 @@ Application musicale **Flutter** pour **Windows et Android** : recherche, lectur
 
 ## État du projet
 
-**Phase A/B en cours** (fondations et design system). À ce stade, le dépôt contient le shell de navigation réel — `lib/main.dart` avec `ProviderScope` + `MaterialApp.router` (GoRouter, quatre branches : Accueil, Recherche, Bibliothèque, Réglages) — les fondations typées (`lib/core/`, `lib/domain/`, `lib/shared/`) et quatre écrans squelette dans `lib/features/`, chacun réduit à un état vide honnête. Le dossier `lib/data/` n'existe pas encore (client réseau et base locale : Phases C et D). **Aucune fonctionnalité n'est disponible** : pas de recherche, pas de lecture audio, pas de bibliothèque, pas de lecteur, aucune intégration ListenFree. Rien n'est annoncé comme terminé tant qu'une sortie de test exécutée ne l'a pas prouvé.
+**Phases A, B et C livrées** (fondations, design system, intégration réseau + preuve d'écoute Windows). L'application contient le shell de navigation réel (GoRouter, quatre branches : Accueil, Recherche, Bibliothèque, Réglages), les fondations typées (`lib/core/`, `lib/domain/`, `lib/shared/`), la couche réseau **lecture seule** `lib/data/` (client ListenFree à repli de 4 bases, DTO tolérants, repository catalogue, résolution des flux mp4) et la **feature Recherche branchée sur l'API ListenFree confirmée**. La **preuve d'écoute Windows** est consignée (`docs/phase-c/PLAYBACK_PROOF.md`) : le moteur approuvé `just_audio` échoue sur cette machine, le repli documenté `media_kit` (accord explicite du commanditaire) réussit — les deux moteurs restent déclarés et **aucun n'est encore câblé** dans l'application (décision de câblage : Phase D). **La preuve Android n'a pas été exécutée (reportée par décision du commanditaire).** Favoris, playlists, bibliothèque locale et lecteur complet restent absents (Phase D). Tests : 103 verts + 3 tests vivants **sautés** hors drapeau `LIVE_TESTS` — jamais rapportés « réussis » à vide. Rien n'est annoncé comme terminé tant qu'une sortie de test exécutée ne l'a pas prouvé.
 
-L'ordre des phases est décrit dans `docs/ARCHITECTURE.md` : A fondations, B design system, C intégration avec preuve d'écoute MP4/AAC, D application, E fiabilisation.
+L'ordre des phases est décrit dans `docs/ARCHITECTURE.md` : A fondations, B design system, C intégration avec preuve d'écoute MP4/AAC (Windows prouvé via repli documenté ; Android reporté), D application, E fiabilisation.
 
 ## Commandes
 
