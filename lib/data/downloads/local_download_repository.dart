@@ -68,6 +68,16 @@ class LocalDownloadRepository implements DownloadRepository {
     Song song, {
     DownloadQuality quality = DownloadQuality.best,
   }) async {
+    // 0. Index lisible : un index corrompu **refuse** le téléchargement
+    //    (échec typé) plutôt que d'être reparsé à vide — sinon les autres
+    //    morceaux resteraient sur disque (et dans `bytesUsed()`) tout en
+    //    disparaissant de `list()`.
+    final indexCheck = _readIndexChecked();
+    final indexFailure = indexCheck.when(ok: (_) => null, err: (f) => f);
+    if (indexFailure != null) {
+      return Err<DownloadedTrack, Failure>(indexFailure);
+    }
+
     // 1. Flux choisi : le déjà-résolu d'abord, puis une résolution unique
     //    via le contrat du domaine (échec typé, jamais une exception).
     final Result<MediaStream, Failure> primaryResult;
@@ -276,7 +286,7 @@ class LocalDownloadRepository implements DownloadRepository {
         bitrateKbps: stream.bitrateKbps,
         bytes: file.lengthSync(),
       );
-      final index = _readIndexOrFresh()
+      final index = _readIndex()
         ..removeWhere((e) => e['id'] == song.id);
       index.add(_trackToJson(track));
       _writeIndex(index);
@@ -287,6 +297,11 @@ class LocalDownloadRepository implements DownloadRepository {
       return const Err<DownloadedTrack, Failure>(NoConnectionFailure());
     } on http.ClientException {
       return const Err<DownloadedTrack, Failure>(NoConnectionFailure());
+    } on FormatException {
+      // Index devenu illisible pendant le transfert : même discipline que
+      // pour l'index refusé — rien n'est publié, jamais un fichier invisible.
+      if (published) _deleteQuietly(finalPath);
+      return const Err<DownloadedTrack, Failure>(InvalidJsonFailure());
     } on FileSystemException {
       // Index refusé après publication : on retire le fichier pour ne pas
       // laisser un téléchargement invisible de `list()` (orphelin).
@@ -346,6 +361,39 @@ class LocalDownloadRepository implements DownloadRepository {
   }
 
   @override
+  Future<Result<DownloadedTrack?, Failure>> find(String id) async {
+    try {
+      final file = File(pathFor(id));
+      // Regard ciblé : le morceau absent (le cas courant sur le hot path de
+      // lecture) ne coûte qu'une vérification — l'index n'est pas relu.
+      if (!file.existsSync()) {
+        return const Ok<DownloadedTrack?, Failure>(null);
+      }
+      for (final entry in _readIndex()) {
+        final parsed = _trackFromJson(entry);
+        if (parsed == null || parsed.id != id) continue;
+        // Entrée **et** fichier : le disque fait foi (une entrée orpheline
+        // n'est pas un morceau téléchargé).
+        return Ok<DownloadedTrack?, Failure>(
+          _withRealBytes(parsed, file.lengthSync()),
+        );
+      }
+      return const Ok<DownloadedTrack?, Failure>(null);
+    } on FormatException {
+      return const Err<DownloadedTrack?, Failure>(InvalidJsonFailure());
+    } on FileSystemException {
+      return const Err<DownloadedTrack?, Failure>(
+        DownloadFailure(DownloadFailureReason.storage),
+      );
+    } catch (error) {
+      if (error is Failure) return Err<DownloadedTrack?, Failure>(error);
+      return const Err<DownloadedTrack?, Failure>(
+        DownloadFailure(DownloadFailureReason.unknown),
+      );
+    }
+  }
+
+  @override
   Future<Result<bool, Failure>> remove(String id) async {
     try {
       // L'index est lu **avant** toute suppression : un index corrompu rend
@@ -397,15 +445,25 @@ class LocalDownloadRepository implements DownloadRepository {
 
   // ----------------------------------------------------------- index JSON
 
-  /// Index lisible, ou index neuf si le fichier est corrompu : le
-  /// téléchargement auto-répare un index illisible au lieu de le répandre.
-  List<Map<String, dynamic>> _readIndexOrFresh() {
+  /// Index lu **avant** toute écriture : un index illisible devient un
+  /// échec typé (jamais une reconstruction à vide qui effacerait les autres
+  /// morceaux de `list()` alors qu'ils sont toujours sur disque).
+  Result<List<Map<String, dynamic>>, Failure> _readIndexChecked() {
     try {
-      return _readIndex();
+      return Ok<List<Map<String, dynamic>>, Failure>(_readIndex());
     } on FormatException {
-      return <Map<String, dynamic>>[];
+      return const Err<List<Map<String, dynamic>>, Failure>(InvalidJsonFailure());
     } on FileSystemException {
-      return <Map<String, dynamic>>[];
+      return const Err<List<Map<String, dynamic>>, Failure>(
+        DownloadFailure(DownloadFailureReason.storage),
+      );
+    } catch (error) {
+      if (error is Failure) {
+        return Err<List<Map<String, dynamic>>, Failure>(error);
+      }
+      return const Err<List<Map<String, dynamic>>, Failure>(
+        DownloadFailure(DownloadFailureReason.unknown),
+      );
     }
   }
 
@@ -431,7 +489,7 @@ class LocalDownloadRepository implements DownloadRepository {
 
   /// Index brut (`downloads.json`) ; absent → vide.
   List<Map<String, dynamic>> _readIndex() {
-    final file = File('${directory.path}${Platform.pathSeparator}$indexFileName');
+    final file = File(indexFilePath);
     if (!file.existsSync()) return <Map<String, dynamic>>[];
     final decoded = jsonDecode(file.readAsStringSync());
     if (decoded is! List) return <Map<String, dynamic>>[];
@@ -441,12 +499,26 @@ class LocalDownloadRepository implements DownloadRepository {
     ];
   }
 
+  /// Chemin de l'index dans [directory].
+  String get indexFilePath =>
+      '${directory.path}${Platform.pathSeparator}$indexFileName';
+
+  /// Écriture **atomique** de l'index : `.part` puis renommage, la même
+  /// discipline que les fichiers de morceau — jamais d'index tronqué par une
+  /// écriture interrompue. Un échec nettoie son `.part` puis se propage
+  /// (l'appelant annule la publication), l'index antérieur restant intact.
   void _writeIndex(List<Map<String, dynamic>> entries) {
     if (!directory.existsSync()) {
       directory.createSync(recursive: true);
     }
-    final file = File('${directory.path}${Platform.pathSeparator}$indexFileName');
-    file.writeAsStringSync(jsonEncode(entries));
+    final part = File('$indexFilePath.part');
+    try {
+      part.writeAsStringSync(jsonEncode(entries));
+      part.renameSync(indexFilePath);
+    } on FileSystemException {
+      _deleteQuietly(part.path);
+      rethrow;
+    }
   }
 
   Map<String, Object?> _trackToJson(DownloadedTrack track) => <String, Object?>{

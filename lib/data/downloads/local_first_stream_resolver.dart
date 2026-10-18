@@ -2,7 +2,7 @@
 ///
 /// Décorateur du contrat domaine [StreamResolver] : si le morceau demandé
 /// est **déjà téléchargé** (présent dans le dossier local de l'application,
-/// cf. [DownloadRepository.list]), son flux résolu est le fichier local
+/// cf. [DownloadRepository.find]), son flux résolu est le fichier local
 /// lui-même — ouvert **par chemin**, sans aucune requête réseau. Sinon, la
 /// résolution est déléguée au résolveur [network] d'origine.
 ///
@@ -42,25 +42,24 @@ final class LocalFirstStreamResolver implements StreamResolver {
   Future<Result<MediaStream, Failure>> resolve(Song song) async {
     // Un téléchargement est identique par son `id` source : c'est la clé de
     // rapprochement entre catalogue et disque (jamais le titre, jamais
-    // l'index).
-    final listed = await downloads.list();
-    switch (listed) {
-      case Ok<List<DownloadedTrack>, Failure>(:final value):
-        for (final track in value) {
-          if (track.id == song.id) {
-            // Fichier local déjà prêt : le chemin tient lieu d'URL — aucun
-            // réseau n'est consulté (lecture hors-ligne).
-            return Ok<MediaStream, Failure>(
-              MediaStream(
-                url: track.localPath,
-                qualityLabel: track.qualityLabel,
-                bitrateKbps: track.bitrateKbps,
-                container: 'mp4',
-              ),
-            );
-          }
-        }
-      case Err<List<DownloadedTrack>, Failure>():
+    // l'index). Regard **ciblé** par identifiant (fix round) : le hot path de
+    // lecture ne relit jamais la liste complète des téléchargements.
+    final found = await downloads.find(song.id);
+    switch (found) {
+      case Ok<DownloadedTrack?, Failure>(:final value) when value != null:
+        // Fichier local déjà prêt : le chemin tient lieu d'URL — aucun
+        // réseau n'est consulté (lecture hors-ligne).
+        return Ok<MediaStream, Failure>(
+          MediaStream(
+            url: value.localPath,
+            qualityLabel: value.qualityLabel,
+            bitrateKbps: value.bitrateKbps,
+            container: 'mp4',
+          ),
+        );
+      case Ok<DownloadedTrack?, Failure>():
+      // Morceau absent du disque : délégué au réseau, comme prévu.
+      case Err<DownloadedTrack?, Failure>():
       // Lecture du disque indisponible (index illisible…) : on ne peut
       // pas prouver un téléchargement — repli réseau, jamais d'invention
       // locale.

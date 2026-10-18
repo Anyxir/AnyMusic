@@ -81,6 +81,14 @@ class FakeDownloadRepository implements DownloadRepository {
   }
 
   @override
+  Future<Result<DownloadedTrack?, Failure>> find(String id) async {
+    for (final track in tracks) {
+      if (track.id == id) return Ok<DownloadedTrack?, Failure>(track);
+    }
+    return const Ok<DownloadedTrack?, Failure>(null);
+  }
+
+  @override
   Future<Result<List<DownloadedTrack>, Failure>> list() async {
     listCalls += 1;
     final handler = onList;
@@ -192,6 +200,29 @@ void main() {
     expect(state.errorOf(kSong.id), kNetworkFailure);
     expect(state.tracks, isEmpty);
   });
+
+  test(
+    'succès dont le rafraîchissement échoue : le disque fait foi, jamais downloaded',
+    () async {
+      final repo = FakeDownloadRepository();
+      repo.onDownload = (_) => const Ok<DownloadedTrack, Failure>(kTrack);
+      repo.onList = () => const Err<List<DownloadedTrack>, Failure>(kFailure);
+      final h = _harness(repository: repo);
+      final notifier = h.container.read(downloadsControllerProvider.notifier);
+
+      await notifier.downloadSong(kSong);
+      await pumpEventQueue();
+
+      final state = h.container.read(downloadsControllerProvider);
+      expect(state.tracks, isEmpty, reason: 'le dépôt ne liste pas le morceau');
+      expect(
+        state.statusOf(kSong.id),
+        SongDownloadStatus.idle,
+        reason: 'l’état explicite downloaded n’est honoré que si le morceau '
+            'figure dans tracks (le disque fait foi)',
+      );
+    },
+  );
 
   test('retry après échec : un second essai repart de failed vers downloading', () async {
     var fail = true;

@@ -19,6 +19,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
 import '../../features/player/fake_playback_engine.dart';
+import 'listen_free_quality_stream_source_test.dart' show kTransportHeaders;
 
 const MediaStream kStream320 = MediaStream(
   url: 'https://cdn.example/track_320.mp4',
@@ -191,6 +192,33 @@ void main() {
       );
       expect(requests, hasLength(1), reason: 'un seul GET, celui du fichier');
     });
+    test('GET du transfert sans aucun en-tête secret (C1)', () async {
+      final captured = <http.Request>[];
+      final repo = repository(
+        client: MockClient((request) async {
+          captured.add(request);
+          return http.Response.bytes(kBody320, 200);
+        }),
+      );
+
+      await repo.download(kResolvedSong);
+
+      expect(captured, hasLength(1), reason: 'un téléchargement = un GET');
+      expect(captured.single.method, 'GET', reason: 'GET seul, aucun verbe d’écriture');
+      final headers = captured.single.headers;
+      expect(
+        headers.keys
+            .map((k) => k.toLowerCase())
+            .where((k) => !kTransportHeaders.contains(k)),
+        isEmpty,
+        reason: 'aucun en-tête ajouté par l’application (donc aucun secret)',
+      );
+      expect(
+        headers.keys.map((k) => k.toLowerCase()),
+        isNot(contains('authorization')),
+        reason: 'aucune authentification en en-tête',
+      );
+    });
   });
 
   group('LocalDownloadRepository — gestion', () {
@@ -342,6 +370,19 @@ void main() {
       timeout: const Timeout(Duration(seconds: 5)),
     );
 
+    test('timeout par défaut posé à 8 s (C2)', () {
+      final repo = repository(
+        client: MockClient((_) async => http.Response('', 404)),
+      );
+
+      expect(
+        repo.timeout,
+        const Duration(seconds: 8),
+        reason: 'défaut C2 : tout GET de transfert est borné à 8 s, sans '
+            'surcharge du dépôt',
+      );
+    });
+
     test('index corrompu → échec typé, jamais un crash', () async {
       final repo = repository(client: MockClient((_) async => http.Response('', 404)));
       File('${dir.path}${Platform.pathSeparator}downloads.json')
@@ -352,6 +393,112 @@ void main() {
       expect(_codeOf(list), 'invalid_json');
       // L’espace utilisé ne dépend pas de l’index : il reste la vérité du disque.
       expect(_valueOf(await repo.bytesUsed()), 0);
+    });
+
+    test('index illisible → téléchargement refusé, jamais une recompilation', () async {
+      final repo = repository(client: clientServing320(requests: <String>[]));
+      File('${dir.path}${Platform.pathSeparator}downloads.json')
+          .writeAsStringSync('{corrompu');
+
+      final result = await repo.download(kResolvedSong);
+
+      expect(
+        _codeOf(result),
+        'invalid_json',
+        reason: 'un index illisible refuse le téléchargement plutôt que de '
+            'reparséer à vide (les autres morceaux restent sur disque)',
+      );
+      expect(
+        dir.listSync().whereType<File>().where((f) => f.path.endsWith('.mp4')),
+        isEmpty,
+        reason: 'aucun fichier publié derrière un index refusé',
+      );
+      expect(_codeOf(await repo.list()), 'invalid_json');
+    });
+
+    test('index écrit via .part : un blocage laisse l’index antérieur intact', () async {
+      final repo = repository(client: clientServing320(requests: <String>[]));
+      await repo.download(kResolvedSong);
+      expect(
+        _valueOf(await repo.list()).map((t) => t.id),
+        [kCatalogSong.id],
+        reason: 'index de référence avant l’essai bloqué',
+      );
+
+      // Blocage du fichier temporaire de l’index : un dossier porte son nom
+      // — l’écriture atomique (`.part` puis renommage) se heurte donc au
+      // blocage, l’écriture directe non.
+      Directory('${dir.path}${Platform.pathSeparator}downloads.json.part')
+          .createSync();
+
+      final second = await repo.download(
+        const Song(
+          id: 'OTHER001',
+          title: 'Other',
+          artists: ['X'],
+          resolvedStream: kStream320,
+        ),
+      );
+
+      expect(
+        _codeOf(second),
+        'download_storage',
+        reason: 'l’index ne peut pas être écrit : échec typé, pas d’affichage '
+            'de réussite',
+      );
+      expect(
+        _valueOf(await repo.list()).map((t) => t.id),
+        [kCatalogSong.id],
+        reason: 'l’index antérieur est intact, jamais tronqué',
+      );
+      expect(
+        dir.listSync().whereType<File>().where((f) => f.path.endsWith('OTHER001.mp4')),
+        isEmpty,
+        reason: 'aucun fichier publié derrière un échec d’index',
+      );
+    });
+
+    test('échec puis reprise : aucun .part résiduel, second essai publié', () async {
+      // Phase « lien rompu » : **toutes** les tentatives échouent (le repli
+      // de qualité reste borné à deux), puis le test rétablit le service.
+      var broken = true;
+      Stream<List<int>> brokenBody() async* {
+        yield kBody320.sublist(0, 1024);
+        throw const SocketException('lien rompu en plein transfert');
+      }
+
+      final repo = repository(
+        client: MockClient.streaming((request, body) async {
+          if (broken) return http.StreamedResponse(brokenBody(), 200);
+          return http.StreamedResponse(Stream<List<int>>.value(kBody320), 200);
+        }),
+      );
+
+      final first = await repo.download(kResolvedSong);
+      expect(_codeOf(first), 'no_connection');
+      expect(
+        dir.listSync().whereType<File>().where((f) => f.path.endsWith('.part')),
+        isEmpty,
+        reason: 'après l’échec : ni fichier ni index en .part',
+      );
+      expect(
+        dir.listSync().whereType<File>().where((f) => f.path.endsWith('.mp4')),
+        isEmpty,
+      );
+
+      broken = false;
+      final replay = await repo.download(kResolvedSong);
+
+      expect(_valueOf(replay).bytes, kBody320.length, reason: 'le replay réussit');
+      expect(
+        dir.listSync().whereType<File>().where((f) => f.path.endsWith('.part')),
+        isEmpty,
+        reason: 'après la reprise : aucun .part résiduel',
+      );
+      expect(
+        _valueOf(await repo.list()).map((t) => t.id),
+        [kCatalogSong.id],
+      );
     });
 
     test('URL de flux non absolue → échec typé, jamais une exception', () async {

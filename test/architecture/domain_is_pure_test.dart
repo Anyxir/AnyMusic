@@ -30,13 +30,15 @@ void main() {
     );
     // Phase D, tâche 4 : le contrat de téléchargement fait partie du domaine
     // — sa présence prouve que le périmètre téléchargement est couvert, et
-    // que ses quatre opérations n'ont pas été rétrécies en cours de route.
+    // que ses opérations n'ont pas été rétrécies en cours de route (`find`
+    // est le regard ciblé, fix round : la résolution « local d'abord » ne
+    // doit pas relire la liste complète à chaque lecture).
     final downloads = files.where(
       (f) => f.path.endsWith('download_repository.dart'),
     );
     expect(downloads, isNotEmpty, reason: 'contrat DownloadRepository absent de lib/domain/');
     final contract = downloads.single.readAsStringSync();
-    for (final member in ['download(', 'list(', 'remove(', 'bytesUsed(']) {
+    for (final member in ['download(', 'list(', 'remove(', 'bytesUsed(', 'find(']) {
       expect(contract.contains(member), isTrue, reason: 'DownloadRepository.$member manquant');
     }
     expect(

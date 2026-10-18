@@ -142,6 +142,16 @@ abstract interface class DownloadRepository {
   /// plus, même si l'index le référence encore.
   Future<Result<List<DownloadedTrack>, Failure>> list();
 
+  /// Morceau [id] réellement présent sur le disque, ou `null` s'il n'y est
+  /// pas — regard **ciblé** par identifiant, sans relire la liste complète.
+  ///
+  /// Le disque fait foi comme [list] : fichier absent ou entrée d'index
+  /// orpheline → `Ok(null)` ; index illisible → échec typé. C'est l'opération
+  /// de la lecture hors-ligne (`LocalFirstStreamResolver`) : un morceau non
+  /// téléchargé ne doit coûter qu'une vérification, pas la lecture de tous
+  /// les téléchargements sur le hot path de lecture.
+  Future<Result<DownloadedTrack?, Failure>> find(String id);
+
   /// Supprime le fichier de [id] et son entrée.
   ///
   /// Idempotent : `Ok(true)` si [id] était téléchargé (fichier et/ou entrée

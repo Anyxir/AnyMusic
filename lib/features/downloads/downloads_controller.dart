@@ -111,9 +111,11 @@ class DownloadsState {
   /// États par morceau, indexés par `Song.id`.
   final Map<String, SongDownloadState> _perSong;
 
-  /// Statut de [id] ; hors essai en cours ou échec mémorisé, le disque fait
-  /// foi : présent dans [tracks] → `downloaded`, sinon `idle` — jamais
-  /// inventé, jamais obsolète après un rechargement.
+  /// Statut de [id] ; hors essai en cours ou échec mémorisé, **le disque
+  /// fait foi** : présent dans [tracks] → `downloaded`, sinon `idle` —
+  /// jamais inventé, jamais obsolète après un rechargement, et jamais
+  /// honoré sur la seule parole du contrôleur (un succès dont le rafraîchissement
+  /// du dépôt a échoué reste `idle` tant que le morceau n'est pas listé).
   SongDownloadStatus statusOf(String id) {
     final explicit = _perSong[id];
     if (explicit != null &&
@@ -124,7 +126,10 @@ class DownloadsState {
     for (final track in tracks) {
       if (track.id == id) return SongDownloadStatus.downloaded;
     }
-    return explicit?.status ?? SongDownloadStatus.idle;
+    // L'état explicite `downloaded` n'est honoré **que** s'il est confirmé
+    // par `tracks` (la boucle ci-dessus) : sinon le disque prime et le
+    // morceau reste à `idle`.
+    return SongDownloadStatus.idle;
   }
 
   /// Échec typé du dernier essai de [id] ; `null` hors `failed`.
@@ -207,14 +212,16 @@ class DownloadsNotifier extends Notifier<DownloadsState> {
     final result = await _guard(() => repository.download(song));
     switch (result) {
       case Ok():
+        // La liste affichée et l'espace doivent reflérer le disque : la
+        // nouvelle entrée est relue depuis le dépôt, jamais concaténée à la
+        // main. Le rafraîchissement précède la publication du succès pour
+        // ne jamais publier un `downloaded` que `tracks` démentirait (le
+        // disque fait foi) ni faire clignoter l'état `idle` entre les deux.
+        await _refreshAfterMutation();
         _setSong(
           song.id,
           const SongDownloadState(SongDownloadStatus.downloaded),
         );
-        // La liste affichée et l'espace doivent reflérer le disque : la
-        // nouvelle entrée est rafraîchie depuis le dépôt, jamais concaténée
-        // à la main.
-        await _refreshAfterMutation();
       case Err(:final failure):
         _setSong(
           song.id,
@@ -265,7 +272,8 @@ class DownloadsNotifier extends Notifier<DownloadsState> {
   }
 
   /// Frontière : une exception du dépôt devient un échec typé, jamais une
-  /// exception au-delà — journalisation du contexte par type d'origine.
+  /// exception au-delà (un échec déjà typé est conservé tel quel, le reste
+  /// devient une panne de téléchargement non classée).
   Future<Result<T, Failure>> _guard<T>(
     Future<Result<T, Failure>> Function() run,
   ) async {

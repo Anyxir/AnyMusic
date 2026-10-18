@@ -68,6 +68,45 @@ Future<DownloadRepository> _downloadsWithOneSong() async {
   return repository;
 }
 
+/// Dépôt compteur : prouve **quel** regard le résolveur porte sur le disque
+/// (fix round, correction 4 — pas de relecture de la liste complète sur le
+/// hot path de lecture).
+class _CountingRepository implements DownloadRepository {
+  _CountingRepository(this.inner);
+
+  final DownloadRepository inner;
+
+  /// Lectures de la liste complète : doivent rester à zéro (I/O évitée).
+  int listCalls = 0;
+
+  /// Regards ciblés, dans l'ordre.
+  final findCalls = <String>[];
+
+  @override
+  Future<Result<DownloadedTrack?, Failure>> find(String id) {
+    findCalls.add(id);
+    return inner.find(id);
+  }
+
+  @override
+  Future<Result<List<DownloadedTrack>, Failure>> list() {
+    listCalls += 1;
+    return inner.list();
+  }
+
+  @override
+  Future<Result<DownloadedTrack, Failure>> download(
+    Song song, {
+    DownloadQuality quality = DownloadQuality.best,
+  }) => inner.download(song, quality: quality);
+
+  @override
+  Future<Result<bool, Failure>> remove(String id) => inner.remove(id);
+
+  @override
+  Future<Result<int, Failure>> bytesUsed() => inner.bytesUsed();
+}
+
 void main() {
   test('morceau téléchargé : résolution locale, le réseau n\'est jamais appelé', () async {
     final repository = await _downloadsWithOneSong();
@@ -84,6 +123,50 @@ void main() {
     expect(File(ok.value.url).existsSync(), isTrue,
         reason: 'le fichier local doit réellement exister');
     expect(network.calls, isEmpty, reason: 'aucun appel réseau pour un morceau téléchargé');
+  });
+
+  test('morceau téléchargé : regard ciblé find(id), la liste jamais relue', () async {
+    final repository = await _downloadsWithOneSong();
+    final counting = _CountingRepository(repository);
+    final network = _AlwaysFailingResolver();
+    final resolver = LocalFirstStreamResolver(
+      downloads: counting,
+      network: network,
+    );
+
+    final result = await resolver.resolve(kSong);
+
+    final ok = result as Ok<MediaStream, Failure>;
+    expect(File(ok.value.url).existsSync(), isTrue, reason: 'fichier local');
+    expect(counting.findCalls, [kSong.id], reason: 'regard ciblé par id');
+    expect(
+      counting.listCalls,
+      0,
+      reason: 'aucune relecture de l’index complet sur le hot path de lecture',
+    );
+    expect(network.calls, isEmpty);
+  });
+
+  test('morceau non téléchargé : find(id) seul, list() jamais sollicité', () async {
+    final repository = await _downloadsWithOneSong();
+    final counting = _CountingRepository(repository);
+    final network = _AlwaysFailingResolver();
+    final resolver = LocalFirstStreamResolver(
+      downloads: counting,
+      network: network,
+    );
+    const other = Song(id: 'OTHER000', title: 'Autre', artists: ['X']);
+
+    final result = await resolver.resolve(other);
+
+    expect(result, isA<Err<MediaStream, Failure>>(), reason: 'échec réseau assumé');
+    expect(counting.findCalls, [other.id], reason: 'un seul regard ciblé');
+    expect(
+      counting.listCalls,
+      0,
+      reason: 'un morceau non téléchargé ne coûte qu’un existsSync ciblé',
+    );
+    expect(network.calls, [other]);
   });
 
   test('morceau non téléchargé : délégation au résolveur réseau', () async {
