@@ -223,3 +223,43 @@ final class NotFoundFailure extends Failure {
   @override
   int get hashCode => Object.hash(runtimeType, id);
 }
+
+/// Motif d'échec d'écriture ou de publication d'un téléchargement local.
+///
+/// Les pannes **réseau** du téléchargement gardent leurs codes déjà existants
+/// (`no_connection`, `timeout`, `http_*`) : cette taxonomie ne porte que ce
+/// que seul le téléchargement peut produire.
+enum DownloadFailureReason {
+  /// Écriture locale refusée (dossier inaccessible, disque plein…).
+  storage,
+
+  /// Corps transféré vide : aucun fichier n'est publié.
+  empty,
+
+  /// Échec non classé (défense en profondeur, jamais un crash silencieux).
+  unknown,
+}
+
+/// Échec de téléchargement local, typé par [reason].
+final class DownloadFailure extends Failure {
+  const DownloadFailure(this.reason);
+
+  /// Motif précis de l'échec.
+  final DownloadFailureReason reason;
+
+  @override
+  String get code => switch (reason) {
+    DownloadFailureReason.storage => 'download_storage',
+    DownloadFailureReason.empty => 'download_empty',
+    DownloadFailureReason.unknown => 'download_unknown',
+  };
+
+  @override
+  bool operator ==(Object other) =>
+      other is DownloadFailure &&
+      runtimeType == other.runtimeType &&
+      other.reason == reason;
+
+  @override
+  int get hashCode => Object.hash(runtimeType, reason);
+}

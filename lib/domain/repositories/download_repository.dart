@@ -1,0 +1,177 @@
+/// Contrat de téléchargement hors-ligne par morceau (Phase D, tâche 4).
+///
+/// Premier périmètre d'**écriture locale** du projet : le domaine ne décrit
+/// que des valeurs pures — ni `dart:io`, ni `http`, ni Drift (garde
+/// `test/architecture/domain_is_pure_test.dart`). Le dossier de stockage, le
+/// transfert GET unique et l'écriture atomique (`.part` puis renommage)
+/// vivent dans `lib/data/downloads/` ; la feature ne parle qu'à ce contrat.
+///
+/// Politique de qualité (décision commanditaire 2026-10-18) : **320 kbps par
+/// défaut** — le meilleur flux de `MediaStream` — avec repli **borné** sur la
+/// qualité offerte la plus basse quand le 320 est indisponible ou échoue.
+library;
+
+import 'package:anymusic/core/errors/failures.dart';
+import 'package:anymusic/core/errors/result.dart';
+import 'package:anymusic/domain/models/song.dart';
+
+/// Débit cible par défaut d'un téléchargement : 320 kbps.
+///
+/// La cible vaut « le meilleur flux offert », soit 320 kbps quand la source
+/// le propose. Exposée ici pour que l'implémentation, la feature et les tests
+/// partagent le **même** littéral — jamais recopié.
+const int kDownloadTargetBitrateKbps = 320;
+
+/// Qualité demandée à [DownloadRepository.download].
+///
+/// Le choix manuel de la qualité par l'utilisateur est hors périmètre v0
+/// (brief tâche 4, non-objectifs) : ce sont les deux positions de la
+/// politique automatique, pas un sélecteur exposé.
+enum DownloadQuality {
+  /// Meilleur flux offert — **320 kbps** quand il existe (défaut).
+  ///
+  /// Si le 320 n'est pas offert, ou si son transfert échoue, repli borné sur
+  /// la qualité offerte la plus basse (au plus deux tentatives, jamais de
+  /// boucle).
+  best,
+
+  /// Qualité offerte la plus basse, demandée explicitement (repli).
+  lowest,
+}
+
+/// Morceau réellement présent dans le dossier local de l'application.
+///
+/// [localPath] est le chemin absolu du fichier (donnée opaque : le domaine
+/// n'importe pas `dart:io`) ; c'est lui qui rend la lecture hors-ligne
+/// possible, le fichier étant ouvert **par chemin** et non par URL.
+/// [bytes] reflète la taille réelle du fichier sur le disque.
+class DownloadedTrack {
+  /// Un morceau téléchargé, identifié par son [id] source.
+  const DownloadedTrack({
+    required this.id,
+    required this.title,
+    required this.artists,
+    required this.localPath,
+    required this.qualityLabel,
+    required this.bytes,
+    this.albumName,
+    this.durationSeconds,
+    this.coverUrl,
+    this.bitrateKbps,
+  });
+
+  /// Identifiant stable côté source (le même que [Song.id]).
+  final String id;
+
+  /// Titre affiché.
+  final String title;
+
+  /// Artistes crédités, dans l'ordre d'affichage.
+  final List<String> artists;
+
+  /// Album d'appartenance, si connu.
+  final String? albumName;
+
+  /// Durée en secondes, si connue (durée du catalogue, jamais fabriquée).
+  final int? durationSeconds;
+
+  /// URL de la pochette, si connu.
+  final String? coverUrl;
+
+  /// Chemin absolu du fichier local téléchargé.
+  final String localPath;
+
+  /// Libellé de qualité réellement téléchargé (ex. `'320kbps'`).
+  final String qualityLabel;
+
+  /// Débit réellement téléchargé en kbps, `null` si la source le tait taire.
+  final int? bitrateKbps;
+
+  /// Taille réelle du fichier sur le disque, en octets.
+  final int bytes;
+
+  @override
+  bool operator ==(Object other) =>
+      other is DownloadedTrack &&
+      runtimeType == other.runtimeType &&
+      other.id == id &&
+      other.title == title &&
+      _listEquals(other.artists, artists) &&
+      other.albumName == albumName &&
+      other.durationSeconds == durationSeconds &&
+      other.coverUrl == coverUrl &&
+      other.localPath == localPath &&
+      other.qualityLabel == qualityLabel &&
+      other.bitrateKbps == bitrateKbps &&
+      other.bytes == bytes;
+
+  @override
+  int get hashCode => Object.hash(
+    id,
+    title,
+    Object.hashAll(artists),
+    albumName,
+    durationSeconds,
+    coverUrl,
+    localPath,
+    qualityLabel,
+    bitrateKbps,
+    bytes,
+  );
+}
+
+/// Gestion des téléchargements locaux, par morceau.
+///
+/// Toutes les opérations retournent un [Result] typé : jamais d'exception
+/// au-delà de la frontière, jamais de contenu inventé (une liste vide est une
+/// liste vide, un échec porte son [Failure]).
+abstract interface class DownloadRepository {
+  /// Télécharge [song] dans le dossier local de l'application.
+  ///
+  /// Politique : [DownloadQuality.best] (défaut) vise **320 kbps** et replie
+  /// de façon bornée sur la qualité offerte la plus basse ; [quality] vise
+  /// directement cette plus basse. Écriture atomique : un téléchargement
+  /// interrompu ne laisse aucun fichier partiel.
+  Future<Result<DownloadedTrack, Failure>> download(
+    Song song, {
+    DownloadQuality quality = DownloadQuality.best,
+  });
+
+  /// Liste les morceaux réellement présents sur le disque ; dossier vide →
+  /// `Ok([])` (jamais de contenu inventé). Un fichier disparu n'apparaît
+  /// plus, même si l'index le référence encore.
+  Future<Result<List<DownloadedTrack>, Failure>> list();
+
+  /// Supprime le fichier de [id] et son entrée.
+  ///
+  /// Idempotent : `Ok(true)` si [id] était téléchargé (fichier et/ou entrée
+  /// retirés), `Ok(false)` sinon — jamais une erreur pour une cible absente.
+  Future<Result<bool, Failure>> remove(String id);
+
+  /// Espace réellement occupé par les téléchargements, en octets.
+  Future<Result<int, Failure>> bytesUsed();
+}
+
+/// Énumère les qualités de flux offertes pour un morceau.
+///
+/// Collaboreur du repli de qualité : `StreamResolver` ne rend que **le**
+/// meilleur flux, jamais la gamme complète dont le repli sur « la plus basse »
+/// a besoin. Une seule requête `GET` du détail du morceau (aucun nouvel
+/// endpoint), bornée comme le reste de la couche réseau.
+abstract interface class QualityStreamSource {
+  /// Flux offerts pour [song], **du meilleur au plus bas**, ou échec typé.
+  ///
+  /// Seules les entrées réellement jouables (URL absolue `.mp4`) sont
+  /// rendues ; liste vide → [StreamFailure] `stream_missing`.
+  Future<Result<List<MediaStream>, Failure>> streams(Song song);
+}
+
+/// Égalité de contenu pour les listes immuables (pas d'import Flutter ici).
+bool _listEquals<T>(List<T> a, List<T> b) {
+  if (identical(a, b)) return true;
+  if (a.length != b.length) return false;
+  for (var i = 0; i < a.length; i++) {
+    if (a[i] != b[i]) return false;
+  }
+  return true;
+}

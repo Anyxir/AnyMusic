@@ -28,12 +28,35 @@ void main() {
       isTrue,
       reason: 'modèle PlayerState absent de lib/domain/',
     );
+    // Phase D, tâche 4 : le contrat de téléchargement fait partie du domaine
+    // — sa présence prouve que le périmètre téléchargement est couvert, et
+    // que ses quatre opérations n'ont pas été rétrécies en cours de route.
+    final downloads = files.where(
+      (f) => f.path.endsWith('download_repository.dart'),
+    );
+    expect(downloads, isNotEmpty, reason: 'contrat DownloadRepository absent de lib/domain/');
+    final contract = downloads.single.readAsStringSync();
+    for (final member in ['download(', 'list(', 'remove(', 'bytesUsed(']) {
+      expect(contract.contains(member), isTrue, reason: 'DownloadRepository.$member manquant');
+    }
+    expect(
+      contract.contains('DownloadQuality quality'),
+      isTrue,
+      reason: 'paramètre quality absent du contrat DownloadRepository.download',
+    );
     for (final f in files) {
       final src = f.readAsStringSync();
       expect(src.contains("package:http/"), isFalse, reason: f.path);
       expect(src.contains('package:drift/'), isFalse, reason: f.path);
       expect(src.contains('package:flutter/'), isFalse, reason: f.path);
       expect(src.contains('package:media_kit/'), isFalse, reason: f.path);
+      // Le domaine ne connaît ni fichiers ni sockets : pas de dart:io non
+      // plus (brief tâche 4, « domain/ reste pur »).
+      expect(
+        src.contains("import 'dart:io'"),
+        isFalse,
+        reason: '${f.path} importe dart:io',
+      );
     }
   });
 }
