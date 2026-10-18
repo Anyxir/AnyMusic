@@ -1,7 +1,7 @@
 # Rapport de phase — Phase C : intégration ListenFree et preuve d'écoute
 
 - **Date du rapport** : 2026-10-18 (horodatages UTC machine).
-- **Branche** : `phase-a-b` — base de phase `dd41c43` (plan), état avant ce rapport : `ed1c452`, arbre propre.
+- **Branche** : `phase-a-b` — base de phase `dd41c43` (plan), état avant la rédaction de ce rapport : `ed1c452`, arbre propre. **Addendum de clôture en §9** : verdicts de revue postérieurs à la rédaction et fix-round 2 (`0c773de` + `8c83080`).
 - **Plan** : `docs/superpowers/plans/2026-10-17-phase-c-integration-reseau-lecture.md` (8 tâches).
 - **Spécification** : `docs/superpowers/specs/2026-10-17-anymusic-design.md` (§6 remote, §8.1/8.3 moteur + preuves, §10 tests).
 - **Preuves détaillées** : `docs/phase-c/PLAYBACK_PROOF.md` (tâche 6), `docs/phase-c/LIVE_TESTS.md` (tâche 7).
@@ -19,7 +19,7 @@ Plan de 8 tâches exécutées en TDD (test rouge → implémentation → vert, `
 
 ## 2. Synthèse par tâche
 
-Verdicts tels qu'enregistrés dans `progress.md` (le registre fait foi) ; les verdicts de revue de T6/T7 n'avaient pas encore été consignés au dernier état du ledger (« REVUE EN COURS ») — signalé tel quel, sans invention.
+Verdicts tels qu'enregistrés dans `progress.md` (le registre fait foi). À la date de rédaction, les revues de T6 (preuve `media_kit`) et T7 étaient encore « EN COURS » au registre — **elles se sont clôturées ensuite : APPROVED toutes les deux** (consignées en §9, addendum de clôture) ; les verdicts de la colonne n'ont pas été réécrits a posteriori pour préserver le contexte de rédaction.
 
 | Tâche | Commit(s) | Verdict enregistré | Preuve (fichier relu) |
 |---|---|---|---|
@@ -30,8 +30,8 @@ Verdicts tels qu'enregistrés dans `progress.md` (le registre fait foi) ; les ve
 | T5 — Feature Recherche (states, debounce, anti-réponse-périmée, wiring) | `6237947` | `DONE_WITH_CONCERNS` (déviation de liste de fichiers assumée : délégation `search_screen.dart` → `SearchView`) ; revue **Approved** | `task-5-report.md` |
 | Round de correction 1 | `9741bc0` | **Re-revue APPROVED** (findings A/B corrigés, RED réel 5 échecs puis 89/89) | `fix-round-1-report.md` |
 | T6 — Moteur audio + preuve d'écoute Windows (C4) | `933344a` + `1c5c92e` (just_audio) ; `21a5e8d` + `ab8dd7e` (contrôle fichier local + cache) ; `ee034eb` + `d1372de` (repli media_kit + registre plugins) | Preuve moteur approuvé **FAILED → BLOCKED** ; contrôle local **FAILED** (H2 favorisée) ; repli `media_kit` autorisé puis preuve **PASSED (remote + local)** — C4 Windows satisfaite par repli documenté | `docs/phase-c/PLAYBACK_PROOF.md`, `control-report.md`, `media-kit-proof-report.md` |
-| T7 — Tests fournisseur vivants | `ed1c452` | `DONE` : sans drapeau 3 `skip` (0 requête), avec drapeau 3 PASS en **exactement 3 requêtes** (budget observé) ; revue « EN COURS » au dernier état du ledger | `docs/phase-c/LIVE_TESTS.md`, `task-7-report.md` |
-| T8 — Documentation de phase (ce rapport) | (ce commit) | en cours à la rédaction | — |
+| T7 — Tests fournisseur vivants | `ed1c452` | `DONE` : sans drapeau 3 `skip` (0 requête), avec drapeau 3 PASS en **exactement 3 requêtes** (budget observé) ; revue « EN COURS » à la rédaction → **clôturée APPROVED**, fix important (tolérance de sous-ensemble de bitrates) corrigé en fix-round 2 — voir §9 | `docs/phase-c/LIVE_TESTS.md`, `task-7-report.md` |
+| T8 — Documentation de phase (ce rapport) | `6707a83` + addendum §9 | `DONE_WITH_CONCERNS` (écart 11 vs 15/16 mineurs signalé ; verdicts de revue alors en cours) | `task-8-report.md` |
 
 ## 3. Vérifications finales — commandes et sorties réelles (re-exécutées pour ce rapport)
 
@@ -181,7 +181,7 @@ Chronologie complète, consignée verbatim dans `docs/phase-c/PLAYBACK_PROOF.md`
 2. **Coexistence `just_audio` / `media_kit` sans câblage** — les deux moteurs sont déclarés ; le choix du moteur de production et le retrait éventuel de l'autre sont une décision de câblage (Phase D), pas de cette phase.
 3. **`integration_test` dans l'allowlist des dépendances de dev de la garde** — ajout package du SDK Flutter pour la preuve ; son inscription à `_allowlistedDevDependencies` **doit être ratifiée par le commanditaire** (note de cadre `PLAYBACK_PROOF.md`, section « Dépendances ajoutées »). Ce n'est pas une extension silencieuse de la liste approuvée.
 4. **Minors de revue ouverts** — consignés dans `progress.md` (registre fait foi) sur 5 revues : T1 « 2 minors » (parenthèse listant : `Err(collected!)`, garde 429 morte, test horloge réel < 2 s), T2 : 3 (divergence spec §6.2, précédence topSongs, `data[]` → not_found), T4 : 2 (garde `data.isEmpty` morte, id non encodé en chemin), re-revue round 1 : 3 (typo « attient », retry-after vestigial dans le test repo, `{"success":false}` non testé), T5 : 5 (debounce pinné d'un seul côté, retry avec debounce, `@visibleForTesting` mal placé, `StackTrace.current` fabriqué, `SearchCancelToken` seulement état). **Écart à signaler au contrôleur** : mon brief de tâche évoquait « 11 minors » ; le registre en annonce **15** au total (2+3+2+3+5 ; **16** si l'on compte les 3 items réellement listés pour T1 plutôt que son « 2 minors » annoncé). La source (`progress.md`) l'emporte ; l'écart est signalé ici plutôt que réconcilié de force. Aucun n'affecte un comportement prouvé par la suite.
-5. **Verdicts de revue T6/T7** non consignés au ledger à la date de ce rapport (« REVUE EN COURS ») — rien n'est affirmé à leur place.
+5. ~~Verdicts de revue T6/T7 non consignés au ledger à la date de ce rapport~~ — **clôturé en §9** : les deux revues se sont terminées **APPROVED** après la rédaction de ce rapport ; le fix-round 2 qui en découle (`0c773de`, `8c83080`) est consigné là-bas.
 6. **Paramètres « Source musicale »** (mention fournisseur à l'écran, spec §11) : gap assumé et documenté du plan → Phase D.
 7. Critères de terminé de la spec §12 encore ouverts par nature : favoris/playlists persistés, écrans complets, vérification Android — Phases D/E. Aucune fonctionnalité de lecture, de favoris ou de playlist n'est revendiquée ici : elle n'existe pas encore.
 
@@ -215,7 +215,7 @@ Discipline structurelle constatée dans le code et les tests (relu) : timeout 8 
 | 4 bases dans l'ordre exact, première 2xx gagne | `kListenFreeBases` dans `lib/data/remote/listenfree_api_client.dart` (ordre audit §6.1) ; tests `first 2xx base wins`, `non-2xx moves to the next base in spec order` verts ; exécution T7 : 3/3 requêtes sur la première base | **PASS** |
 | Endpoints = les 10 confirmés seulement | chemins réels de `lib/data/repositories/*` : `/search/songs`, `/songs/{id}`, `/songs/{id}/suggestions`, `/artists/{id}`, `/artists/{id}/songs`, `/albums` — 6 parmi les 10 confirmés, aucun autre | **PASS** |
 | **C3** fournisseur derrière abstraction, `domain/` pur | garde `test/architecture/domain_is_pure_test.dart` vert dans la suite ; le wiring de production est un override de `searchRepositoryProvider` en `main.dart` (la feature ne dépend que des contrats) | **PASS** |
-| Codes `Failure` | usage conforme : `invalid_json`, `http_###`, `no_connection`, `timeout`, `rate_limited`, `incomplete_data`, `not_found`, `search_cancelled`, `stream_missing` — chacun porté par un test nommé (T1/T3/T4/T5) | **PASS** |
+| Codes `Failure` | usage conforme : `invalid_json`, `http_###`, `no_connection`, `timeout`, `rate_limited`, `incomplete_data`, `not_found`, `search_cancelled`, `stream_missing` — chacun porté par un test nommé (T1/T3/T4/T5 ; couverture nommée de tous les mappages erreur→message en §9) | **PASS** |
 | `MediaStream.container == 'mp4'`, qualité du libellé | tests T2 (`downloadUrl maps to MediaStream with container mp4 and parsed quality`) et T4 (meilleur bitrate, non-mp4 rejetés) verts ; vivant : `320kbps (320 kbps, mp4)` (§3.7) | **PASS** |
 | Dépendances : liste Phase A + `just_audio`/`just_audio_windows` (tâche 6), rien d'autre | §3.6 ; `media_kit`/`media_kit_libs_audio` ajoutés **après accord explicite** du commanditaire (repli spec §8.3) ; garde `test/player/just_audio_gating_test.dart` cadrage exact vert | **PASS** (avec l'accord tracé) |
 | Tests fournisseur gate `LIVE_TESTS`, `skip` avec raison, jamais « réussi » à vide | §3.2/§3.3 ; `LIVE_TESTS.md` exécution 1 | **PASS** |
@@ -242,3 +242,32 @@ Discipline structurelle constatée dans le code et les tests (relu) : timeout 8 
 - §10 tests fournisseur : **gate livré** (3 skip hors drapeau / 3 PASS avec drapeau, 3 requêtes).
 - §11/C5 bloc légal : **intact** — le bloc légal du `README.md` est conservé mot pour mot (vérifié par empreinte SHA-256 avant/après de la mise à jour documentaire de cette tâche).
 - §12 critères de terminé : partiellement satisfaits (recherche et lecture Windows démontrées) ; favoris/playlists, Android et écrans complets restent Phases D/E.
+
+## 9. Addendum de clôture (postérieur à la rédaction de §1–§8)
+
+Rédigé après la fin des revues de T6/T7 et la **revue de branche Phase C** (transverse), pour consigner ce qui s'est clôturé pendant/juste après la rédaction du reste du rapport. Les sections §1–§8 restent le compte rendu de leur date ; ce paragraphe fait foi pour l'état final.
+
+### 9.1 Verdicts de revue de tâche alors encore « en cours »
+
+| Revue | Verdict | Fix qui en découle |
+|---|---|---|
+| Revue de la preuve `media_kit` (T6, `ee034eb`+`d1372de`) | **APPROVED** — preuve non vacuitée : URL distante réelle, temps réel (12 s mesurées), assertion dure de la progression, historique d'échec `just_audio` intact, sobriété C2 (1 catalogue + 1 flux) | fix-round 2 (`0c773de`) : durée 286 s ± 5 désormais **assertée** (était log-only), hôte CDN journalisé, marqueurs chronologiques (`8c83080`) |
+| Revue de T7 (tests vivants, `ed1c452`) | **APPROVED** — gate vérifié empiriquement : 3 `skip`, 0 exécution, 0 requête hors drapeau ; budget 3 requêtes auto-asserté | fix-round 2 (`0c773de`) : bitrates assertés **inconditionnellement** (la branche de tolérance « sous-ensemble » était une leniency inventée), corps == 1024, `limit=10` pinné, gate du fichier de preuve strict |
+| Revue de branche Phase C (transverse `2f5ad8b..6707a83`) | **APPROVED** — contraintes globales toutes vertes (GET seul, 10 endpoints, 8 s, backoff 429 borné, `domain/` pur, aucun secret, aucun binaire), cohérence inter-tâches sans dérive, 12 claims du rapport confrontés à la réalité | addendum présent §9 (rapport périmé vs état final) + 2 mineurs corrigés : couverture nommée `search_cancelled` (`test/features/search/search_error_message_test.dart`, 9 tests) et garde incluant le contrôle fichier local (`just_audio_gating_test.dart`) |
+
+### 9.2 Vérifications finales de clôture (re-exécutées, verbatim)
+
+```
+> flutter analyze            # exécuté 2026-10-18, exit 0
+Analyzing AnyMusic...
+No issues found! (ran in 3.8s)
+
+> flutter test               # suite complète, hors-ligne (LIVE_TESTS jamais défini)
+00:07 +112 ~3: All tests passed!
+```
+
+**112 tests passent, 3 sont sautés** (les 3 sauts = `test/live/live_provider_test.dart`, raison `non exécuté: LIVE_TESTS absent`). Le passage de 103 à 112 vient des 9 tests de couverture nommée des mappages erreur→message (§9.1). Aucune requête réseau émise lors de ces exécutions ; arbre propre après le commit de clôture.
+
+### 9.3 Lacunes inchangées
+
+Toutes les lacunes de §5 restent ouvertes et **inchangées** par cet addendum : preuve Android non exécutée (reportée), coexistence `just_audio`/`media_kit` sans câblage (décision Phase D), ratification de `integration_test` dans l'allowlist dev de la garde **toujours à prononcer par le commanditaire**, écart 11 vs 15/16 sur le compte de mineurs (registre fait foi), paramètres « Source musicale » et critères spec §12 restants en Phases D/E.

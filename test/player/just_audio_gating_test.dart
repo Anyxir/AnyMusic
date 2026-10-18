@@ -60,6 +60,12 @@ const String _proofFilePath = 'integration_test/playback_proof_test.dart';
 const String _mediaKitProofFilePath =
     'integration_test/playback_proof_media_kit_test.dart';
 
+/// Contrôle discriminant fichier local (C4) : même discipline de gate que
+/// les deux preuves ci-dessus — sa suppression ou son renommage ne doit
+/// jamais affaiblir la gate en silence.
+const String _localControlFilePath =
+    'integration_test/playback_local_control_test.dart';
+
 /// Clés de la section [sectionName] de `pubspec.yaml`, avec leur valeur
 /// brute. Analyse textuelle par indentation : aucune dépendance de parsing
 /// n'est ajoutée pour une garde (les sections du pubspec sont stables).
@@ -132,9 +138,13 @@ void main() {
       // tâche : la garde se renforce dès qu'ils existent (elle échoue alors
       // sur tout fichier qui n'exprimerait pas le gate LIVE_TESTS + son
       // skip). La preuve du moteur approuvé (`just_audio`) garde ses
-      // assertions ; la preuve du repli `media_kit` est soumise à la
-      // même discipline.
-      for (final path in [_proofFilePath, _mediaKitProofFilePath]) {
+      // assertions ; la preuve du repli `media_kit` et le contrôle
+      // discriminant fichier local sont soumis à la même discipline.
+      for (final path in [
+        _proofFilePath,
+        _mediaKitProofFilePath,
+        _localControlFilePath,
+      ]) {
         // La liste parcourue est celle déclarée PAR CE HARNAIS (constantes
         // ci-dessus) : un fichier de preuve manquant (supprimé, renommé) ne
         // doit jamais affaibrir la gate en silence — c'est une défaillance
