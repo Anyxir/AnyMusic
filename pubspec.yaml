@@ -39,10 +39,10 @@ dependencies:
   drift: ^2.35.2
   drift_flutter: ^0.3.1
   http: ^1.6.0
-  just_audio: 0.10.6
-  just_audio_windows: 0.2.3
-  # Repli moteur documenté (spec §8.1/§8.3), autorisé par le commanditaire
-  # après la défaillance de la preuve C4 sur le moteur approuvé.
+  # Moteur audio unique (Phase D, tâche 1) : `just_audio`/`just_audio_windows`
+  # retirés après l'échec de leur preuve C4 (docs/phase-c/PLAYBACK_PROOF.md).
+  # Repli devenu moteur officiel (spec §8.1/§8.3), confirmé par le
+  # commanditaire après la défaillance de la preuve C4 sur le moteur approuvé.
   media_kit: 1.2.6
   media_kit_libs_audio: 1.0.7
 

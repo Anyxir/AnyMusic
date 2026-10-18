@@ -669,3 +669,28 @@ approuvÃ© `FAILED` (distant Ã—3 + local Ã—1) â†’ contrÃ´le discriminant qui
 favorise H2 â†’ repli documentÃ© autorisÃ© puis **rÃ©ussi**. Le `BLOCKED`
 initial de ce document est attribuable Ã  `just_audio_windows` 0.2.3, ni au
 rÃ©seau, ni au fichier, ni Ã  la machine.
+
+---
+
+## Retrait de just_audio — note du 2026-10-18 (Phase D, tâche 1)
+
+Décision du commanditaire : **`media_kit` 1.2.6 (+ `media_kit_libs_audio` 1.0.7) devient le moteur audio unique** du projet. `just_audio` 0.10.6 et `just_audio_windows` 0.2.3 sont retirés de `pubspec.yaml` — aucun des deux n'a passé la moindre preuve sur cette machine (verdicts FAILED du moteur approuvé, inchangés ci-dessus).
+
+- Les deux fichiers de preuve historiques du moteur approuvé,
+  `integration_test/playback_proof_test.dart` (distant) et
+  `integration_test/playback_local_control_test.dart` (contrôle fichier
+  local), sont **conservés comme documents-evidence** : leur verdict
+  enregistré est inchangé, mais le corps exécutable `just_audio` a été
+  neutralisé (extrait verbatim en commentaire, `skip:` inconditionnel) car
+  le moteur n'est plus une dépendance du projet. Ils ne s'exécutent plus
+  jamais.
+- La garde hors-ligne `test/player/just_audio_gating_test.dart` est
+  retendue : un test nommé `just_audio is fully removed from the
+  dependency list` échoue si l'une des deux clés réapparaît dans le
+  pubspec (filet de régression du retrait).
+- Tous les verdicts historiques de ce document (BLOCKED initial, FAILED
+  distant -3/échec local -1, contrôle discriminant favorisant H2, repli
+  media_kit RÉUSSIE) restent **inchangés** : cette note ne fait que
+  consigner le retrait du moteur approuvé.
+
+(Related task: Phase D, task 1 — retrait de just_audio, media_kit devient le moteur unique.)
