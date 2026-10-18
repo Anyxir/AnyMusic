@@ -132,6 +132,14 @@ void main() {
       contains('/search/songs?query=adele'),
       reason: 'endpoint et paramètre de la tâche',
     );
+    // Taille de page délibérée et désormais assertée : la note de tâche
+    // évoquait `limit=1`, mais le chemin repository impose sa taille de
+    // page fixe (`kSearchPageSize` = 10, identique à la production).
+    expect(
+      client.requests.single,
+      contains('limit=10'),
+      reason: 'taille de page fixe du repository (kSearchPageSize = 10)',
+    );
 
     expect(page.songs, isNotEmpty, reason: 'au moins une chanson Adele');
     final song = page.songs.first;
@@ -197,22 +205,17 @@ void main() {
       reason: 'aucun débit hors audit §4 : $bitrates',
     );
     expect(bitrates, isNotEmpty, reason: 'au moins une qualité exploitable');
-    if (bitrates.length < _documentedBitrates.length) {
-      // Tolérance bornée : si l'API renvoie réellement moins que les cinq
-      // documentées, le sous-ensemble est consigné ci-dessus — jamais
-      // élargi au-delà du documenté, jamais ignoré silencieusement.
-      // ignore: avoid_print
-      print(
-        '[live:resolve] ATTENTION: sous-ensemble ${bitrates.length}'
-        '/${_documentedBitrates.length}: $bitrates',
-      );
-    } else {
-      expect(
-        bitrates,
-        _documentedBitrates,
-        reason: 'les cinq débits documentés (audit §4) sont présents',
-      );
-    }
+    // Égalité STRICTE et inconditionnelle (revue) : la branche de tolérance
+    // « sous-ensemble si length < 5 » a été supprimée — toute dérive de
+    // schéma (débit manquant, débit inconnu) fait échouer le test. Le
+    // constat de l'ensemble observé est imprimé ci-dessus AVANT l'assertion
+    // pour rester lisible en cas d'échec.
+    expect(
+      bitrates,
+      _documentedBitrates,
+      reason: 'les cinq débits documentés (audit §4) sont présents, '
+          'exactement: observé $bitrates',
+    );
     expect(
       stream.bitrateKbps,
       bitrates.reduce(math.max),
@@ -265,8 +268,10 @@ void main() {
     );
     expect(
       response.bodyBytes.length,
-      lessThanOrEqualTo(1024),
-      reason: 'seule la plage demandée est lue, jamais le fichier entier',
+      equals(1024),
+      reason: 'corps exact de la plage demandée (audit T18 : '
+          'content-length 1024 pour Range: bytes=0-1023), jamais le '
+          'fichier entier',
     );
   }, skip: !_live ? _skipReason : false);
 }

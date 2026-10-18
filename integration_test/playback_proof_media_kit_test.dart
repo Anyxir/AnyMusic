@@ -13,7 +13,8 @@
 //    (1 seule requête catalogue) → `MediaStream` au conteneur `mp4`
 //    (variante **distant** uniquement) ;
 // 2. `MediaKit.ensureInitialized()` puis `Player().open(Media(...))` →
-//    `duration` lue ≈ 286 s (± 5 s) ou au minimum `> 0`, tous les
+//    `duration` lue ≈ 286 s (± 5 s) — **assertion dure** des deux
+//    variantes (une durée hors cible, ex. 30 s, échoue), tous les
 //    événements `player.stream.error` enregistrés verbatim ;
 // 3. trajectoire 12 s (1 mesure/s) avec `position`, `buffer` (tampon
 //    libmpv), `playing`, `state` → à la fin **position > 1 s** (l'assertion
@@ -147,6 +148,19 @@ Future<void> _exercise({
     isTrue,
     reason: 'le moteur doit rapporter une durée > 0 (montage réussi)',
   );
+  // Assertion dure (revue) : la durée lue doit être à +/- 5 s des 286 s du
+  // morceau de preuve — les DEUX variantes partagent cette constante
+  // (distant : flux résolu du morceau Skyfall ; local : cache Skyfall figé
+  // de 11 149 065 octets). Un fichier de 30 s, ou toute durée hors cible,
+  // échoue ici même si la lecture « progresse » : le log ci-dessus reste
+  // l'évidence, cette assertion porte le verdict.
+  expect(
+    durationDelta <= const Duration(seconds: 5),
+    isTrue,
+    reason: 'la durée lue (${observedDuration.inSeconds} s) doit être à '
+        '+/- 5 s de la cible ${kExpectedDuration.inSeconds} s '
+        '(morceau de preuve Skyfall, écart ${durationDelta.inMilliseconds} ms)',
+  );
   expect(
     errors,
     isEmpty,
@@ -268,6 +282,16 @@ void main() {
         reason: 'le flux résolu doit être un conteneur mp4 (audit §4)',
       );
       expect(stream.url, startsWith('https://'));
+      // Hôte résolu journalisé (revue) : la trace complète la preuve de
+      // cette exécution, mais le NOM d'hôte exact n'est jamais asserté —
+      // le CDN peut tourner ; seule l'existence d'un hôte est exigée.
+      final resolvedHost = Uri.parse(stream.url).host;
+      _log('[media_kit][distant] hôte résolu: $resolvedHost');
+      expect(
+        resolvedHost,
+        isNotEmpty,
+        reason: "l'URL résolue doit viser un hôte CDN non vide (audit §4)",
+      );
       _log(
         '[media_kit][distant] flux résolu: ${stream.qualityLabel} '
         '(${stream.bitrateKbps ?? '?'} kbps déclarés, '

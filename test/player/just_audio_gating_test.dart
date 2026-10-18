@@ -135,8 +135,18 @@ void main() {
       // assertions ; la preuve du repli `media_kit` est soumise à la
       // même discipline.
       for (final path in [_proofFilePath, _mediaKitProofFilePath]) {
+        // La liste parcourue est celle déclarée PAR CE HARNAIS (constantes
+        // ci-dessus) : un fichier de preuve manquant (supprimé, renommé) ne
+        // doit jamais affaibrir la gate en silence — c'est une défaillance
+        // explicite, plus jamais un `continue` silencieux.
         final proofFile = File(path);
-        if (!proofFile.existsSync()) continue;
+        expect(
+          proofFile.existsSync(),
+          isTrue,
+          reason: 'fichier de preuve attendu ($path) absent : la gate '
+              'LIVE_TESTS ne doit jamais être affaiblie par une suppression '
+              'ou un renommage',
+        );
 
         final source = proofFile.readAsStringSync();
         expect(
