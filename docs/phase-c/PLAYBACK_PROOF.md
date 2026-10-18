@@ -269,6 +269,7 @@ la spec §8.3 :
 
 - **aucun repli n'a été installé** — `media_kit` (1.2.6 + `media_kit_libs_audio`
   1.0.7) n'est **pas** dans `pubspec.yaml`/`pubspec.lock` ;
+  (état au contrôle, avant l'accord media_kit)
 - la bascule documentée `media_kit` est soumise à une **décision du
   commanditaire**, sur la base des sorties verbatim ci-dessus ;
 - la preuve reste exécutable à l'identique pour trancher après toute
@@ -385,6 +386,7 @@ n'accomplit aucune lecture, quelle que soit la source.
 installé ici (`media_kit` absent de `pubspec.yaml`/`pubspec.lock`) ; ce
 contrôle fournit au commanditaire la donnée discriminante qui justifie
 la décision (toujours `BLOCKED` pour la preuve C4 en l'état).
+(état au contrôle, avant l'accord media_kit)
 
 > **Suite : accord rendu.** Le commanditaire a autorisé l'installation du
 > repli documenté `media_kit` 1.2.6 + `media_kit_libs_audio` 1.0.7 ; il a
@@ -504,6 +506,7 @@ pause ramenées à 500 ms comme cadrage C4) :
   verbatim, les logs mpv de niveau `error`/`fatal` sont imprimés ;
 - le `Player` est fermé **au teardown**, après quoi l'absence totale d'erreur
   est ré-assertée.
+- journalisation (durcissement post-revue) : le hôte de l'URL résolue est tracé par le harnais (`[media_kit][distant] hôte résolu: …`) et asserté non vide — le nom d'hôte exact n'est pas imposé (CDN susceptible de tourner).
 
 ### Exécution de la preuve media_kit — 1 exécution, 2 variantes, 0 échec
 

@@ -118,3 +118,18 @@ flutter test      → 00:08 +103 ~3: All tests passed!
 La suite complète reste verte : 103 tests passent, et le fichier vivant y
 contribue par ses **3 sauts** (jamais par des « succès » à vide). Aucune
 nouvelle dépendance ; aucun `flutter build`.
+
+---
+
+## Note de revue (2026-10-18, post-revue des tests vivants)
+
+Après revue, la branche de tolérance « sous-ensemble » (qui n'assertait
+l'égalité stricte des cinq débits que si `length >= 5`) a été **supprimée** :
+`expect(bitrates, _documentedBitrates)` est désormais inconditionnelle. Le
+constat de l'ensemble observé est toujours imprimé avant l'assertion (débogage
+en cas d'échec). L'exécution consignée ci-dessus avait déjà exercé le chemin
+strict — les cinq débits `{12, 48, 96, 160, 320}` observés, aucune branche de
+tolérance déclenchée — les sorties verbatim restent donc valides. Deux autres
+durcissements post-revue, non couverts par cette exécution : le corps de plage
+est asserté `equals(1024)` (audit T18) et `limit=10` est asserté sur l'URL de
+recherche (`kSearchPageSize`).
