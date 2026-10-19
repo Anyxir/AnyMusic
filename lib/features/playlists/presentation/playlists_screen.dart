@@ -4,7 +4,9 @@
 /// Consomme [playlistsControllerProvider] : la liste vient du watch du dépôt
 /// (source d'affichage unique), les mutations passent par le contrôleur. Un
 /// dépôt vide est un **état vide explicite** ([StateView.empty]) — aucun
-/// contenu inventé, aucun compteur fabriqué.
+/// contenu inventé, aucun compteur fabriqué — et tout échec publié
+/// ([PlaylistsState.failure]) est rendu en bandeau ([PlaylistFailureBanner]),
+/// jamais silencieux.
 ///
 /// Sémantique et cibles : création, renommage et suppression sont des rôles
 /// `button` avec libellé « action + cible », cible ≥ 44 px ; largeurs
@@ -17,6 +19,7 @@ import 'package:anymusic/core/theme/app_tokens.dart';
 import 'package:anymusic/domain/models/song.dart';
 import 'package:anymusic/features/playlists/playlists_controller.dart';
 import 'package:anymusic/features/playlists/presentation/playlist_detail_screen.dart';
+import 'package:anymusic/features/playlists/presentation/playlist_failure_banner.dart';
 import 'package:anymusic/features/playlists/presentation/playlist_name_dialog.dart';
 import 'package:anymusic/shared/widgets/state_view.dart';
 import 'package:flutter/material.dart';
@@ -54,7 +57,13 @@ class PlaylistsScreen extends ConsumerWidget {
     );
   }
 
-  /// Corps : chargement (une seule fois), état vide explicite, puis liste.
+  /// Corps : chargement (une seule fois), état vide explicite, puis — dès qu'une
+  /// playlist existe — le **bandeau d'échec** éventuel et la liste.
+  ///
+  /// Tout `state.failure` publié par le contrôleur est rendu (jamais silencieux) :
+  /// en dépôt vide, le bandeau surplombe l'état vide (la création reste la seule
+  /// mutation possible, et son dialogue porte son propre message) ; avec des
+  /// playlists, il précède les cartes.
   Widget _body(BuildContext context, WidgetRef ref) {
     final tokens = AnymusicTokens.of(context);
     final state = ref.watch(playlistsControllerProvider);
@@ -64,30 +73,49 @@ class PlaylistsScreen extends ConsumerWidget {
       return const StateView.loading(label: 'Chargement des playlists…');
     }
     if (state.playlists.isEmpty) {
-      return const StateView.empty(
-        key: Key('playlists-empty'),
-        title: 'Aucune playlist',
-        message: 'Créez une playlist pour regrouper vos morceaux.',
+      return Column(
+        children: [
+          if (state.failure != null) ...[
+            Padding(
+              padding: EdgeInsets.all(tokens.spaceMd),
+              child: PlaylistFailureBanner(failure: state.failure!),
+            ),
+          ],
+          const StateView.empty(
+            key: Key('playlists-empty'),
+            title: 'Aucune playlist',
+            message: 'Créez une playlist pour regrouper vos morceaux.',
+          ),
+        ],
       );
     }
+
+    final failure = state.failure;
+    final offset = failure == null ? 0 : 1;
     return CustomScrollView(
       slivers: [
         SliverPadding(
           padding: EdgeInsets.all(tokens.spaceMd),
           sliver: SliverList.separated(
-            itemCount: state.playlists.length,
+            itemCount: state.playlists.length + offset,
             separatorBuilder: (_, _) => SizedBox(height: tokens.spaceSm),
-            itemBuilder: (context, index) => PlaylistTile(
-              playlist: state.playlists[index],
-              onRename: () => _edit(
-                context,
-                ref,
-                title: 'Renommer la playlist',
-                initialName: state.playlists[index].name,
-                renameId: state.playlists[index].id,
-              ),
-              onDelete: () => notifier.remove(state.playlists[index].id),
-            ),
+            itemBuilder: (context, index) {
+              if (failure != null && index == 0) {
+                return PlaylistFailureBanner(failure: failure);
+              }
+              final playlist = state.playlists[index - offset];
+              return PlaylistTile(
+                playlist: playlist,
+                onRename: () => _edit(
+                  context,
+                  ref,
+                  title: 'Renommer la playlist',
+                  initialName: playlist.name,
+                  renameId: playlist.id,
+                ),
+                onDelete: () => notifier.remove(playlist.id),
+              );
+            },
           ),
         ),
       ],

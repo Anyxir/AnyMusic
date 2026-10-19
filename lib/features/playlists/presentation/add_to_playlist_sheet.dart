@@ -192,50 +192,57 @@ class _PlaylistChoiceTile extends StatelessWidget {
     return Semantics(
       button: !alreadyThere,
       label: alreadyThere ? '$title : $trailingLabel' : 'Ajouter $title',
-      child: InkWell(
-        key: const Key('add-to-playlist-item'),
-        onTap: alreadyThere ? null : onTap,
-        child: Padding(
-          padding: EdgeInsets.symmetric(
-            vertical: tokens.spaceSm,
-            horizontal: tokens.spaceXs,
-          ),
-          child: Row(
-            children: [
-              Icon(
-                alreadyThere ? Icons.check_circle_outline : Icons.music_note,
-                color: alreadyThere ? tokens.textSecondary : tokens.goldAccent,
-              ),
-              SizedBox(width: tokens.spaceSm),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      title,
-                      style: textTheme.bodyLarge?.copyWith(
-                        color: tokens.textPrimary,
-                      ),
-                    ),
-                    if (subtitleLabel != null)
+      child: ConstrainedBox(
+        // Ligne sans sous-titre ≈ 40 px : le plancher de cible porte la
+        // ligne entière à ≥ 44 px sur toutes les plateformes (la hauteur
+        // reste libre au-dessus quand un sous-titre est présent).
+        constraints: const BoxConstraints(minHeight: 44),
+        child: InkWell(
+          key: const Key('add-to-playlist-item'),
+          onTap: alreadyThere ? null : onTap,
+          child: Padding(
+            padding: EdgeInsets.symmetric(
+              vertical: tokens.spaceSm,
+              horizontal: tokens.spaceXs,
+            ),
+            child: Row(
+              children: [
+                Icon(
+                  alreadyThere ? Icons.check_circle_outline : Icons.music_note,
+                  color:
+                      alreadyThere ? tokens.textSecondary : tokens.goldAccent,
+                ),
+                SizedBox(width: tokens.spaceSm),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
                       Text(
-                        subtitleLabel!,
-                        style: textTheme.bodyMedium?.copyWith(
-                          color: tokens.textSecondary,
+                        title,
+                        style: textTheme.bodyLarge?.copyWith(
+                          color: tokens.textPrimary,
                         ),
                       ),
-                  ],
-                ),
-              ),
-              if (trailingLabel != null)
-                Text(
-                  trailingLabel!,
-                  key: const Key('add-to-playlist-present'),
-                  style: textTheme.bodyMedium?.copyWith(
-                    color: tokens.textSecondary,
+                      if (subtitleLabel != null)
+                        Text(
+                          subtitleLabel!,
+                          style: textTheme.bodyMedium?.copyWith(
+                            color: tokens.textSecondary,
+                          ),
+                        ),
+                    ],
                   ),
                 ),
-            ],
+                if (trailingLabel != null)
+                  Text(
+                    trailingLabel!,
+                    key: const Key('add-to-playlist-present'),
+                    style: textTheme.bodyMedium?.copyWith(
+                      color: tokens.textSecondary,
+                    ),
+                  ),
+              ],
+            ),
           ),
         ),
       ),

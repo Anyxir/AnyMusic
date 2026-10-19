@@ -8,7 +8,9 @@
 //
 // Cycle 6 (TDD) : la lecture d'une playlist recharge la file du contrôleur
 // **existant** (`setQueue`), une playlist vide laisse la file intacte (aucun
-// contenu inventé), et tout échec devient une [Failure] publiée en valeur.
+// contenu inventé), et tout échec CRUD devient une [Failure] publiée en
+// valeur — un échec de LECTURE, lui, est porté par l'état du lecteur
+// (test de caractérisation en fin de groupe).
 import 'dart:async';
 
 import 'package:anymusic/core/errors/failures.dart';
@@ -16,6 +18,7 @@ import 'package:anymusic/core/errors/result.dart';
 import 'package:anymusic/data/local/app_database.dart';
 import 'package:anymusic/data/local/connection.dart';
 import 'package:anymusic/data/local/drift_playlist_repository.dart';
+import 'package:anymusic/domain/models/player_state.dart';
 import 'package:anymusic/domain/models/song.dart';
 import 'package:anymusic/features/playlists/playlists_controller.dart';
 import 'package:anymusic/features/player/player_controller.dart';
@@ -38,17 +41,19 @@ const Song kSongB = Song(
 );
 
 /// Harnais : dépôt Drift réel (mémoire) + moteur/résolveur factices.
+/// [resolverOverride] permet de piloter la réponse de résolution (tests de
+/// caractérisation de l'échec de lecture).
 ({
   ProviderContainer container,
   AppDatabase database,
   FakePlaybackEngine engine,
   FakeStreamResolver resolver,
-}) _harness() {
+}) _harness({FakeStreamResolver? resolverOverride}) {
   final database = AppDatabase(memoryConnection());
   addTearDown(database.close);
   final engine = FakePlaybackEngine();
   addTearDown(engine.close);
-  final resolver = FakeStreamResolver.resolving(kFakeStream);
+  final resolver = resolverOverride ?? FakeStreamResolver.resolving(kFakeStream);
   final container = ProviderContainer(
     overrides: [
       playlistRepositoryProvider.overrideWithValue(
@@ -257,6 +262,38 @@ void main() {
       expect(container.read(playerControllerProvider).queue, isEmpty);
       expect(engine.opened, isEmpty);
       expect(resolver.resolved, isEmpty);
+    });
+
+    test('échec de résolution : Ok(n) ici, échec porté par l état du lecteur', () async {
+      // Caractérisation (vert immédiat — la correction de ce point est
+      // documentaire : suppression d'une branche morte + doc alignée) :
+      // `setQueue` ne lève JAMAIS `Failure` (le contrôleur lecteur publie
+      // ses échecs en valeur), donc `playPlaylist` répond `Ok(n)` dès la
+      // file chargée ; l'échec de lecture vit dans `playerControllerProvider`.
+      final failing = FakeStreamResolver(
+        (_) => const Err<MediaStream, Failure>(
+          StreamFailure(StreamFailureReason.network),
+        ),
+      );
+      final (container: container, database: _, engine: engine, resolver: _) =
+          _harness(resolverOverride: failing);
+      final notifier = container.read(playlistsControllerProvider.notifier);
+      await pumpEventQueue();
+      final playlist = await _ok(notifier.create('Route'));
+      await _ok(notifier.addSong(playlist.id, kSongA));
+      await _awaitPublished();
+
+      final queued = await _ok(notifier.playPlaylist(playlist.id));
+      await pumpEventQueue();
+
+      expect(queued, 1, reason: 'file chargée → Ok(n), jamais un Err de lecture');
+      final player = container.read(playerControllerProvider);
+      expect(player.status, PlayerStatus.failed);
+      expect(player.failure, isA<StreamFailure>(),
+          reason: 'l échec de lecture est porté par l état du lecteur');
+      expect(container.read(playlistsControllerProvider).failure, isNull,
+          reason: 'aucun échec playlist publié par la lecture');
+      expect(engine.opened, isEmpty, reason: 'aucun flux ouvert malgré l échec');
     });
   });
 }

@@ -173,6 +173,14 @@ class PlaylistsNotifier extends Notifier<PlaylistsState> {
   /// - `Err(not_found)` : playlist absente de l'état publié ;
   /// - `Err(playlist_invalid_index)` : [startIndex] hors bornes — la file est
   ///   laissée intacte (jamais de reprise silencieuse bornée).
+  ///
+  /// Dès que la file est chargée, la réponse est **`Ok(n)`** : un échec de
+  /// **lecture** (résolution du flux, moteur) est ensuite porté par l'état du
+  /// lecteur (`playerControllerProvider`, rendu par l'écran lecteur) — jamais
+  /// par ce `Result`. `setQueue` n'élève rien : il publie ses échecs en valeur
+  /// dans l'état joueur. Seule une exception **inattendue** au moment du
+  /// chargement (frontière) devient `Err(playlist_unknown)`, elle aussi
+  /// publiée en valeur.
   Future<Result<int, Failure>> playPlaylist(
     String playlistId, {
     int startIndex = 0,
@@ -194,9 +202,11 @@ class PlaylistsNotifier extends Notifier<PlaylistsState> {
       await ref
           .read(playerControllerProvider.notifier)
           .setQueue(songs, startIndex: startIndex);
-    } on Failure catch (failure) {
-      return _publish<int>(failure);
     } catch (_) {
+      // Frontière : toute exception inattendue du chargement devient un
+      // échec playlist typé. Aucune branche `on Failure` ici — `setQueue`
+      // ne lève jamais : un échec de lecture est publié DANS l'état du
+      // lecteur, et documenté comme tel au-dessus.
       return _publish<int>(
         const PlaylistFailure(PlaylistFailureReason.unknown),
       );

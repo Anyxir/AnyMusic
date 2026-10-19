@@ -22,6 +22,7 @@ import 'package:anymusic/core/theme/app_tokens.dart';
 import 'package:anymusic/domain/models/song.dart';
 import 'package:anymusic/features/playlists/playlists_controller.dart';
 import 'package:anymusic/features/playlists/presentation/add_to_playlist_sheet.dart';
+import 'package:anymusic/features/playlists/presentation/playlist_failure_banner.dart';
 import 'package:anymusic/features/playlists/presentation/playlist_messages.dart';
 import 'package:anymusic/features/playlists/presentation/playlist_name_dialog.dart';
 import 'package:anymusic/shared/widgets/state_view.dart';
@@ -75,7 +76,8 @@ class PlaylistDetailScreen extends ConsumerWidget {
   }
 
   /// Corps : chargement, playlist disparue (état d'erreur explicite), puis
-  /// actions + entrées, ou **état vide** sans bouton de lecture.
+  /// — si le contrôleur a publié un échec — son **bandeau rendu**, actions +
+  /// entrées, ou **état vide** sans bouton de lecture.
   Widget _body(BuildContext context, WidgetRef ref) {
     final tokens = AnymusicTokens.of(context);
     final state = ref.watch(playlistsControllerProvider);
@@ -100,6 +102,12 @@ class PlaylistDetailScreen extends ConsumerWidget {
           padding: EdgeInsets.all(tokens.spaceMd),
           sliver: SliverList.list(
             children: [
+              // Échec publié (réordonnancement, retrait, lecture…) rendu ici :
+              // sans ce bandeau, une mutation qui échoue serait silencieuse.
+              if (state.failure != null) ...[
+                PlaylistFailureBanner(failure: state.failure!),
+                SizedBox(height: tokens.spaceMd),
+              ],
               Row(
                 children: [
                   if (songs.isNotEmpty) ...[
@@ -110,6 +118,14 @@ class PlaylistDetailScreen extends ConsumerWidget {
                         label: 'Lire la playlist ${playlist.name}',
                         child: FilledButton.icon(
                           style: FilledButton.styleFrom(
+                            // Plancher de cible : `minimumSize` 44 px posé à
+                            // plat, plus densité standard — sous Windows la
+                            // densité compacte (−8 px) rabaisserait un simple
+                            // `minimumSize` à 36 px (mesuré en rouge), et
+                            // `shrinkWrap` ne garantit rien (test sous la
+                            // plateforme Windows).
+                            minimumSize: const Size(44, 44),
+                            visualDensity: VisualDensity.standard,
                             backgroundColor: tokens.goldAccent,
                             foregroundColor: tokens.backgroundDeep,
                           ),
@@ -127,6 +143,10 @@ class PlaylistDetailScreen extends ConsumerWidget {
                     label: 'Ajouter des morceaux depuis le lecteur',
                     child: OutlinedButton(
                       style: OutlinedButton.styleFrom(
+                        // Plancher ≥ 44 px (même raison que « Lire » :
+                        // densité compacte + `shrinkWrap` sous Windows).
+                        minimumSize: const Size(44, 44),
+                        visualDensity: VisualDensity.standard,
                         foregroundColor: tokens.goldAccent,
                         side: BorderSide(color: tokens.hairlineBorder),
                       ),
@@ -188,7 +208,8 @@ class PlaylistDetailScreen extends ConsumerWidget {
       case Ok<bool, Failure>():
         navigator.pop();
       case Err<bool, Failure>():
-        // L'échec est publié dans l'état (bandeau du détail) ; rien à fermer.
+        // L'échec est publié dans l'état ET rendu par le bandeau du détail
+        // (`PlaylistFailureBanner`) ; rien à fermer.
         break;
     }
   }

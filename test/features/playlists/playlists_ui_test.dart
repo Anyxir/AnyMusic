@@ -9,6 +9,7 @@
 // **mémoire réelle**, faux moteur et faux résolveur (aucun réseau, aucun
 // media_kit). Chaque `pumpWidget` ouvre une base fraîche — les seeds d'un
 // test ne contaminent aucun autre.
+import 'package:anymusic/core/errors/failures.dart';
 import 'package:anymusic/core/errors/result.dart';
 import 'package:anymusic/core/theme/anymusic_theme.dart';
 import 'package:anymusic/core/theme/app_tokens.dart';
@@ -21,6 +22,7 @@ import 'package:anymusic/features/playlists/presentation/add_to_playlist_sheet.d
 import 'package:anymusic/features/playlists/presentation/playlist_detail_screen.dart';
 import 'package:anymusic/features/playlists/presentation/playlists_screen.dart';
 import 'package:anymusic/features/player/player_controller.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -259,7 +261,23 @@ void main() {
 
       expect(find.byKey(const Key('playlist-name-error')), findsOneWidget,
           reason: 'message lisible depuis la table de la feature');
-      expect(find.textContaining('100'), findsOneWidget);
+      // Depuis le correctif « échec rendu », ce message existe en double —
+      // dialogue ouvert ET bandeau de l'écran. On lit donc chaque surface
+      // par sa clé plutôt que globalement (assertion plus précise, jamais
+      // affaiblie).
+      expect(
+        t.widget<Text>(find.byKey(const Key('playlist-name-error'))).data,
+        contains('100'),
+        reason: 'le dialogue affiche le message de la table',
+      );
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('playlists-screen')),
+          matching: find.textContaining('100'),
+        ),
+        findsOneWidget,
+        reason: 'et l écran rend aussi l échec (bandeau), jamais silencieux',
+      );
       expect(find.byKey(const Key('playlists-empty')), findsOneWidget,
           reason: 'aucune ligne fabriquée');
       expect(t.takeException(), isNull);
@@ -380,6 +398,91 @@ void main() {
       expect(find.byType(PlaylistSongTile), findsNWidgets(2));
       expect(_titles(t), ['Skyfall', 'Rolling in the Deep'],
           reason: 'retrait re-densé, lu depuis le dépôt');
+      expect(t.takeException(), isNull);
+    });
+
+    uiTest('cibles « Lire » et « Ajouter » ≥ 44 px (Windows shrinkWrap)', (
+      t,
+    ) async {
+      // Condition de production visée par le correctif : la cible Windows fait
+      // passer `materialTapTargetSize` en `shrinkWrap` — sous Android (défaut
+      // des tests widget) le thème impose déjà `padded` (48 px) et masquerait
+      // la régression. Réinitialisé en `finally` : l'invariant du framework
+      // refuse tout variable debug modifiée en fin de test.
+      debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+      try {
+        await t.pumpWidget(_harness(const PlaylistsScreen()));
+        await _flush(t);
+        await _seed(t, 'Route', const [kSongA]);
+        await t.tap(find.text('Route'));
+        await t.pumpAndSettle();
+
+        // Sans `minimumSize`, `materialTapTargetSize: shrinkWrap` (desktop)
+        // fait mesurer ≈ 40 px à ces deux boutons : la cible de 44 px devient
+        // une contrainte de style, pas une note d'intention.
+        for (final key in const [
+          'playlist-play',
+          'playlist-add-from-player',
+        ]) {
+          final target = find.byKey(Key(key));
+          expect(target, findsOneWidget, reason: 'la cible $key est montée');
+          expect(
+            t.getSize(target).shortestSide,
+            greaterThanOrEqualTo(44),
+            reason: 'cible ≥ 44 px pour $key',
+          );
+        }
+        expect(t.takeException(), isNull);
+      } finally {
+        debugDefaultTargetPlatformOverride = null;
+      }
+    });
+
+    uiTest('échec du dépôt rendu sur le détail puis sur la liste', (t) async {
+      await t.pumpWidget(_harness(const PlaylistsScreen()));
+      await _flush(t);
+      await _seed(t, 'Route', const [kSongA]);
+      await t.tap(find.text('Route'));
+      await t.pumpAndSettle();
+
+      // Réal échec du dépôt : 101 caractères → `playlist_invalid_name`,
+      // publié dans l'état du contrôleur. Avant ce correctif, les deux écrans
+      // le laissaient silencieux (commentaire promettant un bandeau absent).
+      final container = _container(
+        t,
+        find.byKey(const Key('playlist-detail-screen')),
+      );
+      final notifier = container.read(playlistsControllerProvider.notifier);
+      final id = container.read(playlistsControllerProvider).playlists.single.id;
+      final failed = await notifier.rename(id, 'x' * 101);
+      expect(failed, isA<Err<Playlist, Failure>>(),
+          reason: 'le dépôt réel refuse bien le nom');
+      await _flush(t);
+
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('playlist-detail-screen')),
+          matching: find.textContaining('100'),
+        ),
+        findsOneWidget,
+        reason: 'l échec est RENDU sur le détail, jamais silencieux',
+      );
+
+      Navigator.of(
+        t.element(find.byKey(const Key('playlist-detail-screen'))),
+      ).pop();
+      await t.pumpAndSettle();
+
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('playlists-screen')),
+          matching: find.textContaining('100'),
+        ),
+        findsOneWidget,
+        reason: 'l échec est RENDU sur la liste, jamais silencieux',
+      );
+      expect(find.byType(PlaylistTile), findsOneWidget,
+          reason: 'un échec ne supprime ni ne masque la playlist');
       expect(t.takeException(), isNull);
     });
 
@@ -518,6 +621,16 @@ void main() {
       await t.pumpAndSettle();
 
       expect(find.byKey(const Key('add-to-playlist-sheet')), findsOneWidget);
+
+      // Ligne sans sous-titre (nom de playlist seul) : sous 44 px elle ferait
+      // ≈ 40 px sur desktop (shrinkWrap) — cible trop courte.
+      final choice = find.descendant(
+        of: find.byKey(const Key('add-to-playlist-sheet')),
+        matching: find.byKey(const Key('add-to-playlist-item')),
+      );
+      expect(t.getSize(choice).shortestSide, greaterThanOrEqualTo(44),
+          reason: 'ligne de choix ≥ 44 px, même sans sous-titre');
+
       await t.tap(
         find.descendant(
           of: find.byKey(const Key('add-to-playlist-sheet')),
