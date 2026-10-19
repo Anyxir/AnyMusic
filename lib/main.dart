@@ -1,6 +1,11 @@
+import 'dart:io';
+
+import 'package:anymusic/app/composition.dart';
 import 'package:anymusic/app/router.dart';
 import 'package:anymusic/core/theme/anymusic_theme.dart';
 import 'package:anymusic/data/audio/media_kit_playback_engine.dart';
+import 'package:anymusic/data/local/app_database.dart';
+import 'package:anymusic/data/local/connection.dart';
 import 'package:anymusic/data/remote/listenfree_api_client.dart';
 import 'package:anymusic/data/repositories/music_catalog_repository_impl.dart';
 import 'package:anymusic/data/repositories/stream_resolver_impl.dart';
@@ -29,10 +34,26 @@ import 'package:http/http.dart' as http;
 /// **une seule fois, avant** toute création de `Player` : appelé ici au
 /// montage, avant `runApp`. Les tests ne passent jamais par `main()` —
 /// ils surchargent les deux providers et n'instancient jamais `media_kit`.
+///
+/// Phase D, tâche 7 : le même montage rend accessibles les features
+/// hors-ligne. Ordre des overrides (documentation du rapport T7) :
+/// 1. **recherche** (catalogue réseau sur le client unique) ;
+/// 2. **téléchargements** puis **résolveur local-d'abord** — deux overrides
+///    étroitement ordonnés : le dépôt local est construit d'abord, le
+///    résolveur qui le décore réutilise **la même instance** (les deux
+///    proviennent de [buildDownloadOverrides]) ;
+/// 3. **playlists** : dépôt Drift sur la base **fichier** ouverte via
+///    [fileConnection] dans le dossier de stockage ([buildPlaylistOverrides]) ;
+/// 4. **moteur** : [MediaKitPlaybackEngine], en dernier — indépendant des
+///    autres (les providers sont distincts, l'ordre ne crée aucune
+///    dépendance cachée ; seul l'ordre interne de 2 est contraint).
+/// Les hôtes (client HTTP, dossier, base) vivent avant `runApp` : le client
+/// est fermé avec le scope, la base et le dossier durent tant que l'app.
 void main() {
   ensureMediaKitInitialized();
   final httpClient = http.Client();
   final apiClient = ListenFreeApiClient(client: httpClient);
+  final storageDirectory = productionStorageDirectory();
   runApp(
     ProviderScope(
       overrides: [
@@ -40,8 +61,19 @@ void main() {
           ref.onDispose(httpClient.close);
           return ListenFreeMusicCatalogRepository(apiClient);
         }),
-        streamResolverProvider.overrideWithValue(
-          ListenFreeStreamResolver(apiClient),
+        ...buildDownloadOverrides(
+          apiClient: apiClient,
+          networkResolver: ListenFreeStreamResolver(apiClient),
+          storageDirectory: storageDirectory,
+        ),
+        ...buildPlaylistOverrides(
+          database: AppDatabase(
+            fileConnection(
+              File(
+                '${storageDirectory.path}${Platform.pathSeparator}anymusic.db',
+              ),
+            ),
+          ),
         ),
         playbackEngineProvider.overrideWith((ref) {
           final engine = MediaKitPlaybackEngine();
@@ -56,6 +88,28 @@ void main() {
       child: const AnymusicApp(),
     ),
   );
+}
+
+/// Dossier de stockage de l'application : fichiers téléchargés
+/// (`downloads.json` + `.mp4`) et base SQLite (`anymusic.db`), au même
+/// endroit pour un seul dossier à sauvegarder.
+///
+/// Sans dépendance supplémentaire (tâche 7 : « aucune dépendance nouvelle »)
+/// et sans toucher `lib/data/` : `%LOCALAPPDATA%\AnyMusic` sous Windows —
+/// emplacement par utilisateur conçu pour les données d'application — avec
+/// repli sur le répertoire courant sur les autres plateformes (perimètre v0
+/// Windows ; Android est reporté). Créé ici, au montage, de façon
+/// idempotente : `fileConnection` et le dépôt de téléchargements l'attendent
+/// ouvert.
+Directory productionStorageDirectory() {
+  final localAppData = Platform.environment['LOCALAPPDATA'];
+  final base =
+      (localAppData == null || localAppData.isEmpty)
+          ? Directory.current
+          : Directory(localAppData);
+  final directory = Directory('${base.path}${Platform.pathSeparator}AnyMusic');
+  directory.createSync(recursive: true);
+  return directory;
 }
 
 /// Application AnyMusic — un seul routeur ([AnymusicRouter.create]) derrière

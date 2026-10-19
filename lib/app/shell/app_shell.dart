@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
-/// Coquille commune des quatre branches de navigation.
+/// Coquille commune des six branches de navigation.
 ///
 /// L'affordance de navigation est une **contrainte de largeur**, jamais une
 /// plateforme : [NavigationBar] sous 600 px (fenêtre compacte),
@@ -29,8 +29,11 @@ class AppShell extends StatelessWidget {
   /// (≥ 600 px) : au-delà, la largeur disponible permet un rail latéral.
   static const double _railBreakpoint = 600;
 
-  /// Les quatre destinations, dans l'ordre des branches du routeur — une
+  /// Les six destinations, dans l'ordre des branches du routeur — une
   /// seule source pour la barre **et** le rail, clés de test comprises.
+  /// Téléchargements et Playlists (Phase D, tâche 7) rejoignent les quatre
+  /// destinations historiques : les features hors-ligne deviennent
+  /// atteignables depuis la coquille, réglages fermant la barre.
   static const List<({Key key, IconData icon, String label})> _destinations = [
     (key: Key('nav-home'), icon: Icons.home_outlined, label: 'Accueil'),
     (key: Key('nav-search'), icon: Icons.search, label: 'Recherche'),
@@ -38,6 +41,16 @@ class AppShell extends StatelessWidget {
       key: Key('nav-library'),
       icon: Icons.library_music_outlined,
       label: 'Bibliothèque',
+    ),
+    (
+      key: Key('nav-downloads'),
+      icon: Icons.download_outlined,
+      label: 'Téléchargements',
+    ),
+    (
+      key: Key('nav-playlists'),
+      icon: Icons.queue_music_outlined,
+      label: 'Playlists',
     ),
     (key: Key('nav-settings'), icon: Icons.settings_outlined, label: 'Réglages'),
   ];

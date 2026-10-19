@@ -1,25 +1,59 @@
+import 'dart:io';
+
+import 'package:anymusic/app/composition.dart';
 import 'package:anymusic/core/theme/anymusic_theme.dart';
+import 'package:anymusic/data/local/app_database.dart';
+import 'package:anymusic/data/local/connection.dart';
+import 'package:anymusic/data/remote/listenfree_api_client.dart';
 import 'package:anymusic/features/player/player_controller.dart';
 import 'package:anymusic/main.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 
 import '../features/player/fake_playback_engine.dart';
 
-/// Composition du lecteur pour les tests de bout en bout, à l'image de
-/// `main()` : le moteur et le résolveur y sont toujours injectés (ici par de
-/// vrais faux, jamais `media_kit` ni le réseau). La coquille peint le
-/// mini-lecteur, qui instancie donc le contrôleur lecteur — sans ces
-/// surcharges, le placeholder « non configuré » lèverait dès le montage.
-Widget _withPlayerComposition(Widget child) => ProviderScope(
-  overrides: [
-    playbackEngineProvider.overrideWithValue(FakePlaybackEngine()),
-    streamResolverProvider.overrideWithValue(
-      FakeStreamResolver.resolving(kFakeStream),
-    ),
-  ],
-  child: child,
-);
+/// Composition du lecteur **et des features hors-ligne** pour les tests de
+/// bout en bout, à l'image de `main()` : le moteur y est toujours un faux
+/// (jamais `media_kit`), et les overrides hors-ligne viennent des **mêmes
+/// builders que la production** (`buildDownloadOverrides` /
+/// `buildPlaylistOverrides`) — vraies implémentations ouvertes sur une base
+/// mémoire et un dossier temporaire (même chemin de code qu'en production,
+/// sans fichier durable ni réseau : le client `MockClient` répond 500 et
+/// n'est jamais réellement appelé dans la pratique). Seule différence de
+/// montage : le résolveur réseau délégué est [FakeStreamResolver] — le
+/// résolveur local-d'abord le décore donc aussi ici, et un morceau non
+/// téléchargé (tous, ici) lui est délégué : la lecture de test reçoit toujours
+/// [kFakeStream]. Sans ces surcharges, les placeholders « non configuré »
+/// lèveraient dès le montage des écrans `/downloads` et `/playlists`.
+Widget _withPlayerComposition(Widget child) {
+  // Base mémoire réelle (règle projet : jamais un DAO mocké) + dossier
+  // temporaire supprimé à la fin du test — aucun état laissé sur disque.
+  // La fermeture de la base en `addTearDown` suit le pattern T5 : elle doit
+  // précéder la construction de la base du test suivant (avertissement drift
+  // « multiple databases ») et intervient après le démontage garanti par
+  // `shellTest`, donc sans timer d'attente résiduel.
+  final storage = Directory.systemTemp.createTempSync('anymusic-harness');
+  addTearDown(() => storage.deleteSync(recursive: true));
+  final database = AppDatabase(memoryConnection());
+  addTearDown(database.close);
+  final client = MockClient((_) async => http.Response('', 500));
+  final apiClient = ListenFreeApiClient(client: client);
+  return ProviderScope(
+    overrides: [
+      playbackEngineProvider.overrideWithValue(FakePlaybackEngine()),
+      ...buildDownloadOverrides(
+        apiClient: apiClient,
+        networkResolver: FakeStreamResolver.resolving(kFakeStream),
+        storageDirectory: storage,
+      ),
+      ...buildPlaylistOverrides(database: database),
+    ],
+    child: child,
+  );
+}
 
 /// Deux harnais de test, selon l'usage :
 ///
@@ -30,8 +64,8 @@ Widget _withPlayerComposition(Widget child) => ProviderScope(
 ///   explicitement : le rendu ne dépend jamais de la locale de la machine qui
 ///   exécute les tests.
 /// - `app()` sans argument — l'application complète routée (shell GoRouter),
-///   telle que lancée par `main()` (composition du lecteur comprise), pour
-///   tester la navigation de bout en bout.
+///   telle que lancée par `main()` (composition du lecteur et des dépôts
+///   hors-ligne comprises), pour tester la navigation de bout en bout.
 Widget app([Widget? child]) {
   if (child != null) {
     return MaterialApp(

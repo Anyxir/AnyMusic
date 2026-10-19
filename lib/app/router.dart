@@ -1,9 +1,11 @@
 import 'package:anymusic/app/not_found_screen.dart';
 import 'package:anymusic/app/shell/app_shell.dart';
+import 'package:anymusic/features/downloads/presentation/downloads_screen.dart';
 import 'package:anymusic/features/home/presentation/home_screen.dart';
 import 'package:anymusic/features/library/presentation/library_screen.dart';
 import 'package:anymusic/features/player/presentation/mini_player.dart';
 import 'package:anymusic/features/player/presentation/player_screen.dart';
+import 'package:anymusic/features/playlists/presentation/playlists_screen.dart';
 import 'package:anymusic/features/search/presentation/search_screen.dart';
 import 'package:anymusic/features/settings/presentation/settings_screen.dart';
 import 'package:flutter/material.dart';
@@ -12,11 +14,12 @@ import 'package:go_router/go_router.dart';
 /// Routeur unique de l'application.
 ///
 /// Une seule instance vit dans `MaterialApp.router` : toute navigation passe
-/// par ici, jamais par un `Navigator` local. Quatre branches sous
+/// par ici, jamais par un `Navigator` local. Six branches sous
 /// [StatefulShellRoute.indexedStack] : chaque branche conserve son état
 /// (défilement, saisie) quand on change d'onglet, et chaque branche expose une
-/// route nommée (`home`, `search`, `library`, `settings`) adressable par son
-/// chemin (`/`, `/search`, `/library`, `/settings`).
+/// route nommée (`home`, `search`, `library`, `downloads`, `playlists`,
+/// `settings`) adressable par son chemin
+/// (`/`, `/search`, `/library`, `/downloads`, `/playlists`, `/settings`).
 ///
 /// Toute URL inconnue tombe sur [NotFoundScreen] via [GoRouter.errorBuilder] :
 /// un message lisible et un vrai retour à l'accueil, jamais un crash ni un
@@ -70,6 +73,22 @@ class AnymusicRouter {
                 path: '/library',
                 pageBuilder: (context, state) =>
                     const MaterialPage(child: LibraryScreen()),
+              ),
+            ]),
+            StatefulShellBranch(routes: [
+              GoRoute(
+                name: 'downloads',
+                path: '/downloads',
+                pageBuilder: (context, state) =>
+                    const MaterialPage(child: DownloadsScreen()),
+              ),
+            ]),
+            StatefulShellBranch(routes: [
+              GoRoute(
+                name: 'playlists',
+                path: '/playlists',
+                pageBuilder: (context, state) =>
+                    const MaterialPage(child: PlaylistsScreen()),
               ),
             ]),
             StatefulShellBranch(routes: [
