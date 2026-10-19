@@ -26,6 +26,9 @@ class NotFoundScreen extends StatelessWidget {
                 key: const Key('back-home'),
                 style: ElevatedButton.styleFrom(
                   tapTargetSize: MaterialTapTargetSize.padded,
+                  // Plancher de cible ≥ 44 px sous Windows : `padded` seul
+                  // mesurait 40 px (densité compacte −8, fix-round T6).
+                  visualDensity: VisualDensity.standard,
                 ),
                 onPressed: () => context.goNamed('home'),
                 child: const Text("Retour à l'accueil"),

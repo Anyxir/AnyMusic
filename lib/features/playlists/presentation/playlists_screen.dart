@@ -3,10 +3,12 @@
 ///
 /// Consomme [playlistsControllerProvider] : la liste vient du watch du dépôt
 /// (source d'affichage unique), les mutations passent par le contrôleur. Un
-/// dépôt vide est un **état vide explicite** ([StateView.empty]) — aucun
-/// contenu inventé, aucun compteur fabriqué — et tout échec publié
-/// ([PlaylistsState.failure]) est rendu en bandeau ([PlaylistFailureBanner]),
-/// jamais silencieux.
+/// dépôt **vide après un chargement réussi** est un état vide explicite
+/// ([StateView.empty]) — aucun contenu inventé, aucun compteur fabriqué —
+/// tandis qu'un **échec de chargement** (flux du dépôt en erreur) est rendu
+/// en page d'erreur avec « Réessayer » ([StateView.error]), homogène avec les
+/// téléchargements. Tout échec publié ([PlaylistsState.failure]) est rendu,
+/// jamais silencieux (bandeau [PlaylistFailureBanner] sur liste non vide).
 ///
 /// Sémantique et cibles : création, renommage et suppression sont des rôles
 /// `button` avec libellé « action + cible », cible ≥ 44 px ; largeurs
@@ -15,11 +17,13 @@
 /// l'écran identique.
 library;
 
+import 'package:anymusic/core/errors/failures.dart';
 import 'package:anymusic/core/theme/app_tokens.dart';
 import 'package:anymusic/domain/models/song.dart';
 import 'package:anymusic/features/playlists/playlists_controller.dart';
 import 'package:anymusic/features/playlists/presentation/playlist_detail_screen.dart';
 import 'package:anymusic/features/playlists/presentation/playlist_failure_banner.dart';
+import 'package:anymusic/features/playlists/presentation/playlist_messages.dart';
 import 'package:anymusic/features/playlists/presentation/playlist_name_dialog.dart';
 import 'package:anymusic/shared/widgets/state_view.dart';
 import 'package:flutter/material.dart';
@@ -66,13 +70,17 @@ class PlaylistsScreen extends ConsumerWidget {
     );
   }
 
-  /// Corps : chargement (une seule fois), état vide explicite, puis — dès qu'une
-  /// playlist existe — le **bandeau d'échec** éventuel et la liste.
+  /// Corps : chargement (une seule fois), puis — selon le dépôt — échec de
+  /// chargement (page d'erreur + « Réessayer », homogène avec les
+  /// téléchargements), état vide explicite, ou bandeau d'échec et liste.
   ///
-  /// Tout `state.failure` publié par le contrôleur est rendu (jamais silencieux) :
-  /// en dépôt vide, le bandeau surplombe l'état vide (la création reste la seule
-  /// mutation possible, et son dialogue porte son propre message) ; avec des
-  /// playlists, il précède les cartes.
+  /// **Distinction chargement / CRUD** : le contrôleur ne tagge pas l'origine
+  /// de l'échec, mais son watch ne publie qu'un `PlaylistFailure(unknown)`
+  /// quand le flux de chargement tombe en erreur (`playlists_controller
+  /// .dart`, callback d'erreur du watch) — c'est ce seul motif qui bascule en
+  /// page d'erreur. Un échec CRUD porte un motif précis et laisse l'état vide
+  /// honnête (chargement réussi, dépôt réellement vide) surplombé du bandeau ;
+  /// une liste non vide garde le bandeau, jamais d'erreur pleine page.
   Widget _body(BuildContext context, WidgetRef ref) {
     final tokens = AnymusicTokens.of(context);
     final state = ref.watch(playlistsControllerProvider);
@@ -82,12 +90,25 @@ class PlaylistsScreen extends ConsumerWidget {
       return const StateView.loading(label: 'Chargement des playlists…');
     }
     if (state.playlists.isEmpty) {
+      final failure = state.failure;
+      if (failure is PlaylistFailure &&
+          failure.reason == PlaylistFailureReason.unknown) {
+        // Échec de chargement : page d'erreur + nouvelle tentative. Le
+        // contrôleur n'a pas de « reload » (hors périmètre UI) —
+        // l'invalidation re-subcrit le watch du dépôt, qui est la seule
+        // porte du chargement.
+        return StateView.error(
+          key: const Key('playlists-error'),
+          message: playlistErrorMessage(failure),
+          onRetry: () => ref.invalidate(playlistsControllerProvider),
+        );
+      }
       return Column(
         children: [
-          if (state.failure != null) ...[
+          if (failure != null) ...[
             Padding(
               padding: EdgeInsets.all(tokens.spaceMd),
-              child: PlaylistFailureBanner(failure: state.failure!),
+              child: PlaylistFailureBanner(failure: failure),
             ),
           ],
           const StateView.empty(

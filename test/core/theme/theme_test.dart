@@ -23,6 +23,21 @@ double _luminance(Color c) {
   return 0.2126 * channel(c.r) + 0.7152 * channel(c.g) + 0.0722 * channel(c.b);
 }
 
+/// Couleur translucide [fg] compositée sur l'opaque [bg] — le fond réel sur
+/// lequel un texte est lisible : le bandeau d'échec (`failure_banner.dart`)
+/// peint `errorColor` sur `surfaceGlass` (voile blanc à 8 % d'alpha), lui-même
+/// posé sur `backgroundDeep`. Le ratio se mesure donc sur le fond **composité**,
+/// jamais sur `backgroundDeep` seul (fix-round T6).
+Color _over(Color fg, Color bg) {
+  final a = fg.a;
+  return Color.from(
+    alpha: 1,
+    red: fg.r * a + bg.r * (1 - a),
+    green: fg.g * a + bg.g * (1 - a),
+    blue: fg.b * a + bg.b * (1 - a),
+  );
+}
+
 void main() {
   test("l'erreur est distincte de l'or et contraste >= 4.5:1 sur le fond", () {
     final t = buildAnymusicTheme(AnymusicAppearance.standard);
@@ -30,6 +45,15 @@ void main() {
     expect(tok.errorColor, isNot(tok.goldAccent));
     expect(_contrast(tok.errorColor, tok.backgroundDeep), greaterThanOrEqualTo(4.5));
     expect(_contrast(tok.textPrimary, tok.backgroundDeep), greaterThanOrEqualTo(4.5));
+    // Fond RÉEL du bandeau d'échec : errorColor × surfaceGlass (8 % de blanc)
+    // composité sur backgroundDeep — le ratio du bandeau, pas celui du vide
+    // (assertion de preuve : le ratio existait, il n'était pas mesuré là où
+    // le texte est peint — fix-round T6).
+    expect(
+      _contrast(tok.errorColor, _over(tok.surfaceGlass, tok.backgroundDeep)),
+      greaterThanOrEqualTo(4.5),
+      reason: 'contraste du message d’erreur sur le fond composité du bandeau',
+    );
   });
 
   test('mode oled: fond noir pur, standard: charbon', () {
@@ -45,6 +69,12 @@ void main() {
     final oled = buildAnymusicTheme(AnymusicAppearance.oled).extension<AnymusicTokens>()!;
     expect(_contrast(oled.textPrimary, oled.backgroundDeep), greaterThanOrEqualTo(4.5));
     expect(_contrast(oled.errorColor, oled.backgroundDeep), greaterThanOrEqualTo(4.5));
+    // Bandeau d'échec sur l'apparence OLED (même fond composité que standard).
+    expect(
+      _contrast(oled.errorColor, _over(oled.surfaceGlass, oled.backgroundDeep)),
+      greaterThanOrEqualTo(4.5),
+      reason: 'contraste du message d’erreur sur le fond composité du bandeau (OLED)',
+    );
   });
 
   test("durées d'animation bornées et matière accessible", () {

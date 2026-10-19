@@ -9,7 +9,9 @@
 ///
 /// Composant passif : icône **et** texte (jamais la couleur seule), jetons du
 /// design system seuls, aucun bouton inventé (une nouvelle tentative n'a de
-/// sens que là où l'utilisateur peut réellement la déclencher).
+/// sens que là où l'utilisateur peut réellement la déclencher). L'échec est
+/// aussi **annoncé** : une région vive (`liveRegion`) porte le message, donc
+/// son apparition est vocalisée au lecteur d'écran, jamais seulement peinte.
 library;
 
 import 'package:anymusic/core/theme/app_tokens.dart';
@@ -36,22 +38,36 @@ class FailureBanner extends StatelessWidget {
 
     return Card(
       color: tokens.surfaceGlass,
-      child: Padding(
-        padding: EdgeInsets.all(tokens.spaceSm),
-        child: Row(
-          children: [
-            Icon(Icons.error_outline, color: tokens.errorColor),
-            SizedBox(width: tokens.spaceSm),
-            Expanded(
-              child: Text(
-                message,
-                key: messageKey,
-                style: textTheme.bodyMedium?.copyWith(
-                  color: tokens.errorColor,
+      child: Semantics(
+        // Région vive conteneur : l'apparition de l'échec est annoncée d'un
+        // bloc (fix-round T6). Le message est porté par la région elle-même
+        // (`excludeSemantics`) — jamais en double avec ses enfants, et
+        // l'icône reste une redondance **visuelle**. Aucune animation n'est
+        // ajoutée : `disableAnimations` laisse le rendu strictement identique
+        // (une annonce vocalisée n'est pas un mouvement). La clé rend le
+        // nœud trouvable par les tests widget.
+        key: Key('failure-banner-semantics'),
+        liveRegion: true,
+        container: true,
+        label: message,
+        excludeSemantics: true,
+        child: Padding(
+          padding: EdgeInsets.all(tokens.spaceSm),
+          child: Row(
+            children: [
+              Icon(Icons.error_outline, color: tokens.errorColor),
+              SizedBox(width: tokens.spaceSm),
+              Expanded(
+                child: Text(
+                  message,
+                  key: messageKey,
+                  style: textTheme.bodyMedium?.copyWith(
+                    color: tokens.errorColor,
+                  ),
                 ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );

@@ -2,7 +2,7 @@ import 'package:anymusic/features/home/presentation/home_screen.dart';
 import 'package:anymusic/features/library/presentation/library_screen.dart';
 import 'package:anymusic/features/search/presentation/search_screen.dart';
 import 'package:anymusic/features/settings/presentation/settings_screen.dart';
-import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../helpers/app.dart';
@@ -25,6 +25,24 @@ void main() {
     await t.tap(find.byKey(const Key('back-home')));
     await t.pumpAndSettle();
     expect(find.byType(HomeScreen), findsOneWidget);
+  });
+
+  testWidgets('sous Windows : bouton « Retour à l accueil » du 404 >= 44 px', (t) async {
+    // Fix-round T6 : `tapTargetSize: padded` seul mesure 40 px sous Windows
+    // (densité compacte −8), sous le plancher de 44 — même défaut que le
+    // bouton « Réessayer » du StateView (rouge : t6fix-cycle1-red.txt).
+    debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+    try {
+      await t.pumpWidget(appAt('/route-inconnue'));
+      expect(
+        t.getSize(find.byKey(const Key('back-home'))).shortestSide,
+        greaterThanOrEqualTo(44),
+        reason: 'retour à l’accueil ≥ 44 px sous Windows',
+      );
+      expect(t.takeException(), isNull);
+    } finally {
+      debugDefaultTargetPlatformOverride = null;
+    }
   });
 
   testWidgets('les 4 cibles de navigation font >= 44 px et portent une Semantics', (t) async {

@@ -160,15 +160,20 @@ class StateView extends StatelessWidget {
   }
 
   /// Cible interactive unique du composant : rôle `button` explicite pour le
-  /// lecteur d'écran et plancher de cible ≥ 44 px — `tapTargetSize: padded`
-  /// impose `kMinInteractiveDimension` (48 px) sur toutes les plateformes,
-  /// y compris le desktop qui passerait sinon en `shrinkWrap`.
+  /// lecteur d'écran et plancher de cible ≥ 44 px. `tapTargetSize: padded`
+  /// seul ne suffit pas sous Windows : la densité compacte (−8 px) y rabaisse
+  /// le bouton à **40 px mesurés** (rouge du fix-round T6), sous le plancher
+  /// de 44 — la densité standard accompagne donc le `padded`, même pattern
+  /// que les autres cibles desktop de l'app (fix T5/T6).
   Widget _actionButton() {
     return Semantics(
       button: true,
       child: ElevatedButton(
         onPressed: action,
-        style: ElevatedButton.styleFrom(tapTargetSize: MaterialTapTargetSize.padded),
+        style: ElevatedButton.styleFrom(
+          tapTargetSize: MaterialTapTargetSize.padded,
+          visualDensity: VisualDensity.standard,
+        ),
         child: Text(actionLabel ?? _retryLabel),
       ),
     );

@@ -17,6 +17,7 @@ import 'package:anymusic/data/local/app_database.dart';
 import 'package:anymusic/data/local/connection.dart';
 import 'package:anymusic/data/local/drift_playlist_repository.dart';
 import 'package:anymusic/domain/models/song.dart';
+import 'package:anymusic/domain/repositories/playlist_repository.dart';
 import 'package:anymusic/features/playlists/playlists_controller.dart';
 import 'package:anymusic/features/playlists/presentation/add_to_playlist_sheet.dart';
 import 'package:anymusic/features/playlists/presentation/playlist_detail_screen.dart';
@@ -92,6 +93,62 @@ Widget _noMotionHarness(Widget child) {
 /// Conteneur Riverpod de l'écran monté.
 ProviderContainer _container(WidgetTester t, Finder screen) =>
     ProviderScope.containerOf(t.element(screen));
+
+/// Dépôt dont le watch de **chargement** échoue (flux en erreur) — cas
+/// homologue de l'échec de lecture des téléchargements
+/// (`StateView.error` + « Réessayer »). Les opérations CRUD ne sont pas
+/// appelées par ce scénario : une implémentation qui les refuse les yeux
+/// fermés empêche tout contenu d'être inventé.
+class _FailingLoadRepository implements PlaylistRepository {
+  @override
+  Stream<List<Playlist>> watchAll() => Stream<List<Playlist>>.error(
+    const PlaylistFailure(PlaylistFailureReason.unknown),
+  );
+
+  @override
+  Stream<List<Song>> songs(String playlistId) => const Stream<List<Song>>.empty();
+
+  @override
+  Future<Result<Playlist, Failure>> create(String name) =>
+      throw UnimplementedError('hors scénario');
+
+  @override
+  Future<Result<Playlist, Failure>> rename(String id, String name) =>
+      throw UnimplementedError('hors scénario');
+
+  @override
+  Future<Result<bool, Failure>> remove(String id) =>
+      throw UnimplementedError('hors scénario');
+
+  @override
+  Future<Result<Playlist, Failure>> addSong(String playlistId, Song song) =>
+      throw UnimplementedError('hors scénario');
+
+  @override
+  Future<Result<Playlist, Failure>> removeSong(String playlistId, String songId) =>
+      throw UnimplementedError('hors scénario');
+
+  @override
+  Future<Result<Playlist, Failure>> reorder(String playlistId, int from, int to) =>
+      throw UnimplementedError('hors scénario');
+}
+
+/// Harnais sur dépôt de chargement en erreur (moteur/résolveur factices, eux
+/// aussi : l'écran n'y touche pas, la coquille thématisée les exige).
+Widget _failingLoadHarness(Widget child) {
+  final engine = FakePlaybackEngine();
+  addTearDown(engine.close);
+  return ProviderScope(
+    overrides: [
+      playlistRepositoryProvider.overrideWithValue(_FailingLoadRepository()),
+      playbackEngineProvider.overrideWithValue(engine),
+      streamResolverProvider.overrideWithValue(
+        FakeStreamResolver.resolving(kFakeStream),
+      ),
+    ],
+    child: app(child),
+  );
+}
 
 /// Laisse le watch du dépôt publier (microtâches + quelques cadres).
 Future<void> _flush(WidgetTester t) async {
@@ -186,6 +243,33 @@ void main() {
       expect(find.byKey(const Key('playlists-empty')), findsNothing);
       expect(find.text('Road trip'), findsOneWidget,
           reason: 'nom normalisé affiché');
+      expect(t.takeException(), isNull);
+    });
+
+    uiTest('échec de chargement : StateView.error + Réessayer, jamais l état vide', (
+      t,
+    ) async {
+      // Homogénéité exigée par le brief §1 (fix-round T6) : le cas est
+      // exactement celui des téléchargements — dépôt vide + échec de
+      // chargement → page d'erreur avec « Réessayer ». L'état vide honnête
+      // (« Aucune playlist ») ne s'affiche que si le chargement a RÉUSSI.
+      await t.pumpWidget(_failingLoadHarness(const PlaylistsScreen()));
+      await _flush(t);
+
+      expect(find.byKey(const Key('playlists-error')), findsOneWidget,
+          reason: 'flux de chargement en erreur → page d erreur, jamais un état vide');
+      expect(find.byKey(const Key('playlists-empty')), findsNothing,
+          reason: 'l état vide honnête suppose un chargement réussi');
+      expect(find.text('Réessayer'), findsOneWidget,
+          reason: 'action de nouvelle tentative explicite');
+      expect(find.textContaining('erreur'), findsWidgets,
+          reason: 'message lisible depuis la table de la feature');
+
+      await t.tap(find.text('Réessayer'));
+      await _flush(t);
+
+      expect(find.byKey(const Key('playlists-error')), findsOneWidget,
+          reason: 'la nouvelle tentative re-subcrit au flux, toujours en erreur ici');
       expect(t.takeException(), isNull);
     });
 

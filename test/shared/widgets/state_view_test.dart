@@ -2,6 +2,7 @@ import 'package:anymusic/core/theme/anymusic_theme.dart';
 import 'package:anymusic/core/theme/app_tokens.dart';
 import 'package:anymusic/shared/widgets/glass_surface.dart';
 import 'package:anymusic/shared/widgets/state_view.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -44,6 +45,39 @@ void main() {
     await t.tap(find.byType(ElevatedButton));
     expect(taps, 1);
     expect(t.getSize(find.byType(ElevatedButton)).height, greaterThanOrEqualTo(44));
+  });
+
+  testWidgets('sous Windows : boutons du StateView >= 44 px (erreur et vide)', (t) async {
+    // Fix-round T6 : `tapTargetSize: padded` seul ne tient pas le plancher
+    // sous Windows — la densité compacte (−8 px) rabaisse le bouton à 40 px
+    // mesurés, sous les 44 exigés (rouge mesuré, capture
+    // tdd-logs/t6fix-cycle1-red.txt). C'est le bouton « Réessayer » de TOUS
+    // les écrans en erreur (Recherche, lecteur, téléchargements, 404).
+    debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+    try {
+      await t.pumpWidget(
+        app(StateView.error(message: 'No connection', onRetry: () {})),
+      );
+      expect(
+        t.getSize(find.byType(ElevatedButton)).shortestSide,
+        greaterThanOrEqualTo(44),
+        reason: 'bouton « Réessayer » ≥ 44 px sous Windows',
+      );
+
+      // Purgé du fondu de l'AnimatedSwitcher : un seul bouton en arbre.
+      await t.pumpWidget(
+        app(StateView.empty(title: 'Empty', action: () {}, actionLabel: 'Refresh')),
+      );
+      await t.pumpAndSettle();
+      expect(
+        t.getSize(find.byType(ElevatedButton)).shortestSide,
+        greaterThanOrEqualTo(44),
+        reason: 'bouton d’action de l’état vide ≥ 44 px sous Windows',
+      );
+      expect(t.takeException(), isNull);
+    } finally {
+      debugDefaultTargetPlatformOverride = null;
+    }
   });
 
   testWidgets('loading: indicateur animé par défaut, anneau statique si disableAnimations', (
