@@ -31,8 +31,15 @@ const List<String> _allowlistedDependencies = [
 ];
 
 /// Seules les dépendances de développement autorisées (`integration_test` :
-/// package du SDK Flutter, support d'exécution de la preuve sur appareil).
+/// package du SDK Flutter, support d'exécution de la preuve sur appareil ;
+/// `drift_dev` + `build_runner` : chaîne de codegen du socle Drift —
+/// découverte en **dev_dependencies uniquement**, parce que la tâche 5 de la
+/// phase D a choisi et justifié le chemin « codegen » du brief. Ce sont des
+/// outils de génération, jamais des dépendances audio : la porte qu'est ce
+/// test reste fermée à toute clé de runtime non approuvée.
 const List<String> _allowlistedDevDependencies = [
+  'build_runner',
+  'drift_dev',
   'flutter_lints',
   'flutter_test',
   'integration_test',

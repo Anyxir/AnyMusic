@@ -1,0 +1,420 @@
+/// Dépôt de playlists SQLite (Phase D, tâche 5) : implémentation Drift du
+/// contrat [PlaylistRepository].
+///
+/// Toute la donnée Drift reste dans `lib/data/local/` : au-delà de cette
+/// frontière, le dépôt ne renvoie que des valeurs du domaine ([Playlist],
+/// [Song]) et des [Result] typés — jamais d'exception, jamais de symbole de
+/// persistence.
+///
+/// Invariants portés ici (et non par l'appelant) :
+/// - positions **denses** `0..n-1` : chaque mutation re-numérote ;
+/// - une **seule** transaction par mutation (cycle 4) : un échec au milieu
+///   ne laisse aucun état partiel ;
+/// - `addSong` idempotent (l'index unique `(playlist_id, song_id)` est le
+///   filet de sécurité, le contrôle d'existence est le chemin normal) ;
+/// - les flux sont **scopés** et dédoublonnés : une re-exécution qui renvoie
+///   le même contenu ne rebâtit pas l'interface (cycle 3).
+library;
+
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:anymusic/core/errors/failures.dart';
+import 'package:anymusic/core/errors/result.dart';
+import 'package:anymusic/data/local/app_database.dart';
+import 'package:anymusic/domain/models/song.dart';
+import 'package:anymusic/domain/repositories/playlist_repository.dart';
+import 'package:drift/drift.dart';
+import 'package:drift/native.dart' show SqliteException;
+
+/// Contrôle de flux : playlist introuvable (jamais une exception publique).
+class _NotFound implements Exception {
+  const _NotFound(this.id);
+
+  /// Identifiant (texte du domaine) cherché.
+  final String id;
+}
+
+/// Contrôle de flux : index de réordonnancement hors des bornes.
+class _InvalidIndex implements Exception {
+  const _InvalidIndex();
+}
+
+/// Dépôt playlists adossé à [AppDatabase].
+class DriftPlaylistRepository implements PlaylistRepository {
+  /// Dépôt opérant sur la base [database].
+  DriftPlaylistRepository(this._database);
+
+  /// Base sous-jacente (jamais exposée au-delà de `lib/data/local/`).
+  final AppDatabase _database;
+
+  /// Longueur maximale d'un nom, bornée aussi par le `CHECK` du schéma.
+  static const int _maxNameLength = 100;
+
+  // -------------------------------------------------------------------------
+  // Contrat — écritures
+  // -------------------------------------------------------------------------
+
+  @override
+  Future<Result<Playlist, Failure>> create(String name) async {
+    final normalized = _normalizeName(name);
+    if (normalized == null) {
+      return const Err(PlaylistFailure(PlaylistFailureReason.invalidName));
+    }
+    return _guard(() async {
+      final id = await _database.into(_database.playlists).insert(
+        PlaylistsCompanion.insert(name: normalized),
+      );
+      return _loadPlaylistRow(id);
+    });
+  }
+
+  @override
+  Future<Result<Playlist, Failure>> rename(String id, String name) async {
+    final normalized = _normalizeName(name);
+    if (normalized == null) {
+      return const Err(PlaylistFailure(PlaylistFailureReason.invalidName));
+    }
+    return _guard(() async {
+      final row = await _requirePlaylist(id);
+      await (_database.update(_database.playlists)
+            ..where((t) => t.id.equals(row.id)))
+          .write(PlaylistsCompanion(name: Value(normalized)));
+      return _loadPlaylistRow(row.id);
+    });
+  }
+
+  @override
+  Future<Result<bool, Failure>> remove(String id) => _guard(() async {
+    final numeric = int.tryParse(id);
+    if (numeric == null) return false;
+    final deleted = await (_database.delete(_database.playlists)
+          ..where((t) => t.id.equals(numeric)))
+        .go();
+    return deleted > 0;
+  });
+
+  @override
+  Future<Result<Playlist, Failure>> addSong(String playlistId, Song song) =>
+      _guard(() async {
+        final playlist = await _requirePlaylist(playlistId);
+        final existing = await (_database.select(_database.playlistEntries)
+              ..where(
+                (t) =>
+                    t.playlistId.equals(playlist.id) &
+                    t.songId.equals(song.id),
+              ))
+            .getSingleOrNull();
+        if (existing == null) {
+          final next = await _entryCount(playlist.id);
+          await _database.into(_database.playlistEntries).insert(
+            PlaylistEntriesCompanion.insert(
+              playlistId: playlist.id,
+              position: next,
+              songId: song.id,
+              title: song.title,
+              artists: jsonEncode(song.artists),
+              albumName: Value(song.albumName),
+              durationSeconds: Value(song.durationSeconds),
+              coverUrl: Value(song.coverUrl),
+            ),
+          );
+        }
+        return _loadPlaylistRow(playlist.id);
+      });
+
+  @override
+  Future<Result<Playlist, Failure>> removeSong(
+    String playlistId,
+    String songId,
+  ) => _guard(() async {
+    final playlist = await _requirePlaylist(playlistId);
+    final entry = await (_database.select(_database.playlistEntries)
+          ..where(
+            (t) => t.playlistId.equals(playlist.id) & t.songId.equals(songId),
+          ))
+        .getSingleOrNull();
+    if (entry == null) throw _NotFound(songId);
+
+    await (_database.delete(_database.playlistEntries)
+          ..where((t) => t.id.equals(entry.id)))
+        .go();
+    await _renumber(playlist.id);
+    return _loadPlaylistRow(playlist.id);
+  });
+
+  @override
+  Future<Result<Playlist, Failure>> reorder(
+    String playlistId,
+    int from,
+    int to,
+  ) => _guard(() async {
+    final playlist = await _requirePlaylist(playlistId);
+    final entries = await _entriesOf(playlist.id);
+
+    if (from < 0 || to < 0 || from >= entries.length || to >= entries.length) {
+      throw const _InvalidIndex();
+    }
+    if (from == to) return _loadPlaylist(playlist, entries);
+
+    final moved = entries.removeAt(from);
+    entries.insert(to, moved);
+    for (var position = 0; position < entries.length; position++) {
+      final entry = entries[position];
+      if (entry.position != position) {
+        await (_database.update(_database.playlistEntries)
+              ..where((t) => t.id.equals(entry.id)))
+            .write(PlaylistEntriesCompanion(position: Value(position)));
+      }
+    }
+    return _loadPlaylist(playlist, entries);
+  });
+
+  // -------------------------------------------------------------------------
+  // Contrat — lectures (flux)
+  //
+  // Une **requête** (et pas deux à recoller) pour `watchAll` : drift
+  // invalide le flux sur `readsFrom`, donc `playlists` **et**
+  // `playlist_entries` font émettre le même flux — aucune diffusion ne peut
+  // être oubliée. Chaque flux est ensuite dédoublonné : drift re-exécute la
+  // requête à chaque changement de table, et une re-exécution qui renvoie le
+  // même contenu ne doit pas rebâtit l'interface.
+  // -------------------------------------------------------------------------
+
+  /// Jointure playlists ⇄ entrées, les plus récentes en premier (`id DESC`),
+  /// les morceaux dans leur ordre (`position ASC`).
+  static const String _watchAllSql = '''
+SELECT p.id AS p_id, p.name AS p_name, p.cover_url AS p_cover_url,
+       e.id AS e_id, e.song_id AS e_song_id, e.title AS e_title,
+       e.artists AS e_artists, e.album_name AS e_album_name,
+       e.duration_seconds AS e_duration_seconds, e.cover_url AS e_cover_url
+FROM playlists AS p
+LEFT JOIN playlist_entries AS e ON e.playlist_id = p.id
+ORDER BY p.id DESC, e.position ASC, e.id ASC
+''';
+
+  @override
+  Stream<List<Playlist>> watchAll() => _distinct(
+    _database
+        .customSelect(
+          _watchAllSql,
+          readsFrom: {_database.playlists, _database.playlistEntries},
+        )
+        .watch()
+        .map(_rowsToPlaylists),
+  );
+
+  @override
+  Stream<List<Song>> songs(String playlistId) {
+    final numeric = int.tryParse(playlistId);
+    if (numeric == null) {
+      // Identifiant illisible : playlist inexistante → liste vide publiée.
+      return Stream<List<Song>>.value(const []);
+    }
+    final rows =
+        (_database.select(_database.playlistEntries)
+              ..where((t) => t.playlistId.equals(numeric))
+              ..orderBy([
+                (t) => OrderingTerm.asc(t.position),
+                (t) => OrderingTerm.asc(t.id),
+              ]))
+            .watch();
+    return _distinct(rows.map((entries) => [for (final e in entries) _toSong(e)]));
+  }
+
+  // -------------------------------------------------------------------------
+  // Interne
+  // -------------------------------------------------------------------------
+
+  /// Normalise un nom : espaces de bord retirés, jamais vide, jamais
+  /// démesuré. `null` = nom refusé (le dépôt n'écrit rien dans ce cas).
+  static String? _normalizeName(String name) {
+    final trimmed = name.trim();
+    if (trimmed.isEmpty || trimmed.length > _maxNameLength) return null;
+    return trimmed;
+  }
+
+  /// Frontière de traduction : une exception de contrôle ou une erreur
+  /// SQLite **ne traverse pas** le dépôt — elle devient un [Failure] typé.
+  ///
+  /// Le corps s'exécute dans **une transaction par mutation** : les étapes
+  /// d'une mutation (suppression + re-numérotation, déplacement + re-dense)
+  /// forment un tout indivisible — un échec au milieu annule tout, sans état
+  /// partiel observable.
+  Future<Result<T, Failure>> _guard<T>(Future<T> Function() body) async {
+    try {
+      return Ok(await _database.transaction(body));
+    } on _NotFound catch (error) {
+      return Err(NotFoundFailure(error.id));
+    } on _InvalidIndex {
+      return const Err(PlaylistFailure(PlaylistFailureReason.invalidIndex));
+    } on SqliteException {
+      return const Err(PlaylistFailure(PlaylistFailureReason.storage));
+    } on Exception {
+      // Défense en profondeur à la frontière : aucune exception publique.
+      return const Err(PlaylistFailure(PlaylistFailureReason.unknown));
+    }
+  }
+
+  /// Charge la ligne de playlist [id] ou échoue en `not_found`.
+  Future<PlaylistRow> _requirePlaylist(String id) async {
+    final numeric = int.tryParse(id);
+    if (numeric != null) {
+      final row = await (_database.select(_database.playlists)
+            ..where((t) => t.id.equals(numeric)))
+          .getSingleOrNull();
+      if (row != null) return row;
+    }
+    throw _NotFound(id);
+  }
+
+  /// Nombre d'entrées de la playlist [playlistId] (prochaine position).
+  Future<int> _entryCount(int playlistId) async {
+    final count = _database.playlistEntries.id.count();
+    final query = _database.selectOnly(_database.playlistEntries)
+      ..addColumns([count])
+      ..where(_database.playlistEntries.playlistId.equals(playlistId));
+    final row = await query.getSingle();
+    return row.read(count) ?? 0;
+  }
+
+  /// Entrées de [playlistId] dans l'ordre de lecture (position, puis
+  /// identifiant pour une stabilité totale).
+  Future<List<PlaylistEntryRow>> _entriesOf(int playlistId) =>
+      (_database.select(_database.playlistEntries)
+            ..where((t) => t.playlistId.equals(playlistId))
+            ..orderBy([
+              (t) => OrderingTerm.asc(t.position),
+              (t) => OrderingTerm.asc(t.id),
+            ]))
+          .get();
+
+  /// Re-dense `0..n-1` les positions de la playlist [playlistId] : la
+  /// suppression d'une entrée laisse un trou, les suivantes doivent avancer.
+  Future<void> _renumber(int playlistId) async {
+    final entries = await _entriesOf(playlistId);
+    for (var position = 0; position < entries.length; position++) {
+      final entry = entries[position];
+      if (entry.position != position) {
+        await (_database.update(_database.playlistEntries)
+              ..where((t) => t.id.equals(entry.id)))
+            .write(PlaylistEntriesCompanion(position: Value(position)));
+      }
+    }
+  }
+
+  /// Playlist complète (ligne + morceaux) par identifiant numérique.
+  Future<Playlist> _loadPlaylistRow(int id) async {
+    final row = await (_database.select(_database.playlists)
+          ..where((t) => t.id.equals(id)))
+        .getSingle();
+    final entries = await _entriesOf(id);
+    return _loadPlaylist(row, entries);
+  }
+
+  /// Assemble la valeur de domaine à partir de la ligne et de ses entrées
+  /// déjà chargées (aucune requête supplémentaire).
+  Playlist _loadPlaylist(PlaylistRow row, List<PlaylistEntryRow> entries) =>
+      Playlist(
+        id: row.id.toString(),
+        name: row.name,
+        coverUrl: row.coverUrl,
+        songs: [for (final entry in entries) _toSong(entry)],
+      );
+
+  /// Morceau dénormalisé stocké dans une entrée.
+  Song _toSong(PlaylistEntryRow entry) => Song(
+    id: entry.songId,
+    title: entry.title,
+    artists: (jsonDecode(entry.artists) as List<Object?>).cast<String>(),
+    albumName: entry.albumName,
+    durationSeconds: entry.durationSeconds,
+    coverUrl: entry.coverUrl,
+  );
+
+  /// Regroupe les lignes de la jointure [_watchAllSql] en playlists : une
+  /// ligne par morceau, une ligne (sans entrée) pour une playlist vide.
+  List<Playlist> _rowsToPlaylists(List<QueryRow> rows) {
+    final order = <int>[];
+    final names = <int, String>{};
+    final covers = <int, String?>{};
+    final songs = <int, List<Song>>{};
+
+    for (final row in rows) {
+      final id = row.read<int>('p_id');
+      if (!names.containsKey(id)) {
+        order.add(id);
+        names[id] = row.read<String>('p_name');
+        covers[id] = row.readNullable<String>('p_cover_url');
+        songs[id] = <Song>[];
+      }
+      if (row.readNullable<int>('e_id') == null) continue; // playlist vide
+      songs[id]!.add(
+        Song(
+          id: row.read<String>('e_song_id'),
+          title: row.read<String>('e_title'),
+          artists: (jsonDecode(row.read<String>('e_artists'))
+                  as List<Object?>)
+              .cast<String>(),
+          albumName: row.readNullable<String>('e_album_name'),
+          durationSeconds: row.readNullable<int>('e_duration_seconds'),
+          coverUrl: row.readNullable<String>('e_cover_url'),
+        ),
+      );
+    }
+
+    return [
+      for (final id in order)
+        Playlist(
+          id: id.toString(),
+          name: names[id]!,
+          coverUrl: covers[id],
+          songs: songs[id]!,
+        ),
+    ];
+  }
+
+  /// Supprime les émissions **identiques** : une re-exécution de requête qui
+  /// renvoie le même contenu n'est pas un changement d'état.
+  ///
+  /// Implémenté avec un contrôleur **et pas** un `await for` : un flux
+  /// `async*` suspendu dans son `await for` ne termine l'annulation qu'à la
+  /// prochaine émission — `subscription.cancel()` resterait donc bloqué (et
+  /// l'emporterait sur la fermeture de la base en `addTearDown`). Ici
+  /// l'annulation est déléguée au flux source, qui la termine immédiatement.
+  Stream<List<T>> _distinct<T>(Stream<List<T>> source) {
+    late final StreamController<List<T>> controller;
+    StreamSubscription<List<T>>? inner;
+    List<T>? previous;
+
+    controller = StreamController<List<T>>(
+      onListen: () {
+        inner = source.listen(
+          (event) {
+            final last = previous;
+            if (last != null && _sameContent(last, event)) return;
+            previous = event;
+            controller.add(event);
+          },
+          onError: controller.addError,
+          onDone: controller.close,
+        );
+      },
+      onPause: () => inner?.pause(),
+      onResume: () => inner?.resume(),
+      onCancel: () => inner?.cancel(),
+    );
+    return controller.stream;
+  }
+
+  /// Égalité de contenu (élément par élément) — les valeurs du domaine ont
+  /// toutes une égalité de valeur.
+  static bool _sameContent<T>(List<T> previous, List<T> next) {
+    if (identical(previous, next)) return true;
+    if (previous.length != next.length) return false;
+    for (var i = 0; i < previous.length; i++) {
+      if (previous[i] != next[i]) return false;
+    }
+    return true;
+  }
+}

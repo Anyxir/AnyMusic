@@ -1,0 +1,12 @@
+# Fence de codegen (Phase D, tâche 5) : un seul générateur, un seul dossier.
+#
+# `drift_dev` ne tourne que sur `lib/data/local/**` — le premier socle Drift
+# du projet. Aucun autre fichier du projet ne déclenche de build_runner :
+# une édition hors de ce dossier ne régénère donc jamais rien (la règle
+# « un builder, un périmètre » du discipline codegen).
+targets:
+  $default:
+    builders:
+      drift_dev|drift_dev:
+        generate_for:
+          - lib/data/local/**

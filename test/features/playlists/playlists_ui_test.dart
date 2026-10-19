@@ -1,0 +1,541 @@
+// Tests widget de la feature playlists (Phase D, tâche 5 — exigence 5) :
+// écran de liste (création, renommage, suppression, état vide), écran de
+// détail (entrées, ajout, réordonnancement, lecture), feuille d'ajout
+// réutilisable. Cibles ≥ 44 px, sémantique (rôle + libellé), largeurs
+// 360 / 800 / 1440 px sans débordement, `disableAnimations` honoré, jetons du
+// design system seule source de style.
+//
+// Montage = production : vrai thème AnyMusic, dépôt Drift réel sur base
+// **mémoire réelle**, faux moteur et faux résolveur (aucun réseau, aucun
+// media_kit). Chaque `pumpWidget` ouvre une base fraîche — les seeds d'un
+// test ne contaminent aucun autre.
+import 'package:anymusic/core/errors/result.dart';
+import 'package:anymusic/core/theme/anymusic_theme.dart';
+import 'package:anymusic/core/theme/app_tokens.dart';
+import 'package:anymusic/data/local/app_database.dart';
+import 'package:anymusic/data/local/connection.dart';
+import 'package:anymusic/data/local/drift_playlist_repository.dart';
+import 'package:anymusic/domain/models/song.dart';
+import 'package:anymusic/features/playlists/playlists_controller.dart';
+import 'package:anymusic/features/playlists/presentation/add_to_playlist_sheet.dart';
+import 'package:anymusic/features/playlists/presentation/playlist_detail_screen.dart';
+import 'package:anymusic/features/playlists/presentation/playlists_screen.dart';
+import 'package:anymusic/features/player/player_controller.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import '../../helpers/app.dart';
+import '../player/fake_playback_engine.dart';
+
+const Song kSongA = Song(id: 'song-a', title: 'Skyfall', artists: ['Adele']);
+const Song kSongB = Song(
+  id: 'song-b',
+  title: 'Rolling in the Deep',
+  artists: ['Adele'],
+);
+const Song kSongC = Song(id: 'song-c', title: 'Chandelier', artists: ['Sia']);
+
+/// Harnais = montage production : dépôt Drift **réel** (base mémoire) +
+/// moteur/résolveur factices, refermés en fin de test. Les surcharges sont
+/// construites ici sans nommer le type `Override` — `flutter_riverpod` 3.x
+/// ne l'exporte pas, l'inférence de type suffit.
+Widget _harness(Widget child) {
+  final database = AppDatabase(memoryConnection());
+  addTearDown(database.close);
+  final engine = FakePlaybackEngine();
+  addTearDown(engine.close);
+  return ProviderScope(
+    overrides: [
+      playlistRepositoryProvider.overrideWithValue(
+        DriftPlaylistRepository(database),
+      ),
+      playbackEngineProvider.overrideWithValue(engine),
+      streamResolverProvider.overrideWithValue(
+        FakeStreamResolver.resolving(kFakeStream),
+      ),
+    ],
+    child: app(child),
+  );
+}
+
+/// Montage sans animation : `disableAnimations` posé par le `builder` de
+/// `MaterialApp` — seule porte qui l'atteint réellement sous le MaterialApp.
+Widget _noMotionHarness(Widget child) {
+  final database = AppDatabase(memoryConnection());
+  addTearDown(database.close);
+  final engine = FakePlaybackEngine();
+  addTearDown(engine.close);
+  return ProviderScope(
+    overrides: [
+      playlistRepositoryProvider.overrideWithValue(
+        DriftPlaylistRepository(database),
+      ),
+      playbackEngineProvider.overrideWithValue(engine),
+      streamResolverProvider.overrideWithValue(
+        FakeStreamResolver.resolving(kFakeStream),
+      ),
+    ],
+    child: MaterialApp(
+      theme: buildAnymusicTheme(AnymusicAppearance.standard),
+      builder: (context, routeChild) => MediaQuery(
+        data: MediaQuery.of(context).copyWith(disableAnimations: true),
+        child: routeChild!,
+      ),
+      home: Directionality(textDirection: TextDirection.ltr, child: child),
+    ),
+  );
+}
+
+/// Conteneur Riverpod de l'écran monté.
+ProviderContainer _container(WidgetTester t, Finder screen) =>
+    ProviderScope.containerOf(t.element(screen));
+
+/// Laisse le watch du dépôt publier (microtâches + quelques cadres).
+Future<void> _flush(WidgetTester t) async {
+  for (var i = 0; i < 5; i++) {
+    await t.pump(const Duration(milliseconds: 10));
+  }
+}
+
+/// Titres des morceaux affichés, dans l'ordre de l'arbre (= ordre de liste).
+List<String> _titles(WidgetTester t) => [
+  for (final element in find.byKey(const Key('playlist-song-title')).evaluate())
+    (element.widget as Text).data ?? '',
+];
+
+/// Crée [name] et ajoute [songs] via le contrôleur (persistance réelle).
+Future<void> _seed(WidgetTester t, String name, List<Song> songs) async {
+  final container = _container(t, find.byKey(const Key('playlists-screen')));
+  final notifier = container.read(playlistsControllerProvider.notifier);
+  final created = await notifier.create(name);
+  final id = switch (created) {
+    Ok(value: final playlist) => playlist.id,
+    Err() => fail('création du seed impossible'),
+  };
+  for (final song in songs) {
+    await notifier.addSong(id, song);
+  }
+  await _flush(t);
+}
+
+/// Ouvre la boîte de dialogue de création et valide [name].
+Future<void> _createThroughDialog(WidgetTester t, String name) async {
+  await t.tap(find.byKey(const Key('playlists-create')));
+  await t.pumpAndSettle();
+  await t.enterText(find.byKey(const Key('playlist-name-field')), name);
+  await t.tap(find.byKey(const Key('playlist-name-confirm')));
+  // `pumpAndSettle` (et non quelques cadres) : la route du dialogue doit être
+  // réellement détruite avant la suite, sinon son champ contient encore le
+  // texte saisi et deux trouvailles portent le même libellé.
+  await t.pumpAndSettle();
+}
+
+/// [testWidgets] adossé à la clôture propre de l'arbre, indispensable dès
+/// qu'un test widget garde un **watch Drift** ouvert : à la résiliation d'un
+/// flux de requête, Drift programme un `Timer(Duration.zero)`
+/// (`StreamQueryStore.markAsClosed` — le package invite explicitement les
+/// tests widget à fermer proprement), et l'invariant du framework échoue si ce
+/// timer existe encore quand le contrôle de fin de test tourne.
+///
+/// On démonte donc l'arbre **dans** le corps du test (ce qui résilie le
+/// watch), puis on laisse un tour d'horloge : le timer tombe et l'invariant
+/// reste vérifié sur une base saine. Une exception du corps est **relancée
+/// après** ce nettoyage — rien n'est masqué, aucun échec n'est absorbé.
+void uiTest(
+  String description,
+  Future<void> Function(WidgetTester t) body,
+) {
+  testWidgets(description, (t) async {
+    Object? bodyError;
+    StackTrace? bodyStack;
+    try {
+      await body(t);
+    } catch (error, stack) {
+      bodyError = error;
+      bodyStack = stack;
+    }
+    await t.pumpWidget(const SizedBox.shrink());
+    await t.pump(const Duration(milliseconds: 10));
+    if (bodyError != null) Error.throwWithStackTrace(bodyError, bodyStack!);
+  });
+}
+
+void main() {
+  group('écran des playlists', () {
+    uiTest('état vide explicite, puis création par le dialogue', (t) async {
+      await t.pumpWidget(_harness(const PlaylistsScreen()));
+      await _flush(t);
+
+      expect(find.byKey(const Key('playlists-empty')), findsOneWidget,
+          reason: 'dépôt vide → état vide explicite, aucun contenu inventé');
+      expect(find.text('Aucune playlist'), findsOneWidget);
+
+      final create = find.byKey(const Key('playlists-create'));
+      expect(t.getSize(create).shortestSide, greaterThanOrEqualTo(44),
+          reason: 'cible tactile ≥ 44 px');
+      final createSemantics = t.getSemantics(create);
+      expect(createSemantics.flagsCollection.isButton, isTrue,
+          reason: 'rôle button');
+      expect(createSemantics.label, contains('Créer'));
+
+      await _createThroughDialog(t, '  Road trip  ');
+
+      expect(find.byKey(const Key('playlists-empty')), findsNothing);
+      expect(find.text('Road trip'), findsOneWidget,
+          reason: 'nom normalisé affiché');
+      expect(t.takeException(), isNull);
+    });
+
+    uiTest('renommer et supprimer depuis la liste', (t) async {
+      await t.pumpWidget(_harness(const PlaylistsScreen()));
+      await _flush(t);
+      await _createThroughDialog(t, 'Route');
+
+      final item = find.byType(PlaylistTile);
+      expect(item, findsOneWidget);
+
+      final rename = find.descendant(
+        of: item,
+        matching: find.byKey(const Key('playlist-rename')),
+      );
+      expect(t.getSize(rename).shortestSide, greaterThanOrEqualTo(44),
+          reason: 'cible ≥ 44 px');
+      final renameSemantics = t.getSemantics(rename);
+      expect(renameSemantics.flagsCollection.isButton, isTrue,
+          reason: 'rôle button');
+      expect(renameSemantics.label, contains('Renommer'));
+
+      await t.tap(rename);
+      await t.pumpAndSettle();
+      await t.enterText(
+        find.byKey(const Key('playlist-name-field')),
+        'Grand voyage',
+      );
+      await t.tap(find.byKey(const Key('playlist-name-confirm')));
+      await t.pumpAndSettle();
+
+      expect(
+        find.descendant(
+          of: find.byType(PlaylistTile),
+          matching: find.text('Grand voyage'),
+        ),
+        findsOneWidget,
+        reason: 'le nom affiché vient bien de la carte, dialogue refermé',
+      );
+
+      final remove = find.descendant(
+        of: find.byType(PlaylistTile),
+        matching: find.byKey(const Key('playlist-delete')),
+      );
+      expect(t.getSize(remove).shortestSide, greaterThanOrEqualTo(44),
+          reason: 'cible ≥ 44 px');
+      expect(t.getSemantics(remove).label, contains('Supprimer'),
+          reason: 'libellé = action + cible');
+
+      await t.tap(remove);
+      await _flush(t);
+
+      expect(find.byKey(const Key('playlists-empty')), findsOneWidget,
+          reason: 'suppression → retour à l état vide, jamais un fantôme');
+    });
+
+    uiTest('nom refusé par le dépôt : échec publié, dialogue ouvert', (
+      t,
+    ) async {
+      await t.pumpWidget(_harness(const PlaylistsScreen()));
+      await _flush(t);
+
+      // 101 caractères : au-delà de la borne du schéma → `invalid_name`
+      // remonté par le dépôt et affiché, jamais un crash ni un nom tronqué.
+      await t.tap(find.byKey(const Key('playlists-create')));
+      await t.pumpAndSettle();
+      await t.enterText(
+        find.byKey(const Key('playlist-name-field')),
+        'x' * 101,
+      );
+      await t.tap(find.byKey(const Key('playlist-name-confirm')));
+      await _flush(t);
+
+      expect(find.byKey(const Key('playlist-name-error')), findsOneWidget,
+          reason: 'message lisible depuis la table de la feature');
+      expect(find.textContaining('100'), findsOneWidget);
+      expect(find.byKey(const Key('playlists-empty')), findsOneWidget,
+          reason: 'aucune ligne fabriquée');
+      expect(t.takeException(), isNull);
+    });
+
+    uiTest('liste chargée : jetons du design system seuls', (t) async {
+      await t.pumpWidget(_harness(const PlaylistsScreen()));
+      await _flush(t);
+      await _seed(t, 'Route', const [kSongA]);
+      await _seed(t, 'Voyage', const [kSongA, kSongB]);
+
+      expect(find.byType(PlaylistTile), findsNWidgets(2));
+      expect(find.text('1 morceau'), findsOneWidget,
+          reason: 'compteur dérivé du dépôt, jamais fabriqué');
+      expect(find.text('2 morceaux'), findsOneWidget);
+
+      final context = t.element(find.byType(PlaylistTile).first);
+      final tokens = AnymusicTokens.of(context);
+      final card = t.widget<Card>(
+        find
+            .descendant(
+              of: find.byType(PlaylistTile).first,
+              matching: find.byType(Card),
+            )
+            .first,
+      );
+      expect(card.color, tokens.surfaceGlass,
+          reason: 'couleur lue dans les jetons, jamais un littéral');
+      expect(t.takeException(), isNull);
+    });
+
+    uiTest('360 / 800 / 1440 px : aucune liste ne déborde', (t) async {
+      for (final width in const [360.0, 800.0, 1440.0]) {
+        t.view.physicalSize = Size(width, 900);
+        t.view.devicePixelRatio = 1;
+        addTearDown(t.view.reset);
+        await t.pumpWidget(_harness(const PlaylistsScreen()));
+        await _flush(t);
+        await _seed(
+          t,
+          'Une playlist au nom relativement long pour tester le flux',
+          const [kSongA, kSongB],
+        );
+
+        expect(t.takeException(), isNull,
+            reason: 'largeur $width : aucun débordement RenderFlex');
+        expect(find.byType(PlaylistTile), findsOneWidget);
+        await t.pumpWidget(const SizedBox.shrink());
+      }
+    });
+  });
+
+  group('écran détail d une playlist', () {
+    uiTest('entrées : réordonnancement, lecture, retrait (≥ 44 px, sémantique)', (
+      t,
+    ) async {
+      await t.pumpWidget(_harness(const PlaylistsScreen()));
+      await _flush(t);
+      await _seed(t, 'Route', const [kSongA, kSongB, kSongC]);
+
+      await t.tap(find.text('Route'));
+      await t.pumpAndSettle();
+
+      expect(find.byKey(const Key('playlist-detail-screen')), findsOneWidget);
+      expect(find.byType(PlaylistSongTile), findsNWidgets(3));
+      expect(_titles(t), ['Skyfall', 'Rolling in the Deep', 'Chandelier']);
+
+      // Cibles et sémantique de chaque action de morceau (premier élément).
+      for (final key in const [
+        'song-play',
+        'song-up',
+        'song-down',
+        'song-remove',
+      ]) {
+        final target = find.byKey(Key(key)).first;
+        expect(t.getSize(target).shortestSide, greaterThanOrEqualTo(44),
+            reason: 'cible ≥ 44 px pour $key');
+        expect(t.getSemantics(target).flagsCollection.isButton, isTrue,
+            reason: 'rôle button pour $key');
+      }
+      expect(
+        t.getSemantics(find.byKey(const Key('song-remove')).first).label,
+        contains('Retirer'),
+        reason: 'libellé explicite, jamais une icône nue',
+      );
+
+      // Réordonnancement : un déplacement ne change que d'un cran (jamais de
+      // saut de rang) — deux crans pour porter le 3e en tête.
+      Finder upOn(int tileIndex) => find.descendant(
+        of: find.byType(PlaylistSongTile).at(tileIndex),
+        matching: find.byKey(const Key('song-up')),
+      );
+
+      await t.tap(upOn(2).first);
+      await _flush(t);
+      expect(_titles(t), ['Skyfall', 'Chandelier', 'Rolling in the Deep'],
+          reason: 'un cran : C passe de 3e à 2e, les autres ne bougent pas');
+
+      await t.tap(upOn(1).first);
+      await _flush(t);
+      expect(_titles(t), ['Chandelier', 'Skyfall', 'Rolling in the Deep'],
+          reason: 'second cran : C en tête de playlist');
+
+      // Lecture : la file du contrôleur existant est rechargée.
+      await t.tap(find.byKey(const Key('playlist-play')));
+      await _flush(t);
+      final container = _container(
+        t,
+        find.byKey(const Key('playlist-detail-screen')),
+      );
+      final player = container.read(playerControllerProvider);
+      expect(player.queue.map((s) => s.id), ['song-c', 'song-a', 'song-b']);
+      expect(player.currentIndex, 0);
+
+      // Retrait du premier morceau.
+      await t.tap(find.byKey(const Key('song-remove')).first);
+      await _flush(t);
+      expect(find.byType(PlaylistSongTile), findsNWidgets(2));
+      expect(_titles(t), ['Skyfall', 'Rolling in the Deep'],
+          reason: 'retrait re-densé, lu depuis le dépôt');
+      expect(t.takeException(), isNull);
+    });
+
+    uiTest('playlist vide : état vide explicite, lecture impossible', (
+      t,
+    ) async {
+      await t.pumpWidget(_harness(const PlaylistsScreen()));
+      await _flush(t);
+      await _createThroughDialog(t, 'Vide');
+
+      await t.tap(
+        find.descendant(
+          of: find.byType(PlaylistTile),
+          matching: find.text('Vide'),
+        ),
+      );
+      await t.pumpAndSettle();
+
+      expect(find.byKey(const Key('playlist-empty')), findsOneWidget);
+      expect(find.textContaining('Aucun morceau'), findsWidgets);
+      expect(find.byKey(const Key('playlist-play')), findsNothing,
+          reason: 'aucune promesse de lecture sur une playlist vide');
+      expect(find.byKey(const Key('playlist-add-from-player')), findsOneWidget,
+          reason: 'l ajout reste possible depuis le lecteur');
+      expect(t.takeException(), isNull);
+    });
+
+    uiTest('ajout depuis le lecteur : file en cours vers la playlist', (
+      t,
+    ) async {
+      await t.pumpWidget(_harness(const PlaylistsScreen()));
+      await _flush(t);
+      await _seed(t, 'Route', const [kSongA]);
+      await t.tap(find.text('Route'));
+      await t.pumpAndSettle();
+
+      // La file du lecteur porte deux morceaux absents de la playlist.
+      final container = _container(
+        t,
+        find.byKey(const Key('playlist-detail-screen')),
+      );
+      await container
+          .read(playerControllerProvider.notifier)
+          .setQueue(const [kSongA, kSongB, kSongC]);
+      await _flush(t);
+
+      await t.tap(find.byKey(const Key('playlist-add-from-player')));
+      await t.pumpAndSettle();
+
+      expect(find.byKey(const Key('add-to-playlist-sheet')), findsOneWidget);
+      // Déjà présent : jamais proposé en doublon (recherche **dans la
+      // feuille** — l'écran de détail reste affiché derrière).
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('add-to-playlist-sheet')),
+          matching: find.text('Skyfall'),
+        ),
+        findsNothing,
+      );
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('add-to-playlist-sheet')),
+          matching: find.text('Rolling in the Deep'),
+        ),
+        findsOneWidget,
+      );
+
+      await t.tap(find.byKey(const Key('add-to-playlist-item')).first);
+      await _flush(t);
+
+      expect(find.byType(PlaylistSongTile), findsNWidgets(2),
+          reason: 'le morceau choisi est entré dans la playlist');
+      expect(t.takeException(), isNull);
+    });
+
+    uiTest('360 / 800 / 1440 px : le détail ne déborde pas', (t) async {
+      for (final width in const [360.0, 800.0, 1440.0]) {
+        t.view.physicalSize = Size(width, 900);
+        t.view.devicePixelRatio = 1;
+        addTearDown(t.view.reset);
+        await t.pumpWidget(_harness(const PlaylistsScreen()));
+        await _flush(t);
+        await _seed(t, 'Route', const [kSongA, kSongB, kSongC]);
+        await t.tap(find.text('Route'));
+        await t.pumpAndSettle();
+
+        expect(t.takeException(), isNull,
+            reason: 'largeur $width : aucun débordement');
+        expect(find.byType(PlaylistSongTile), findsNWidgets(3));
+        await t.pumpWidget(const SizedBox.shrink());
+      }
+    });
+
+    uiTest('disableAnimations : aucune animation ajoutée par l écran', (
+      t,
+    ) async {
+      await t.pumpWidget(_noMotionHarness(const PlaylistsScreen()));
+      await _flush(t);
+
+      // L'état vide partagé bascule par un `AnimatedSwitcher` : sous
+      // reduced-motion la transition doit s'effondre à 0 ms (jamais le jeton
+      // `durationFast`, qui reste réservé aux animations assumées).
+      final switcher = t.widget<AnimatedSwitcher>(
+        find.descendant(
+          of: find.byKey(const Key('playlists-empty')),
+          matching: find.byType(AnimatedSwitcher),
+        ),
+      );
+      expect(switcher.duration, Duration.zero,
+          reason: 'disableAnimations → durée 0 ms');
+      expect(t.takeException(), isNull);
+    });
+  });
+
+  group('feuille réutilisable : ajouter un morceau à une playlist', () {
+    uiTest('ét vide explicite sans playlist, ajout sinon', (t) async {
+      await t.pumpWidget(_harness(const PlaylistsScreen()));
+      await _flush(t);
+
+      // Aucune playlist : la feuille dit ce qu'il faut faire, sans inventer
+      // ni proposer de fausse cible.
+      var context = t.element(find.byKey(const Key('playlists-screen')));
+      showAddToPlaylistSheet(context, song: kSongB);
+      await t.pumpAndSettle();
+      expect(find.byKey(const Key('add-to-playlist-empty')), findsOneWidget);
+      expect(find.byKey(const Key('add-to-playlist-item')), findsNothing);
+
+      // Refermeture manuelle : aucune playlist à choisir.
+      Navigator.of(t.element(find.byKey(const Key('add-to-playlist-sheet'))))
+          .pop();
+      await t.pumpAndSettle();
+
+      await _seed(t, 'Route', const [kSongA]);
+      context = t.element(find.byKey(const Key('playlists-screen')));
+      showAddToPlaylistSheet(context, song: kSongB);
+      await t.pumpAndSettle();
+
+      expect(find.byKey(const Key('add-to-playlist-sheet')), findsOneWidget);
+      await t.tap(
+        find.descendant(
+          of: find.byKey(const Key('add-to-playlist-sheet')),
+          matching: find.text('Route'),
+        ),
+      );
+      await _flush(t);
+
+      final container = _container(
+        t,
+        find.byKey(const Key('playlists-screen')),
+      );
+      final state = container.read(playlistsControllerProvider);
+      expect(state.playlists.single.songs.map((s) => s.id), [
+        'song-a',
+        'song-b',
+      ], reason: 'le morceau choisi est entré dans la playlist');
+      expect(t.takeException(), isNull);
+    });
+  });
+}

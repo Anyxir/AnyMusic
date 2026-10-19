@@ -50,6 +50,14 @@ dev_dependencies:
   flutter_test:
     sdk: flutter
 
+  # Génération du socle Drift (Phase D, tâche 5) : `drift` est déjà une
+  # dépendance de RUNTIME, `drift_dev` + `build_runner` sont des dépendances
+  # de DÉVELOPPEMENT strictes — elles produisent `lib/data/local/*.g.dart`
+  # (committé) et ne participent jamais à un exécutable. Fenceé par
+  # `build.yaml` sur `lib/data/local/**` (codegen-and-toolchain).
+  drift_dev: ^2.35.1
+  build_runner: ^2.4.13
+
   # Support d'exécution de la preuve d'écoute sur appareil (package du SDK
   # Flutter — tâche 6 : integration_test/playback_proof_test.dart).
   integration_test:

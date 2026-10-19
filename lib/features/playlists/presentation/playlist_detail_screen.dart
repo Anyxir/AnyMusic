@@ -1,0 +1,334 @@
+/// Écran de détail d'une playlist (Phase D, tâche 5 — décision
+/// commanditaire : « écran d'une playlist : entrées, ajout, retrait,
+/// réordonnancement, lecture »).
+///
+/// Consomme [playlistsControllerProvider] : les entrées affichées viennent du
+/// watch du dépôt (source d'affichage unique). La lecture passe par le
+/// contrôleur **existant** (`setQueue`) — cette écran ne pilote ni le moteur
+/// ni la résolution. Une playlist vide est un **état vide explicite** avec
+/// AUCUN bouton de lecture : jamais de promesse de lecture sans morceau,
+/// jamais de contenu inventé.
+///
+/// Sémantique et cibles : chaque action de morceau (jouer, monter, descendre,
+/// retirer) est un rôle `button` avec libellé « action + morceau », cible
+/// ≥ 44 px ; largeurs 360 / 800 / 1440 px sans débordement (titre et artistes
+/// en pleine largeur sur leur ligne, actions sur une ligne dédiée) ; aucune
+/// animation ajoutée.
+library;
+
+import 'package:anymusic/core/errors/failures.dart';
+import 'package:anymusic/core/errors/result.dart';
+import 'package:anymusic/core/theme/app_tokens.dart';
+import 'package:anymusic/domain/models/song.dart';
+import 'package:anymusic/features/playlists/playlists_controller.dart';
+import 'package:anymusic/features/playlists/presentation/add_to_playlist_sheet.dart';
+import 'package:anymusic/features/playlists/presentation/playlist_messages.dart';
+import 'package:anymusic/features/playlists/presentation/playlist_name_dialog.dart';
+import 'package:anymusic/shared/widgets/state_view.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+/// Détail de la playlist [playlistId].
+class PlaylistDetailScreen extends ConsumerWidget {
+  const PlaylistDetailScreen({super.key, required this.playlistId});
+
+  /// Identifiant de la playlist affichée.
+  final String playlistId;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final tokens = AnymusicTokens.of(context);
+    final state = ref.watch(playlistsControllerProvider);
+    final playlist = state.byId(playlistId);
+
+    return Scaffold(
+      key: const Key('playlist-detail-screen'),
+      appBar: AppBar(
+        title: Text(playlist?.name ?? 'Playlist'),
+        actions: [
+          if (playlist != null) ...[
+            Semantics(
+              button: true,
+              label: 'Renommer la playlist ${playlist.name}',
+              child: IconButton(
+                key: const Key('playlist-detail-rename'),
+                tooltip: 'Renommer la playlist',
+                onPressed: () => _rename(context, ref, playlist),
+                icon: Icon(Icons.edit_outlined, color: tokens.textSecondary),
+              ),
+            ),
+            Semantics(
+              button: true,
+              label: 'Supprimer la playlist ${playlist.name}',
+              child: IconButton(
+                key: const Key('playlist-detail-delete'),
+                tooltip: 'Supprimer la playlist',
+                onPressed: () => _delete(context, ref),
+                icon: Icon(Icons.delete_outline, color: tokens.errorColor),
+              ),
+            ),
+          ],
+        ],
+      ),
+      body: SafeArea(child: _body(context, ref)),
+    );
+  }
+
+  /// Corps : chargement, playlist disparue (état d'erreur explicite), puis
+  /// actions + entrées, ou **état vide** sans bouton de lecture.
+  Widget _body(BuildContext context, WidgetRef ref) {
+    final tokens = AnymusicTokens.of(context);
+    final state = ref.watch(playlistsControllerProvider);
+    final notifier = ref.read(playlistsControllerProvider.notifier);
+    final playlist = state.byId(playlistId);
+
+    if (playlist == null) {
+      // Première émission pas encore arrivée → chargement ; playlist supprimée
+      // entre-temps → état d'erreur explicite, jamais un écran blanc.
+      return state.isLoading
+          ? const StateView.loading(label: 'Chargement de la playlist…')
+          : StateView.error(
+              message: playlistErrorMessage(NotFoundFailure(playlistId)),
+            );
+    }
+
+    final songs = playlist.songs;
+
+    return CustomScrollView(
+      slivers: [
+        SliverPadding(
+          padding: EdgeInsets.all(tokens.spaceMd),
+          sliver: SliverList.list(
+            children: [
+              Row(
+                children: [
+                  if (songs.isNotEmpty) ...[
+                    Expanded(
+                      child: Semantics(
+                        key: const Key('playlist-play'),
+                        button: true,
+                        label: 'Lire la playlist ${playlist.name}',
+                        child: FilledButton.icon(
+                          style: FilledButton.styleFrom(
+                            backgroundColor: tokens.goldAccent,
+                            foregroundColor: tokens.backgroundDeep,
+                          ),
+                          onPressed: () => notifier.playPlaylist(playlistId),
+                          icon: const Icon(Icons.play_arrow),
+                          label: const Text('Lire la playlist'),
+                        ),
+                      ),
+                    ),
+                    SizedBox(width: tokens.spaceSm),
+                  ],
+                  Semantics(
+                    key: const Key('playlist-add-from-player'),
+                    button: true,
+                    label: 'Ajouter des morceaux depuis le lecteur',
+                    child: OutlinedButton(
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: tokens.goldAccent,
+                        side: BorderSide(color: tokens.hairlineBorder),
+                      ),
+                      onPressed: () => showAddFromPlayerSheet(
+                        context,
+                        playlistId: playlistId,
+                      ),
+                      child: const Text('Ajouter'),
+                    ),
+                  ),
+                ],
+              ),
+              SizedBox(height: tokens.spaceMd),
+              if (songs.isEmpty)
+                StateView.empty(
+                  key: const Key('playlist-empty'),
+                  title: 'Aucun morceau',
+                  message:
+                      'Ajoutez des morceaux depuis le lecteur pour remplir '
+                      'cette playlist.',
+                )
+              else
+                for (var position = 0; position < songs.length; position++)
+                  PlaylistSongTile(
+                    playlistId: playlistId,
+                    song: songs[position],
+                    position: position,
+                    total: songs.length,
+                  ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  /// Renomme cette playlist via le dialogue partagé (reste ouvert sur échec).
+  Future<void> _rename(
+    BuildContext context,
+    WidgetRef ref,
+    Playlist playlist,
+  ) async {
+    final notifier = ref.read(playlistsControllerProvider.notifier);
+    await showPlaylistNameDialog(
+      context,
+      title: 'Renommer la playlist',
+      initialName: playlist.name,
+      onConfirm: (name) => notifier.rename(playlistId, name),
+    );
+  }
+
+  /// Supprime cette playlist (immédiat, la suppression est idempotente) puis
+  /// quitte son détail : un écran sans playlist serait un cul-de-sac.
+  Future<void> _delete(BuildContext context, WidgetRef ref) async {
+    final notifier = ref.read(playlistsControllerProvider.notifier);
+    final navigator = Navigator.of(context);
+    final result = await notifier.remove(playlistId);
+    switch (result) {
+      case Ok<bool, Failure>():
+        navigator.pop();
+      case Err<bool, Failure>():
+        // L'échec est publié dans l'état (bandeau du détail) ; rien à fermer.
+        break;
+    }
+  }
+}
+
+/// Ligne d'une entrée de playlist : jouer / monter / descendre / retirer.
+class PlaylistSongTile extends ConsumerWidget {
+  const PlaylistSongTile({
+    super.key,
+    required this.playlistId,
+    required this.song,
+    required this.position,
+    required this.total,
+  });
+
+  /// Playlist porteuse de l'entrée.
+  final String playlistId;
+
+  /// Morceau affiché.
+  final Song song;
+
+  /// Position 0-based dans la playlist.
+  final int position;
+
+  /// Nombre d'entrées de la playlist.
+  final int total;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final tokens = AnymusicTokens.of(context);
+    final textTheme = Theme.of(context).textTheme;
+    final notifier = ref.read(playlistsControllerProvider.notifier);
+    final isFirst = position == 0;
+    final isLast = position == total - 1;
+
+    return Card(
+      color: tokens.surfaceGlass,
+      clipBehavior: Clip.antiAlias,
+      child: Padding(
+        padding: EdgeInsets.all(tokens.spaceSm),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Semantics(
+                  key: const Key('song-play'),
+                  button: true,
+                  label: 'Jouer ${song.title}',
+                  child: IconButton(
+                    tooltip: 'Jouer ${song.title}',
+                    onPressed: () =>
+                        notifier.playPlaylist(playlistId, startIndex: position),
+                    icon: Icon(Icons.play_arrow, color: tokens.goldAccent),
+                  ),
+                ),
+                SizedBox(width: tokens.spaceSm),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        song.title,
+                        key: const Key('playlist-song-title'),
+                        style: textTheme.bodyLarge?.copyWith(
+                          color: tokens.textPrimary,
+                        ),
+                      ),
+                      SizedBox(height: tokens.spaceXs),
+                      Text(
+                        song.artists.join(', '),
+                        style: textTheme.bodyMedium?.copyWith(
+                          color: tokens.textSecondary,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.end,
+              children: [
+                Semantics(
+                  key: const Key('song-up'),
+                  button: true,
+                  label: 'Monter ${song.title}',
+                  child: IconButton(
+                    tooltip: isFirst
+                        ? 'Déjà en tête de playlist'
+                        : 'Monter dans la playlist',
+                    onPressed: isFirst
+                        ? null
+                        : () => notifier.reorder(
+                            playlistId,
+                            position,
+                            position - 1,
+                          ),
+                    icon: Icon(
+                      Icons.keyboard_arrow_up,
+                      color: tokens.textSecondary,
+                    ),
+                  ),
+                ),
+                Semantics(
+                  key: const Key('song-down'),
+                  button: true,
+                  label: 'Descendre ${song.title}',
+                  child: IconButton(
+                    tooltip: isLast
+                        ? 'Déjà en fin de playlist'
+                        : 'Descendre dans la playlist',
+                    onPressed: isLast
+                        ? null
+                        : () => notifier.reorder(
+                            playlistId,
+                            position,
+                            position + 1,
+                          ),
+                    icon: Icon(
+                      Icons.keyboard_arrow_down,
+                      color: tokens.textSecondary,
+                    ),
+                  ),
+                ),
+                Semantics(
+                  key: const Key('song-remove'),
+                  button: true,
+                  label: 'Retirer ${song.title}',
+                  child: IconButton(
+                    tooltip: 'Retirer de la playlist',
+                    onPressed: () => notifier.removeSong(playlistId, song.id),
+                    icon: Icon(Icons.close, color: tokens.errorColor),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}

@@ -46,6 +46,36 @@ void main() {
       isTrue,
       reason: 'paramètre quality absent du contrat DownloadRepository.download',
     );
+    // Phase D, tâche 5 : le contrat de playlist fait partie du domaine —
+    // sa présence prouve que le périmètre playlists est couvert, et que ses
+    // opérations n'ont pas été rétrécies en cours de route. Le contrat ne
+    // connaît que des valeurs pures (le dépôt Drift vit dans
+    // `lib/data/local/`).
+    final playlists = files.where(
+      (f) => f.path.endsWith('playlist_repository.dart'),
+    );
+    expect(
+      playlists,
+      isNotEmpty,
+      reason: 'contrat PlaylistRepository absent de lib/domain/',
+    );
+    final playlistContract = playlists.single.readAsStringSync();
+    for (final member in [
+      'create(',
+      'rename(',
+      'remove(',
+      'addSong(',
+      'removeSong(',
+      'reorder(',
+      'watchAll(',
+      'songs(',
+    ]) {
+      expect(
+        playlistContract.contains(member),
+        isTrue,
+        reason: 'PlaylistRepository.$member manquant',
+      );
+    }
     for (final f in files) {
       final src = f.readAsStringSync();
       expect(src.contains("package:http/"), isFalse, reason: f.path);
@@ -60,5 +90,54 @@ void main() {
         reason: '${f.path} importe dart:io',
       );
     }
+  });
+
+  // Garde d'architecture (brief tâche 5) : `package:drift` est **confiné** à
+  // `lib/data/local/`. Les tables STRICT, les pragmas et le code généré ne
+  // doivent fuite nulle part ailleurs — c'est ce qui permet de changer de
+  // moteur de persistance en ne touchant qu'un dossier, et de garder les
+  // features ignorant la base. La violation signale le chemin fautif.
+  test('package:drift n\'est importé que dans lib/data/local/', () {
+    final files = Directory('lib')
+        .listSync(recursive: true)
+        .whereType<File>()
+        .where((f) => f.path.endsWith('.dart'));
+    expect(files, isNotEmpty);
+
+    final confined = <String>[];
+    final offenders = <String>[];
+    for (final f in files) {
+      final path = f.path.replaceAll(r'\', '/');
+      if (!f.readAsStringSync().contains('package:drift/')) continue;
+      if (path.startsWith('lib/data/local/')) {
+        confined.add(path);
+      } else {
+        offenders.add(path);
+      }
+    }
+    // La garde ne doit jamais être verte par vide : le dépôt Drift et les
+    // tables doivent bien vivre dans `lib/data/local/` (le code généré est un
+    // `part of`, il n'a aucun import propre : c'est sa bibliothèque mère qui
+    // porte l'import).
+    expect(
+      confined,
+      isNotEmpty,
+      reason: 'aucun fichier drift dans lib/data/local/ : garde non couverte',
+    );
+    expect(
+      confined.any((p) => p.endsWith('drift_playlist_repository.dart')),
+      isTrue,
+      reason: 'dépôt Drift absent de lib/data/local/',
+    );
+    expect(
+      confined.any((p) => p.endsWith('playlist_tables.dart')),
+      isTrue,
+      reason: 'tables Drift absentes de lib/data/local/',
+    );
+    expect(
+      offenders,
+      isEmpty,
+      reason: 'drift importé hors de lib/data/local/ : $offenders',
+    );
   });
 }

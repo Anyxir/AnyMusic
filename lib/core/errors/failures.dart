@@ -263,3 +263,48 @@ final class DownloadFailure extends Failure {
   @override
   int get hashCode => Object.hash(runtimeType, reason);
 }
+
+/// Motif d'échec d'une opération de playlist (Phase D, tâche 5).
+///
+/// Les playlists **n'existent pas** à distance : cette taxonomie ne porte
+/// que ce qu'une écriture locale de playlist peut produire. Une playlist
+/// introuvable garde [NotFoundFailure] (code `not_found`, déjà existant).
+enum PlaylistFailureReason {
+  /// Nom vide ou réduit à des espaces après normalisation.
+  invalidName,
+
+  /// Index de réordonnancement hors des bornes de la playlist.
+  invalidIndex,
+
+  /// Écriture locale refusée (base indisponible, contrainte de schéma
+  /// violée, disque plein…).
+  storage,
+
+  /// Échec non classé (défense en profondeur, jamais un crash silencieux).
+  unknown,
+}
+
+/// Échec d'opération de playlist, typé par [reason].
+final class PlaylistFailure extends Failure {
+  const PlaylistFailure(this.reason);
+
+  /// Motif précis de l'échec.
+  final PlaylistFailureReason reason;
+
+  @override
+  String get code => switch (reason) {
+    PlaylistFailureReason.invalidName => 'playlist_invalid_name',
+    PlaylistFailureReason.invalidIndex => 'playlist_invalid_index',
+    PlaylistFailureReason.storage => 'playlist_storage',
+    PlaylistFailureReason.unknown => 'playlist_unknown',
+  };
+
+  @override
+  bool operator ==(Object other) =>
+      other is PlaylistFailure &&
+      runtimeType == other.runtimeType &&
+      other.reason == reason;
+
+  @override
+  int get hashCode => Object.hash(runtimeType, reason);
+}
