@@ -7,7 +7,8 @@
 ///
 /// Contenu, délibérément minimal (spec §8.2) : pochette (emplacement),
 /// titre/artiste, lecture/pause, et une **barre de progression fine non
-/// interactive**. Le seek glissé, les précédente/suivante, la répétition et
+/// interactive** qui annonce position et durée au lecteur d'écran (durée
+/// inconnue → rien n'est annoncé). Le seek glissé, les précédente/suivante, la répétition et
 /// le mélange restent réservés au lecteur complet — jamais de commande
 /// fantôme ici. Toute la barre (hors bouton lecture/pause) ouvre `/player`.
 ///
@@ -22,6 +23,7 @@ import 'package:anymusic/core/theme/app_tokens.dart';
 import 'package:anymusic/domain/models/player_state.dart';
 import 'package:anymusic/domain/models/song.dart';
 import 'package:anymusic/features/player/player_controller.dart';
+import 'package:anymusic/shared/formats/clock_format.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -197,10 +199,17 @@ class _ProgressBar extends StatelessWidget {
     final fraction = max > 0
         ? (position.inMilliseconds / max).clamp(0.0, 1.0)
         : 0.0;
+    // Position/durée réelles annoncées au lecteur d'écran (relecture T3 :
+    // un libellé statique ne disait pas où en était la lecture). Durée
+    // inconnue → aucune valeur : une durée fabriquée mentirait.
+    final announced = duration == null
+        ? ''
+        : '${formatClockDuration(position)} sur ${formatClockDuration(duration!)}';
     return Semantics(
       key: const Key('mini-player-progress'),
       container: true,
       label: 'Progression de la lecture',
+      value: announced,
       child: SizedBox(
         width: double.infinity,
         height: _progressHeight,

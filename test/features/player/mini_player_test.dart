@@ -12,6 +12,7 @@ import 'package:anymusic/features/player/player_controller.dart';
 import 'package:anymusic/features/player/presentation/mini_player.dart';
 import 'package:anymusic/features/player/presentation/player_screen.dart';
 import 'package:anymusic/main.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -134,6 +135,61 @@ void main() {
     expect(t.takeException(), isNull);
   });
 
+  testWidgets('barre : la sémantique annonce position et durée réelles', (
+    t,
+  ) async {
+    final engine = FakePlaybackEngine();
+    final resolver = FakeStreamResolver.resolving(kFakeStream);
+    await t.pumpWidget(_harness(engine, resolver));
+    await _startPlaying(t);
+
+    engine.emitPosition(const Duration(seconds: 143));
+    engine.emitDuration(const Duration(seconds: 286));
+    await t.pump();
+    await t.pump();
+
+    final bar = t.getSemantics(find.byKey(const Key('mini-player-progress')));
+    expect(bar.label, 'Progression de la lecture');
+    expect(
+      bar.value,
+      '2:23 sur 4:46',
+      reason: 'la barre du mini-lecteur annonce la position et la durée '
+          '(relecture T3 : le lecteur d’écran n’avait qu’un libellé statique)',
+    );
+    expect(t.takeException(), isNull);
+  });
+
+  testWidgets('barre : durée inconnue → aucune durée annoncée (jamais '
+      'inventée)', (t) async {
+    const songWithoutDuration = Song(
+      id: 'no-duration',
+      title: 'Sans durée',
+      artists: ['Inconnu'],
+    );
+    final engine = FakePlaybackEngine();
+    final resolver = FakeStreamResolver.resolving(kFakeStream);
+    await t.pumpWidget(_harness(engine, resolver));
+    final container = ProviderScope.containerOf(
+      t.element(find.byType(MiniPlayer)),
+    );
+    await container.read(playerControllerProvider.notifier).playSong(
+      songWithoutDuration,
+    );
+    engine.emitProcessingState(PlaybackProcessingState.ready);
+    engine.emitPlaying(true);
+    await t.pump();
+
+    final bar = t.getSemantics(find.byKey(const Key('mini-player-progress')));
+    expect(bar.label, 'Progression de la lecture');
+    expect(
+      bar.value,
+      isEmpty,
+      reason: 'durée inconnue : rien n’est annoncé, une durée fabriquée '
+          'mentirait sur l’avancement',
+    );
+    expect(t.takeException(), isNull);
+  });
+
   testWidgets('aucun contrôle réservé au lecteur complet', (t) async {
     final engine = FakePlaybackEngine();
     final resolver = FakeStreamResolver.resolving(kFakeStream);
@@ -226,6 +282,35 @@ void main() {
       expect(t.takeException(), isNull, reason: 'aucun débordement ni exception');
     });
   }
+
+  testWidgets('sous Windows : cible play/pause ≥ 44 px (densité compacte)', (
+    t,
+  ) async {
+    // Même condition que le round de fix T5 : la densité compacte desktop
+    // rabaisse un `minimumSize` de 48 px à 40 px mesurés — sous Android le
+    // thème imposerait déjà `padded` et masquerait la régression.
+    debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+    try {
+      final engine = FakePlaybackEngine();
+      final resolver = FakeStreamResolver.resolving(kFakeStream);
+      await t.pumpWidget(_harness(engine, resolver));
+      await _startPlaying(t);
+
+      expect(
+        t.getSize(find.byKey(const Key('mini-player-play-toggle'))).shortestSide,
+        greaterThanOrEqualTo(44),
+        reason: 'bouton play/pause ≥ 44 px sous Windows',
+      );
+      expect(
+        t.getSize(find.byKey(const Key('mini-player-open'))).height,
+        greaterThanOrEqualTo(44),
+        reason: 'cible d’ouverture ≥ 44 px sous Windows',
+      );
+      expect(t.takeException(), isNull);
+    } finally {
+      debugDefaultTargetPlatformOverride = null;
+    }
+  });
 
   testWidgets('reduced motion : aucune animation en attente', (t) async {
     final engine = FakePlaybackEngine();

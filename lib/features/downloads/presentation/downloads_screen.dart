@@ -5,7 +5,9 @@
 /// disque fait foi), l'espace affiché est celui mesuré ([DownloadsState
 /// .bytesUsed], `null` → « — », jamais deviné), et la suppression passe par
 /// le contrôleur. Un dépôt vide est un **état vide explicite** ([StateView
-/// .empty]) — aucun contenu inventé.
+/// .empty]) — aucun contenu inventé — et tout échec global de gestion
+/// est rendu en bandeau ([FailureBanner], homogène avec les playlists),
+/// jamais silencieux.
 ///
 /// Sémantique et cibles : chaque suppression est un rôle `button` avec
 /// libellé « action + morceau », cible ≥ 44 px ; largeurs 360 / 800 / 1440
@@ -19,6 +21,7 @@ import 'package:anymusic/core/theme/app_tokens.dart';
 import 'package:anymusic/domain/repositories/download_repository.dart';
 import 'package:anymusic/features/downloads/downloads_controller.dart';
 import 'package:anymusic/features/downloads/presentation/download_messages.dart';
+import 'package:anymusic/shared/widgets/failure_banner.dart';
 import 'package:anymusic/shared/widgets/state_view.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -56,6 +59,27 @@ class _DownloadsScreenState extends ConsumerState<DownloadsScreen> {
           onRefresh: notifier.load,
           child: CustomScrollView(
             slivers: [
+              // Échec global de gestion rendu dès qu'une liste est affichée
+              // (retrait raté…) : homogénéité avec le bandeau des playlists —
+              // jamais d'échec silencieux. En dépôt vide, c'est
+              // l'erreur pleine page ci-dessous qui porte le message (aucun
+              // doublon).
+              if (state.failure != null && state.tracks.isNotEmpty)
+                SliverToBoxAdapter(
+                  child: Padding(
+                    padding: EdgeInsets.fromLTRB(
+                      tokens.spaceMd,
+                      tokens.spaceMd,
+                      tokens.spaceMd,
+                      0,
+                    ),
+                    child: FailureBanner(
+                      key: const Key('downloads-failure'),
+                      message: downloadErrorMessage(state.failure!),
+                      messageKey: const Key('downloads-failure-message'),
+                    ),
+                  ),
+                ),
               // Espace utilisé : la valeur mesurée, jamais estimée ; `null`
               // (pas encore lu) affiche « — » plutôt que zéro inventé.
               SliverToBoxAdapter(
@@ -146,6 +170,11 @@ class _DownloadedTrackTile extends ConsumerWidget {
           child: IconButton(
             key: const Key('downloads-remove'),
             tooltip: 'Supprimer le téléchargement',
+            style: IconButton.styleFrom(
+              // Plancher de cible ≥ 44 px sous Windows (densité compacte).
+              minimumSize: const Size(44, 44),
+              visualDensity: VisualDensity.standard,
+            ),
             onPressed: () => ref
                 .read(downloadsControllerProvider.notifier)
                 .removeDownload(track.id),

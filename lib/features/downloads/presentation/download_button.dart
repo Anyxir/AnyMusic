@@ -79,6 +79,11 @@ class DownloadButton extends ConsumerWidget {
                 child: IconButton(
                   key: const Key('download-remove'),
                   tooltip: 'Supprimer le téléchargement',
+                  style: IconButton.styleFrom(
+                    // Plancher ≥ 44 px sous Windows (densité compacte).
+                    minimumSize: const Size(44, 44),
+                    visualDensity: VisualDensity.standard,
+                  ),
                   onPressed: () => ref
                       .read(downloadsControllerProvider.notifier)
                       .removeDownload(song.id),
@@ -157,6 +162,11 @@ class _DownloadAction extends StatelessWidget {
               onPressed: onPressed,
               style: TextButton.styleFrom(
                 minimumSize: const Size(44, 44),
+                // Plancher de cible : sous Windows la densité compacte
+                // (−8 px) rabaisserait un simple `minimumSize` à 36 px
+                // (mesuré en rouge, relecture T5) — la densité standard
+                // accompagne donc le plancher, comme en playlists.
+                visualDensity: VisualDensity.standard,
                 foregroundColor: tokens.goldAccent,
               ),
               child: Row(

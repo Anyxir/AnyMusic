@@ -96,9 +96,12 @@ class _NameDialogState<T> extends State<_NameDialog<T>> {
     final textTheme = Theme.of(context).textTheme;
 
     // Plancher de cible 44 px : même discipline que le bouton de
-    // téléchargement (accessibilité, pas un jeton de design).
+    // téléchargement (accessibilité, pas un jeton de design). La densité
+    // standard accompagne le `minimumSize` : sous Windows, la densité
+    // compacte (−8 px) le rabaisserait à 36 px mesurés (rouge du round T6).
     final buttonStyle = TextButton.styleFrom(
       minimumSize: const Size(44, 44),
+      visualDensity: VisualDensity.standard,
       foregroundColor: tokens.goldAccent,
     );
 

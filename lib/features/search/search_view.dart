@@ -24,6 +24,7 @@ import 'package:anymusic/core/theme/app_tokens.dart';
 import 'package:anymusic/domain/models/song.dart';
 import 'package:anymusic/features/player/player_controller.dart';
 import 'package:anymusic/features/search/search_controller.dart';
+import 'package:anymusic/shared/formats/clock_format.dart';
 import 'package:anymusic/shared/widgets/state_view.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -159,12 +160,10 @@ class _SongTile extends StatelessWidget {
   }
 }
 
-/// Durée `286 s` → `'4:46'` (affichage seul, aucune logique métier).
-String _formatDuration(int totalSeconds) {
-  final minutes = totalSeconds ~/ 60;
-  final seconds = (totalSeconds % 60).toString().padLeft(2, '0');
-  return '$minutes:$seconds';
-}
+/// Durée `286 s` → `'4:46'` (affichage seul) — alias de test de
+/// [formatClockDuration], la source unique du format `m:ss`.
+String _formatDuration(int totalSeconds) =>
+    formatClockDuration(Duration(seconds: totalSeconds));
 
 /// Message d'erreur lisible pour un échec typé ; repli générique pour tout
 /// objet non classé — le code du `Failure` n'est jamais inventé ni caché.

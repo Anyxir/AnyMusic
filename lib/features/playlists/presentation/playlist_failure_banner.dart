@@ -1,5 +1,6 @@
 /// Bandeau d'échec de la feature playlists (Phase D, tâche 5 — relecture :
-/// « `state.failure` publié mais jamais rendu »).
+/// « `state.failure` publié mais jamais rendu » ; tâche 6 : délégué au
+/// composant partagé [FailureBanner] pour l'homogénéité entre écrans).
 ///
 /// Le contrôleur publie le dernier échec typé (CRUD, entrées, lecture) ;
 /// sans rendu, une suppression ou un réordonnancement qui échoue serait
@@ -10,8 +11,8 @@
 library;
 
 import 'package:anymusic/core/errors/failures.dart';
-import 'package:anymusic/core/theme/app_tokens.dart';
 import 'package:anymusic/features/playlists/presentation/playlist_messages.dart';
+import 'package:anymusic/shared/widgets/failure_banner.dart';
 import 'package:flutter/material.dart';
 
 /// Échec [failure] rendu au-dessus du contenu des écrans playlists.
@@ -25,31 +26,9 @@ class PlaylistFailureBanner extends StatelessWidget {
   final Failure failure;
 
   @override
-  Widget build(BuildContext context) {
-    final tokens = AnymusicTokens.of(context);
-    final textTheme = Theme.of(context).textTheme;
-
-    return Card(
-      key: const Key('playlists-failure'),
-      color: tokens.surfaceGlass,
-      child: Padding(
-        padding: EdgeInsets.all(tokens.spaceSm),
-        child: Row(
-          children: [
-            Icon(Icons.error_outline, color: tokens.errorColor),
-            SizedBox(width: tokens.spaceSm),
-            Expanded(
-              child: Text(
-                playlistErrorMessage(failure),
-                key: const Key('playlists-failure-message'),
-                style: textTheme.bodyMedium?.copyWith(
-                  color: tokens.errorColor,
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
+  Widget build(BuildContext context) => FailureBanner(
+    key: const Key('playlists-failure'),
+    message: playlistErrorMessage(failure),
+    messageKey: const Key('playlists-failure-message'),
+  );
 }

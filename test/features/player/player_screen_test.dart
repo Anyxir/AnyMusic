@@ -12,6 +12,7 @@ import 'package:anymusic/domain/models/song.dart';
 import 'package:anymusic/domain/repositories/stream_resolver.dart';
 import 'package:anymusic/features/player/player_controller.dart';
 import 'package:anymusic/features/player/presentation/player_screen.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -185,7 +186,7 @@ void main() {
     expect(button.onPressed, isNull, reason: 'lecture désactivée en échec');
 
     // Réessai : la résolution est relancée (une seconde tentative réelle).
-    await t.tap(find.text('Retry'));
+    await t.tap(find.text('Réessayer'));
     await t.pump();
     expect(f.resolver.resolved, hasLength(2));
     expect(t.takeException(), isNull);
@@ -256,6 +257,29 @@ void main() {
       expect(t.takeException(), isNull);
     });
   }
+
+  testWidgets('sous Windows : cible play/pause ≥ 44 px (densité compacte)', (
+    t,
+  ) async {
+    // Même condition que le round de fix T5 : la densité compacte desktop
+    // rabaisse un `minimumSize` de 48 px à 40 px mesurés — sous Android le
+    // thème imposerait déjà `padded` et masquerait la régression.
+    debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+    try {
+      final f = _fakes();
+      await t.pumpWidget(_harness(f.engine, f.resolver));
+      await _startPlaying(t);
+
+      expect(
+        t.getSize(find.byKey(const Key('player-play-toggle'))).shortestSide,
+        greaterThanOrEqualTo(44),
+        reason: 'bouton play/pause ≥ 44 px sous Windows',
+      );
+      expect(t.takeException(), isNull);
+    } finally {
+      debugDefaultTargetPlatformOverride = null;
+    }
+  });
 
   testWidgets('reduced motion : chargement statique, zéro animation en attente', (
     t,

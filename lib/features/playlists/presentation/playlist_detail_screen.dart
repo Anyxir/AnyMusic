@@ -29,6 +29,15 @@ import 'package:anymusic/shared/widgets/state_view.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+/// Plancher de cible ≥ 44 px pour les icônes du détail : sous Windows la
+/// densité compacte (−8 px) réduit une icône nue à 40 px mesurés (rouge du
+/// round T6) — `minimumSize` + densité standard tiennent le plancher sur
+/// toutes les plateformes (pattern du fix-round T5).
+final ButtonStyle _iconButtonTargetStyle = IconButton.styleFrom(
+  minimumSize: const Size(44, 44),
+  visualDensity: VisualDensity.standard,
+);
+
 /// Détail de la playlist [playlistId].
 class PlaylistDetailScreen extends ConsumerWidget {
   const PlaylistDetailScreen({super.key, required this.playlistId});
@@ -54,6 +63,7 @@ class PlaylistDetailScreen extends ConsumerWidget {
               child: IconButton(
                 key: const Key('playlist-detail-rename'),
                 tooltip: 'Renommer la playlist',
+                style: _iconButtonTargetStyle,
                 onPressed: () => _rename(context, ref, playlist),
                 icon: Icon(Icons.edit_outlined, color: tokens.textSecondary),
               ),
@@ -64,6 +74,7 @@ class PlaylistDetailScreen extends ConsumerWidget {
               child: IconButton(
                 key: const Key('playlist-detail-delete'),
                 tooltip: 'Supprimer la playlist',
+                style: _iconButtonTargetStyle,
                 onPressed: () => _delete(context, ref),
                 icon: Icon(Icons.delete_outline, color: tokens.errorColor),
               ),
@@ -261,6 +272,7 @@ class PlaylistSongTile extends ConsumerWidget {
                   label: 'Jouer ${song.title}',
                   child: IconButton(
                     tooltip: 'Jouer ${song.title}',
+                    style: _iconButtonTargetStyle,
                     onPressed: () =>
                         notifier.playPlaylist(playlistId, startIndex: position),
                     icon: Icon(Icons.play_arrow, color: tokens.goldAccent),
@@ -301,6 +313,7 @@ class PlaylistSongTile extends ConsumerWidget {
                     tooltip: isFirst
                         ? 'Déjà en tête de playlist'
                         : 'Monter dans la playlist',
+                    style: _iconButtonTargetStyle,
                     onPressed: isFirst
                         ? null
                         : () => notifier.reorder(
@@ -322,6 +335,7 @@ class PlaylistSongTile extends ConsumerWidget {
                     tooltip: isLast
                         ? 'Déjà en fin de playlist'
                         : 'Descendre dans la playlist',
+                    style: _iconButtonTargetStyle,
                     onPressed: isLast
                         ? null
                         : () => notifier.reorder(
@@ -341,6 +355,7 @@ class PlaylistSongTile extends ConsumerWidget {
                   label: 'Retirer ${song.title}',
                   child: IconButton(
                     tooltip: 'Retirer de la playlist',
+                    style: _iconButtonTargetStyle,
                     onPressed: () => notifier.removeSong(playlistId, song.id),
                     icon: Icon(Icons.close, color: tokens.errorColor),
                   ),

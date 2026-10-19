@@ -14,6 +14,7 @@ import 'package:anymusic/domain/repositories/download_repository.dart';
 import 'package:anymusic/features/downloads/downloads_controller.dart';
 import 'package:anymusic/features/downloads/presentation/download_button.dart';
 import 'package:anymusic/features/downloads/presentation/downloads_screen.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -138,6 +139,44 @@ void main() {
       });
     }
 
+    testWidgets('sous Windows : cibles ≥ 44 px (bouton et suppressions)', (t) async {
+      // Condition de production visée (relecture T5, mineur #6) : sous
+      // Windows la densité compacte rabaisse un `minimumSize` de 44 px à
+      // 36 px mesurés — sous Android (défaut des tests) le thème imposerait
+      // déjà `padded` et masquerait la régression.
+      debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+      try {
+        // État idle : le bouton « Télécharger ».
+        await t.pumpWidget(
+          _harness(FakeDownloadRepository(), const DownloadButton(song: kSong)),
+        );
+        expect(
+          t.getSize(find.byKey(const Key('download-button'))).shortestSide,
+          greaterThanOrEqualTo(44),
+          reason: 'cible ≥ 44 px sous Windows (densité compacte)',
+        );
+
+        // État téléchargé : la suppression.
+        final repository = FakeDownloadRepository()..tracks = const [kTrack];
+        await t.pumpWidget(
+          _harness(repository, const DownloadButton(song: kSong, showRemove: true)),
+        );
+        final container = ProviderScope.containerOf(
+          t.element(find.byType(DownloadButton)),
+        );
+        await container.read(downloadsControllerProvider.notifier).load();
+        await t.pump();
+        expect(
+          t.getSize(find.byKey(const Key('download-remove'))).shortestSide,
+          greaterThanOrEqualTo(44),
+          reason: 'suppression ≥ 44 px sous Windows',
+        );
+        expect(t.takeException(), isNull);
+      } finally {
+        debugDefaultTargetPlatformOverride = null;
+      }
+    });
+
     testWidgets('reduced motion : aucune animation en attente', (t) async {
       await t.pumpWidget(
         _harness(
@@ -188,6 +227,59 @@ void main() {
       expect(repository.removes, [kTrack.id]);
       expect(find.byKey(const Key('downloads-empty')), findsOneWidget,
           reason: 'retrait → état vide explicite');
+      expect(t.takeException(), isNull);
+    });
+
+    testWidgets('sous Windows : suppression de la liste ≥ 44 px', (t) async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+      try {
+        final repository = FakeDownloadRepository()..tracks = const [kTrack];
+        await t.pumpWidget(_harness(repository, const DownloadsScreen()));
+        final container = ProviderScope.containerOf(
+          t.element(find.byType(DownloadsScreen)),
+        );
+        await container.read(downloadsControllerProvider.notifier).load();
+        await t.pump();
+
+        expect(
+          t.getSize(find.byKey(const Key('downloads-remove'))).shortestSide,
+          greaterThanOrEqualTo(44),
+          reason: 'suppression de la carte ≥ 44 px sous Windows',
+        );
+        expect(t.takeException(), isNull);
+      } finally {
+        debugDefaultTargetPlatformOverride = null;
+      }
+    });
+
+    testWidgets('échec de suppression : rendu en bandeau, jamais silencieux', (
+      t,
+    ) async {
+      // Relecture T5 (important #4) étendue aux téléchargements par
+      // homogénéité : le contrôleur publie un échec global de gestion dont
+      // la liste reste intacte — sans bandeau, ce retrait raté serait
+      // silencieux, alors que les playlists rendent déjà le leur.
+      final repository = FakeDownloadRepository()
+        ..tracks = const [kTrack]
+        ..onRemove = (_) => const Err<bool, Failure>(
+          DownloadFailure(DownloadFailureReason.storage),
+        );
+      await t.pumpWidget(_harness(repository, const DownloadsScreen()));
+      final container = ProviderScope.containerOf(
+        t.element(find.byType(DownloadsScreen)),
+      );
+      await container.read(downloadsControllerProvider.notifier).load();
+      await t.pump();
+
+      await t.tap(find.byKey(const Key('downloads-remove')));
+      await t.pumpAndSettle();
+
+      expect(find.byKey(const Key('downloads-item')), findsOneWidget,
+          reason: 'un échec de retrait ne masque pas la liste');
+      expect(find.byKey(const Key('downloads-failure')), findsOneWidget,
+          reason: 'échec rendu en bandeau, jamais silencieux');
+      expect(find.textContaining('stockage'), findsWidgets,
+          reason: 'message lisible issu de la table de la feature');
       expect(t.takeException(), isNull);
     });
 

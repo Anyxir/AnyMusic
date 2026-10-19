@@ -18,7 +18,7 @@ class NotFoundScreen extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             // Pas de onRetry : la seule action honnête ici est le retour.
-            const StateView.error(message: 'Page not found'),
+            const StateView.error(message: 'Page introuvable'),
             SizedBox(height: tokens.spaceMd),
             Semantics(
               button: true,

@@ -63,9 +63,10 @@ class StateView extends StatelessWidget {
   final String? actionLabel;
 
   /// Seule copie écrite en dur du composant : libellé de repli du bouton de
-  /// nouvelle tentative, à emmener dans la table de chaînes dès que l'app est
-  /// localisée.
-  static const String _retryLabel = 'Retry';
+  /// nouvelle tentative, en français comme le reste de l'app (« Réessayer »,
+  /// même terme que les téléchargements) — à emmener dans la table de
+  /// chaînes dès que l'app est localisée.
+  static const String _retryLabel = 'Réessayer';
 
   final _StateViewKind _kind;
 

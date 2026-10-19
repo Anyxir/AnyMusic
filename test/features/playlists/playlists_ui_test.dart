@@ -438,6 +438,66 @@ void main() {
       }
     });
 
+    uiTest('sous Windows : actions du détail, de la liste et dialogue ≥ 44 px', (
+      t,
+    ) async {
+      // Relecture T5 (mineur #6) étendue à toutes les cibles restantes :
+      // icônes de la liste, actions de morceau du détail, boutons du dialogue
+      // et FAB — sous Windows la densité compacte réduit les cibles non
+      // protégées ; sous Android le thème imposerait déjà `padded`.
+      debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+      try {
+        await t.pumpWidget(_harness(const PlaylistsScreen()));
+        await _flush(t);
+
+        expect(
+          t.getSize(find.byKey(const Key('playlists-create'))).shortestSide,
+          greaterThanOrEqualTo(44),
+          reason: 'FAB de création ≥ 44 px sous Windows',
+        );
+
+        await _seed(t, 'Route', const [kSongA, kSongB]);
+        for (final key in const ['playlist-rename', 'playlist-delete']) {
+          expect(
+            t.getSize(find.byKey(Key(key))).shortestSide,
+            greaterThanOrEqualTo(44),
+            reason: '$key ≥ 44 px sous Windows',
+          );
+        }
+
+        await t.tap(find.text('Route'));
+        await t.pumpAndSettle();
+        for (final key in const [
+          'song-play',
+          'song-up',
+          'song-down',
+          'song-remove',
+        ]) {
+          expect(
+            t.getSize(find.byKey(Key(key)).first).shortestSide,
+            greaterThanOrEqualTo(44),
+            reason: '$key ≥ 44 px sous Windows',
+          );
+        }
+
+        await t.tap(find.byKey(const Key('playlist-detail-rename')));
+        await t.pumpAndSettle();
+        for (final key in const [
+          'playlist-name-cancel',
+          'playlist-name-confirm',
+        ]) {
+          expect(
+            t.getSize(find.byKey(Key(key))).shortestSide,
+            greaterThanOrEqualTo(44),
+            reason: '$key ≥ 44 px sous Windows',
+          );
+        }
+        expect(t.takeException(), isNull);
+      } finally {
+        debugDefaultTargetPlatformOverride = null;
+      }
+    });
+
     uiTest('échec du dépôt rendu sur le détail puis sur la liste', (t) async {
       await t.pumpWidget(_harness(const PlaylistsScreen()));
       await _flush(t);
@@ -649,6 +709,65 @@ void main() {
         'song-b',
       ], reason: 'le morceau choisi est entré dans la playlist');
       expect(t.takeException(), isNull);
+    });
+
+    uiTest('feuille « ajouter » sans débordement à 360 px, liste longue', (
+      t,
+    ) async {
+      // 20 playlists vides : à 360×640 la feuille (bornée en hauteur par
+      // Material 3) déborde tant que la liste de choix n'est pas
+      // défilante — rouge honnête (RenderFlex overflow).
+      t.view.physicalSize = const Size(360, 640);
+      t.view.devicePixelRatio = 1;
+      addTearDown(t.view.reset);
+      await t.pumpWidget(_harness(const PlaylistsScreen()));
+      await _flush(t);
+      final container = _container(t, find.byKey(const Key('playlists-screen')));
+      final notifier = container.read(playlistsControllerProvider.notifier);
+      for (var i = 0; i < 20; i++) {
+        await notifier.create('Playlist $i');
+      }
+      await _flush(t);
+
+      final context = t.element(find.byKey(const Key('playlists-screen')));
+      showAddToPlaylistSheet(context, song: kSongB);
+      await t.pumpAndSettle();
+
+      expect(find.byKey(const Key('add-to-playlist-sheet')), findsOneWidget);
+      expect(t.takeException(), isNull,
+          reason: 'liste longue : la feuille défile, jamais de débordement');
+    });
+
+    uiTest('feuille « ajouter depuis le lecteur » sans débordement à 360 px', (
+      t,
+    ) async {
+      // File de 20 morceaux vers une playlist vide : même garde que la
+      // feuille précédente, même composant de ligne.
+      t.view.physicalSize = const Size(360, 640);
+      t.view.devicePixelRatio = 1;
+      addTearDown(t.view.reset);
+      await t.pumpWidget(_harness(const PlaylistsScreen()));
+      await _flush(t);
+      await _createThroughDialog(t, 'Route');
+      await t.tap(find.text('Route'));
+      await t.pumpAndSettle();
+
+      final container = _container(
+        t,
+        find.byKey(const Key('playlist-detail-screen')),
+      );
+      await container.read(playerControllerProvider.notifier).setQueue([
+        for (var i = 0; i < 20; i++)
+          Song(id: 'song-$i', title: 'Morceau $i', artists: ['Artiste']),
+      ]);
+      await _flush(t);
+
+      await t.tap(find.byKey(const Key('playlist-add-from-player')));
+      await t.pumpAndSettle();
+
+      expect(find.byKey(const Key('add-to-playlist-sheet')), findsOneWidget);
+      expect(t.takeException(), isNull,
+          reason: 'file longue : la feuille défile, jamais de débordement');
     });
   });
 }

@@ -25,6 +25,15 @@ import 'package:anymusic/shared/widgets/state_view.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+/// Plancher de cible ≥ 44 px pour les icônes de la liste des playlists : sous
+/// Windows la densité compacte (−8 px) réduit une icône nue à 40 px mesurés
+/// (rouge du round T6) — `minimumSize` + densité standard tiennent le
+/// plancher sur toutes les plateformes (pattern du fix-round T5).
+final ButtonStyle _iconButtonTargetStyle = IconButton.styleFrom(
+  minimumSize: const Size(44, 44),
+  visualDensity: VisualDensity.standard,
+);
+
 /// Écran de liste — première branche de la feature playlists.
 class PlaylistsScreen extends ConsumerWidget {
   const PlaylistsScreen({super.key});
@@ -212,6 +221,7 @@ class PlaylistTile extends StatelessWidget {
                 label: 'Renommer la playlist ${playlist.name}',
                 child: IconButton(
                   tooltip: 'Renommer la playlist',
+                  style: _iconButtonTargetStyle,
                   onPressed: onRename,
                   icon: Icon(Icons.edit_outlined, color: tokens.textSecondary),
                 ),
@@ -222,6 +232,7 @@ class PlaylistTile extends StatelessWidget {
                 label: 'Supprimer la playlist ${playlist.name}',
                 child: IconButton(
                   tooltip: 'Supprimer la playlist',
+                  style: _iconButtonTargetStyle,
                   onPressed: onDelete,
                   icon: Icon(Icons.delete_outline, color: tokens.errorColor),
                 ),

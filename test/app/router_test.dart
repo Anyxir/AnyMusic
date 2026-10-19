@@ -21,7 +21,7 @@ void main() {
 
   testWidgets('route inconnue -> 404 lisible + retour accueil', (t) async {
     await t.pumpWidget(appAt('/route-inconnue'));
-    expect(find.text('Page not found'), findsOneWidget);
+    expect(find.text('Page introuvable'), findsOneWidget);
     await t.tap(find.byKey(const Key('back-home')));
     await t.pumpAndSettle();
     expect(find.byType(HomeScreen), findsOneWidget);

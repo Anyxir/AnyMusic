@@ -94,7 +94,8 @@ class AppShell extends StatelessWidget {
                     )
                   : content,
             ),
-            // Null-aware element : `null` aujourd'hui, donc rien n'est peint.
+    // Null-aware element : sans mini-lecteur monté (`bottomSlot` nul),
+    // rien n'est peint ici — aucun faux contrôle au-dessus de la barre.
             ?bottomSlot,
           ],
         ),

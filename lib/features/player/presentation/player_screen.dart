@@ -19,6 +19,7 @@ import 'package:anymusic/core/theme/app_tokens.dart';
 import 'package:anymusic/domain/models/player_state.dart';
 import 'package:anymusic/domain/models/song.dart';
 import 'package:anymusic/features/player/player_controller.dart';
+import 'package:anymusic/shared/formats/clock_format.dart';
 import 'package:anymusic/shared/widgets/glass_surface.dart';
 import 'package:anymusic/shared/widgets/state_view.dart';
 import 'package:flutter/material.dart';
@@ -330,14 +331,11 @@ class _PlayPauseButton extends StatelessWidget {
   }
 }
 
-/// Durée `286 s` → `'4:46'` (affichage seul, même motif que la Recherche).
+/// Durée `286 s` → `'4:46'` (affichage seul) — alias de test de
+/// [formatClockDuration], la source unique du format `m:ss` partagé par la
+/// Recherche, le lecteur complet et le mini-lecteur.
 @visibleForTesting
-String formatPlayerDuration(Duration duration) {
-  final totalSeconds = duration.inSeconds;
-  final minutes = totalSeconds ~/ 60;
-  final seconds = (totalSeconds % 60).toString().padLeft(2, '0');
-  return '$minutes:$seconds';
-}
+String formatPlayerDuration(Duration duration) => formatClockDuration(duration);
 
 /// Message d'erreur lisible pour un échec de lecture ou de résolution — la
 /// table dédiée du lecteur (comme `searchErrorMessage` pour la Recherche) :

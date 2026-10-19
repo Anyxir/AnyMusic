@@ -78,18 +78,32 @@ class AddToPlaylistSheet extends ConsumerWidget {
                     'morceaux.',
               )
             else
-              for (final playlist in state.playlists)
-                _PlaylistChoiceTile(
-                  title: playlist.name,
-                  trailingLabel:
-                      playlist.songs.any((s) => s.id == song.id)
-                          ? 'Déjà dans cette playlist'
-                          : null,
-                  onTap: () async {
-                    await notifier.addSong(playlist.id, song);
-                    if (context.mounted) Navigator.of(context).pop();
-                  },
+              Flexible(
+                // La feuille est bornée en hauteur (Material 3) : au-delà
+                // d'une dizaine de lignes, la liste de choix débordait à
+                // 360×640 (rouge du round T6) — elle défile désormais, sans
+                // changer la composition du reste de la feuille.
+                child: SingleChildScrollView(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      for (final playlist in state.playlists)
+                        _PlaylistChoiceTile(
+                          title: playlist.name,
+                          trailingLabel:
+                              playlist.songs.any((s) => s.id == song.id)
+                                  ? 'Déjà dans cette playlist'
+                                  : null,
+                          onTap: () async {
+                            await notifier.addSong(playlist.id, song);
+                            if (context.mounted) Navigator.of(context).pop();
+                          },
+                        ),
+                    ],
+                  ),
                 ),
+              ),
           ],
         ),
       ),
@@ -144,15 +158,27 @@ class AddFromPlayerSheet extends ConsumerWidget {
                     'présents dans cette playlist.',
               )
             else
-              for (final song in candidates)
-                _PlaylistChoiceTile(
-                  title: song.title,
-                  subtitleLabel: song.artists.join(', '),
-                  onTap: () async {
-                    await notifier.addSong(playlistId, song);
-                    if (context.mounted) Navigator.of(context).pop();
-                  },
+              Flexible(
+                // Même discipline que la feuille de choix : la file longue
+                // défile, jamais de débordement à 360×640 (rouge T6).
+                child: SingleChildScrollView(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      for (final song in candidates)
+                        _PlaylistChoiceTile(
+                          title: song.title,
+                          subtitleLabel: song.artists.join(', '),
+                          onTap: () async {
+                            await notifier.addSong(playlistId, song);
+                            if (context.mounted) Navigator.of(context).pop();
+                          },
+                        ),
+                    ],
+                  ),
                 ),
+              ),
           ],
         ),
       ),

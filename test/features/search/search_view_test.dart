@@ -110,7 +110,7 @@ void main() {
     expect(find.byKey(const Key('search-error')), findsOneWidget);
     expect(find.textContaining('Aucune connexion'), findsOneWidget);
 
-    await t.tap(find.text('Retry'));
+    await t.tap(find.text('Réessayer'));
     await t.pump();
     await t.pump(_debounce);
     expect(
@@ -172,6 +172,43 @@ void main() {
     expect(find.byType(ListTile), findsNothing);
     expect(fake.queries, isEmpty, reason: 'aucun appel réseau à l\'ouverture');
     expect(t.takeException(), isNull);
+  });
+
+  testWidgets('360 / 800 / 1440 px : la vue de recherche ne déborde pas', (
+    t,
+  ) async {
+    // Couverture ajoutée au polish T6 : la Recherche était le seul écran du
+    // périmètre sans test de largeur (les autres en avaient un depuis leurs
+    // tâches). Titres volontairement longs pour éprouver les lignes.
+    for (final width in const [360.0, 800.0, 1440.0]) {
+      t.view.physicalSize = Size(width, 900);
+      t.view.devicePixelRatio = 1.0;
+      addTearDown(t.view.reset);
+
+      final fake = _FakeCatalogRepository();
+      await t.pumpWidget(_harness(fake));
+      await t.enterText(find.byKey(const Key('search-field')), 'adele');
+      await t.pump(_debounce);
+      fake.completeLast(
+        Ok(_page([
+          const Song(
+            id: 'long-title',
+            title: 'Un morceau au titre délibérément long pour éprouver la mise en page',
+            artists: ['Adele', 'Et un second artiste tout aussi long'],
+          ),
+          _skyfall,
+        ])),
+      );
+      await t.pumpAndSettle();
+
+      expect(find.text('Skyfall'), findsOneWidget);
+      expect(
+        t.takeException(),
+        isNull,
+        reason: 'largeur $width : aucun débordement',
+      );
+      await t.pumpWidget(const SizedBox.shrink());
+    }
   });
 
   testWidgets('champ de recherche : cible tactile >= 44 px et sémantique', (
