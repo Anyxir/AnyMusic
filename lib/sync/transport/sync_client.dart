@@ -27,8 +27,9 @@ class SyncClient {
   /// Crée un client pointant vers [baseUrl] (ex. `http://192.168.1.42:8899`).
   ///
   /// [deviceId] : identifiant de cet appareil (envoyé en header `x-device-id`).
-  /// [connectTimeout] : timeout connexion (défaut 2s).
-  /// [receiveTimeout] : timeout réception (défaut 1.5s).
+  /// [connectTimeout] : timeout connexion (défaut 2 s).
+  /// [receiveTimeout] : timeout réception (défaut 10 s — le pair écrit les
+  /// opérations dans SQLite avant de répondre).
   SyncClient({
     required this.baseUrl,
     required this.deviceId,
@@ -207,7 +208,11 @@ class SyncClient {
             SyncValidationFailure('full_sync_response_not_an_object'),
           );
         }
-        return Ok(FullSyncResponse.fromJson(data.cast<String, Object?>()));
+        try {
+          return Ok(FullSyncResponse.fromJson(data.cast<String, Object?>()));
+        } catch (e) {
+          return Err(SyncValidationFailure('full_sync_invalid: $e'));
+        }
       }
       if (response.statusCode == 403) {
         return Err(const SyncTransportFailure('device_not_trusted'));

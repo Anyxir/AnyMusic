@@ -199,8 +199,14 @@ class SyncStatusController extends Notifier<SyncStatusState> {
     await config.setEnabled(value);
     ref.invalidate(syncConfigProvider);
     if (value) {
-      // Démarre le serveur sans bloquer l'UI.
-      unawaited(ref.read(syncServerProvider.future));
+      // Démarre le serveur sans bloquer l'UI. L'échec reste visible via
+      // `syncServerProvider` (l'écran l'affiche) ; cette lecture
+      // fire-and-forget ne doit pas produire d'erreur asynchrone non gérée.
+      unawaited(
+        ref
+            .read(syncServerProvider.future)
+            .then<void>((_) {}, onError: (Object _) {}),
+      );
     }
   }
 
