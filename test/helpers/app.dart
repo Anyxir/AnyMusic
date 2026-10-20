@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:anymusic/app/composition.dart';
 import 'package:anymusic/core/theme/anymusic_theme.dart';
+import 'package:anymusic/core/theme/glass_theme.dart';
 import 'package:anymusic/data/local/app_database.dart';
 import 'package:anymusic/data/local/connection.dart';
 import 'package:anymusic/data/remote/listenfree_api_client.dart';
@@ -12,6 +13,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../features/player/fake_playback_engine.dart';
@@ -52,17 +54,35 @@ Widget _withPlayerComposition(Widget child) {
   // tests, donc aucun socket n'est ouvert ; les valeurs ne fuient pas entre
   // tests (chaque harnais les réinitialise).
   SharedPreferences.setMockInitialValues({});
-  return ProviderScope(
-    overrides: [
-      playbackEngineProvider.overrideWithValue(FakePlaybackEngine()),
-      ...downloads.overrides,
-      ...playlists.overrides,
-      ...buildSyncOverrides(
-        playlistRepo: playlists.playlists,
-        downloadRepo: downloads.downloads,
-      ),
-    ],
+  return _glassHarness(
+    ProviderScope(
+      overrides: [
+        playbackEngineProvider.overrideWithValue(FakePlaybackEngine()),
+        ...downloads.overrides,
+        ...playlists.overrides,
+        ...buildSyncOverrides(
+          playlistRepo: playlists.playlists,
+          downloadRepo: downloads.downloads,
+        ),
+      ],
+      child: child,
+    ),
+  );
+}
+
+/// Enveloppe Liquid Glass des harnais de test — le même `wrap` que la
+/// production ([LiquidGlassWidgets.wrap] au-dessus de `ProviderScope`, avec
+/// `brightnessResolver: Theme.maybeBrightnessOf`), mais la qualité du verre
+/// est **forcée à [GlassQuality.minimal]** : le thème de verre est construit
+/// avec `buildAnymusicGlassTheme(quality: GlassQuality.minimal)` et
+/// `minimal` n'exécute **aucun shader** (BackdropFilter seul, extension
+/// `usesAnyShader = false`). En test, aucun `FragmentShader` n'est donc
+/// compilé ni exécuté — là où la production démarre en standard.
+Widget _glassHarness(Widget child) {
+  return LiquidGlassWidgets.wrap(
     child: child,
+    theme: buildAnymusicGlassTheme(quality: GlassQuality.minimal),
+    brightnessResolver: Theme.maybeBrightnessOf,
   );
 }
 
@@ -73,18 +93,44 @@ Widget _withPlayerComposition(Widget child) {
 ///   `AnymusicTokens.of(context)` est testé contre les vrais jetons, jamais
 ///   contre un repli fabriqué pour le test. `[TextDirection.ltr]` est posé
 ///   explicitement : le rendu ne dépend jamais de la locale de la machine qui
-///   exécute les tests.
+///   exécute les tests. Ce composant est **déjà enveloppé** par le verre
+///   minimal (voir [_glassHarness]) : un composant Glass n'a donc pas besoin
+///   d'être enveloppé à la main dans le test (voir [pumpGlass] pour un
+///   montage à la main).
 /// - `app()` sans argument — l'application complète routée (shell GoRouter),
 ///   telle que lancée par `main()` (composition du lecteur et des dépôts
 ///   hors-ligne comprises), pour tester la navigation de bout en bout.
 Widget app([Widget? child]) {
   if (child != null) {
-    return MaterialApp(
-      theme: buildAnymusicTheme(AnymusicAppearance.standard),
-      home: Directionality(textDirection: TextDirection.ltr, child: child),
+    return _glassHarness(
+      MaterialApp(
+        theme: buildAnymusicTheme(AnymusicAppearance.standard),
+        home: Directionality(textDirection: TextDirection.ltr, child: child),
+      ),
     );
   }
   return _withPlayerComposition(const AnymusicApp());
+}
+
+/// Monte [widget] dans le harnais de composants en verre :
+/// `MaterialApp` thémé AnyMusic (le VRAI thème Material — la luminosité du
+/// verre est ainsi résolue `dark` par `Theme.maybeBrightnessOf`, la cascade
+/// du package plafonne le `GlassTheme`), le tout enveloppé dans
+/// `LiquidGlassWidgets.wrap` avec le thème de verre en `GlassQuality.minimal`
+/// (zéro shader — même harnais que [_glassHarness]).
+///
+/// Usage : `pumpGlass(tester, GlassScaffold(body: Text('x')))` — un
+/// `GlassScaffold` se pose directement comme contenu du `home`, sans
+/// `Scaffold` supplémentaire.
+Future<void> pumpGlass(WidgetTester tester, Widget widget) {
+  return tester.pumpWidget(
+    _glassHarness(
+      MaterialApp(
+        theme: buildAnymusicTheme(AnymusicAppearance.standard),
+        home: widget,
+      ),
+    ),
+  );
 }
 
 /// Application complète routée, démarrant sur [initialLocation] — pour tester

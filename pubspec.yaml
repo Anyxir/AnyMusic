@@ -48,6 +48,11 @@ dependencies:
   shared_preferences: ^2.5.6
   dio: ^5.11.1
   uuid: ^4.6.0
+  # Socle Liquid Glass (tâche 1, plan refonte 2026-10-20) : widgets en verre
+  # (témoin des signatures dans la source du package, pub.dev v1.14.0) +
+  # path_provider pour le stockage privé à l'application (tâche 4).
+  liquid_glass_widgets: ^1.14.0
+  path_provider: ^2.1.5
 
 dev_dependencies:
   flutter_test:

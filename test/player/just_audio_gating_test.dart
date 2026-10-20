@@ -17,8 +17,9 @@ import 'package:flutter_test/flutter_test.dart';
 
 /// Seules les dépendances de runtime autorisées (Phase A + les deux
 /// dépendances `media_kit` du moteur unique, approuvé par le
-/// commanditaire, spec §8.1/§8.3, + Phase E : UI + sync). Toute autre
-/// clé fait échouer la garde.
+/// commanditaire, spec §8.1/§8.3, + Phase E : UI + sync + Tâche 1 de la
+/// refonte Liquid Glass 2026-10-20 : `liquid_glass_widgets` et
+/// `path_provider`). Toute autre clé fait échouer la garde.
 const List<String> _allowlistedDependencies = [
   'cupertino_icons',
   'dio',
@@ -28,8 +29,10 @@ const List<String> _allowlistedDependencies = [
   'flutter_riverpod',
   'go_router',
   'http',
+  'liquid_glass_widgets',
   'media_kit',
   'media_kit_libs_audio',
+  'path_provider',
   'shared_preferences',
   'uuid',
 ];
@@ -56,6 +59,16 @@ const List<String> _allowlistedDevDependencies = [
 const Map<String, String> _approvedAudioDependencies = {
   'media_kit': '1.2.6',
   'media_kit_libs_audio': '1.0.7',
+};
+
+/// Dépendances de la refonte Liquid Glass approuvées par le commanditaire,
+/// au cadrage exact imposé par le plan (tâche 1, refonte 2026-10-20) —
+/// `pubspec.yaml` doit déclarer **ces chaînes exactes** ; la version
+/// réellement résolue est tenue par `pubspec.lock` committé : aujourd'hui
+/// `liquid_glass_widgets` se résout en 1.14.0 et `path_provider` en 2.1.5.
+const Map<String, String> _approvedGlassDependencies = {
+  'liquid_glass_widgets': '^1.14.0',
+  'path_provider': '^2.1.5',
 };
 
 /// Dépendances audio retirées du pubspec par le commanditaire (Phase D,
@@ -121,8 +134,18 @@ void main() {
       final devDependencies = _sectionEntries(pubspec, 'dev_dependencies');
 
       // Cadrage exact : les deux dépendances du moteur unique, au dixième
-      // près.
+      // près, puis les deux dépendances Liquid Glass (tâche 1, refonte
+      // 2026-10-20) au gamut exact approuvé.
       for (final entry in _approvedAudioDependencies.entries) {
+        expect(
+          dependencies[entry.key],
+          entry.value,
+          reason:
+              "pubspec.yaml doit déclarer ${entry.key}: ${entry.value} "
+              "(cadrage exact approuvé, aucune autre version)",
+        );
+      }
+      for (final entry in _approvedGlassDependencies.entries) {
         expect(
           dependencies[entry.key],
           entry.value,

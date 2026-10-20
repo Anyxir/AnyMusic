@@ -11,11 +11,13 @@ import 'package:anymusic/data/repositories/music_catalog_repository_impl.dart';
 import 'package:anymusic/data/repositories/stream_resolver_impl.dart';
 import 'package:anymusic/features/player/player_controller.dart';
 import 'package:anymusic/features/search/search_controller.dart';
+import 'package:anymusic/core/theme/glass_theme.dart';
 import 'package:anymusic/sync/sync_feature.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:http/http.dart' as http;
+import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 
 /// Point d'entrée : composition des dépendances + scope de providers +
 /// routeur unique + thème Liquid Glass.
@@ -50,9 +52,20 @@ import 'package:http/http.dart' as http;
 ///    seule base, un seul index de fichiers ;
 /// 5. **moteur audio** : [MediaKitPlaybackEngine], en dernier — indépendant
 ///    des autres (seul l'ordre interne de 2 est contraint).
+/// **Liquid Glass** (tâche 1, refonte 2026-10-20) :
+/// `WidgetsFlutterBinding.ensureInitialized()` **avant tout**, puis
+/// `await LiquidGlassWidgets.initialize()` (préchauffage des shaders, I/O
+/// disque — requiert le binding), puis `LiquidGlassWidgets.wrap(...)`
+/// **au-dessus** du `ProviderScope` (`adaptiveQuality`,
+/// `respectSystemAccessibility`, `brightnessResolver: Theme.maybeBrightnessOf`
+/// pour que le verre suive le `ThemeMode` du `MaterialApp` sombre).
+/// Les tests ne passent jamais par `main()` — le harnais les enveloppe avec
+/// le même `wrap` en qualité `minimal` (zéro shader).
 /// Les hôtes (client HTTP, dossier, base) vivent avant `runApp` : le client
 /// est fermé avec le scope, la base et le dossier durent tant que l'app.
-void main() {
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await LiquidGlassWidgets.initialize();
   ensureMediaKitInitialized();
   final httpClient = http.Client();
   final apiClient = ListenFreeApiClient(client: httpClient);
@@ -70,25 +83,31 @@ void main() {
     ),
   );
   runApp(
-    ProviderScope(
-      overrides: [
-        searchRepositoryProvider.overrideWith((ref) {
-          ref.onDispose(httpClient.close);
-          return ListenFreeMusicCatalogRepository(apiClient);
-        }),
-        ...downloads.overrides,
-        ...playlists.overrides,
-        ...buildSyncOverrides(
-          playlistRepo: playlists.playlists,
-          downloadRepo: downloads.downloads,
-        ),
-        playbackEngineProvider.overrideWith((ref) {
-          final engine = MediaKitPlaybackEngine();
-          ref.onDispose(engine.dispose);
-          return engine;
-        }),
-      ],
-      child: const SyncInitializer(child: AnymusicApp()),
+    LiquidGlassWidgets.wrap(
+      adaptiveQuality: true,
+      respectSystemAccessibility: true,
+      brightnessResolver: Theme.maybeBrightnessOf,
+      theme: buildAnymusicGlassTheme(),
+      child: ProviderScope(
+        overrides: [
+          searchRepositoryProvider.overrideWith((ref) {
+            ref.onDispose(httpClient.close);
+            return ListenFreeMusicCatalogRepository(apiClient);
+          }),
+          ...downloads.overrides,
+          ...playlists.overrides,
+          ...buildSyncOverrides(
+            playlistRepo: playlists.playlists,
+            downloadRepo: downloads.downloads,
+          ),
+          playbackEngineProvider.overrideWith((ref) {
+            final engine = MediaKitPlaybackEngine();
+            ref.onDispose(engine.dispose);
+            return engine;
+          }),
+        ],
+        child: const SyncInitializer(child: AnymusicApp()),
+      ),
     ),
   );
 }
@@ -147,6 +166,12 @@ class _AnymusicAppState extends State<AnymusicApp> {
       debugShowCheckedModeBanner: false,
       theme: buildAnymusicTheme(AnymusicAppearance.standard),
       routerConfig: _router,
+      // Exigence de `liquid_glass_widgets` sous MaterialApp : l'app doit
+      // fournir un `Material(type: transparency)` — un `Scaffold` opaque
+      // ferait planter le rendu du verre au-dessus du fond. Ce Material
+      // n'est interposé qu'ici (aucun écran n'y touche).
+      builder: (context, child) =>
+          Material(type: MaterialType.transparency, child: child!),
     );
   }
 }
