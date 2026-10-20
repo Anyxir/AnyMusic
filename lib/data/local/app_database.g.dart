@@ -42,8 +42,23 @@ class $PlaylistsTable extends Playlists
     type: DriftSqlType.string,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _isLikedSongsMeta = const VerificationMeta(
+    'isLikedSongs',
+  );
   @override
-  List<GeneratedColumn> get $columns => [id, name, coverUrl];
+  late final GeneratedColumn<bool> isLikedSongs = GeneratedColumn<bool>(
+    'is_liked_songs',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("is_liked_songs" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
+  @override
+  List<GeneratedColumn> get $columns => [id, name, coverUrl, isLikedSongs];
   @override
   String get aliasedName => _alias ?? actualTableName;
   @override
@@ -73,6 +88,15 @@ class $PlaylistsTable extends Playlists
         coverUrl.isAcceptableOrUnknown(data['cover_url']!, _coverUrlMeta),
       );
     }
+    if (data.containsKey('is_liked_songs')) {
+      context.handle(
+        _isLikedSongsMeta,
+        isLikedSongs.isAcceptableOrUnknown(
+          data['is_liked_songs']!,
+          _isLikedSongsMeta,
+        ),
+      );
+    }
     return context;
   }
 
@@ -94,6 +118,10 @@ class $PlaylistsTable extends Playlists
         DriftSqlType.string,
         data['${effectivePrefix}cover_url'],
       ),
+      isLikedSongs: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}is_liked_songs'],
+      )!,
     );
   }
 
@@ -115,7 +143,16 @@ class PlaylistRow extends DataClass implements Insertable<PlaylistRow> {
 
   /// URL d'une éventuelle pochette, jamais fabriquée.
   final String? coverUrl;
-  const PlaylistRow({required this.id, required this.name, this.coverUrl});
+
+  /// Indique si c'est la playlist spéciale "Liked Songs" (une seule par utilisateur,
+  /// non supprimable, non renommable). Gérée par l'application, pas par l'utilisateur.
+  final bool isLikedSongs;
+  const PlaylistRow({
+    required this.id,
+    required this.name,
+    this.coverUrl,
+    required this.isLikedSongs,
+  });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
     final map = <String, Expression>{};
@@ -124,6 +161,7 @@ class PlaylistRow extends DataClass implements Insertable<PlaylistRow> {
     if (!nullToAbsent || coverUrl != null) {
       map['cover_url'] = Variable<String>(coverUrl);
     }
+    map['is_liked_songs'] = Variable<bool>(isLikedSongs);
     return map;
   }
 
@@ -134,6 +172,7 @@ class PlaylistRow extends DataClass implements Insertable<PlaylistRow> {
       coverUrl: coverUrl == null && nullToAbsent
           ? const Value.absent()
           : Value(coverUrl),
+      isLikedSongs: Value(isLikedSongs),
     );
   }
 
@@ -146,6 +185,7 @@ class PlaylistRow extends DataClass implements Insertable<PlaylistRow> {
       id: serializer.fromJson<int>(json['id']),
       name: serializer.fromJson<String>(json['name']),
       coverUrl: serializer.fromJson<String?>(json['coverUrl']),
+      isLikedSongs: serializer.fromJson<bool>(json['isLikedSongs']),
     );
   }
   @override
@@ -155,6 +195,7 @@ class PlaylistRow extends DataClass implements Insertable<PlaylistRow> {
       'id': serializer.toJson<int>(id),
       'name': serializer.toJson<String>(name),
       'coverUrl': serializer.toJson<String?>(coverUrl),
+      'isLikedSongs': serializer.toJson<bool>(isLikedSongs),
     };
   }
 
@@ -162,16 +203,21 @@ class PlaylistRow extends DataClass implements Insertable<PlaylistRow> {
     int? id,
     String? name,
     Value<String?> coverUrl = const Value.absent(),
+    bool? isLikedSongs,
   }) => PlaylistRow(
     id: id ?? this.id,
     name: name ?? this.name,
     coverUrl: coverUrl.present ? coverUrl.value : this.coverUrl,
+    isLikedSongs: isLikedSongs ?? this.isLikedSongs,
   );
   PlaylistRow copyWithCompanion(PlaylistsCompanion data) {
     return PlaylistRow(
       id: data.id.present ? data.id.value : this.id,
       name: data.name.present ? data.name.value : this.name,
       coverUrl: data.coverUrl.present ? data.coverUrl.value : this.coverUrl,
+      isLikedSongs: data.isLikedSongs.present
+          ? data.isLikedSongs.value
+          : this.isLikedSongs,
     );
   }
 
@@ -180,45 +226,52 @@ class PlaylistRow extends DataClass implements Insertable<PlaylistRow> {
     return (StringBuffer('PlaylistRow(')
           ..write('id: $id, ')
           ..write('name: $name, ')
-          ..write('coverUrl: $coverUrl')
+          ..write('coverUrl: $coverUrl, ')
+          ..write('isLikedSongs: $isLikedSongs')
           ..write(')'))
         .toString();
   }
 
   @override
-  int get hashCode => Object.hash(id, name, coverUrl);
+  int get hashCode => Object.hash(id, name, coverUrl, isLikedSongs);
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
       (other is PlaylistRow &&
           other.id == this.id &&
           other.name == this.name &&
-          other.coverUrl == this.coverUrl);
+          other.coverUrl == this.coverUrl &&
+          other.isLikedSongs == this.isLikedSongs);
 }
 
 class PlaylistsCompanion extends UpdateCompanion<PlaylistRow> {
   final Value<int> id;
   final Value<String> name;
   final Value<String?> coverUrl;
+  final Value<bool> isLikedSongs;
   const PlaylistsCompanion({
     this.id = const Value.absent(),
     this.name = const Value.absent(),
     this.coverUrl = const Value.absent(),
+    this.isLikedSongs = const Value.absent(),
   });
   PlaylistsCompanion.insert({
     this.id = const Value.absent(),
     required String name,
     this.coverUrl = const Value.absent(),
+    this.isLikedSongs = const Value.absent(),
   }) : name = Value(name);
   static Insertable<PlaylistRow> custom({
     Expression<int>? id,
     Expression<String>? name,
     Expression<String>? coverUrl,
+    Expression<bool>? isLikedSongs,
   }) {
     return RawValuesInsertable({
       if (id != null) 'id': id,
       if (name != null) 'name': name,
       if (coverUrl != null) 'cover_url': coverUrl,
+      if (isLikedSongs != null) 'is_liked_songs': isLikedSongs,
     });
   }
 
@@ -226,11 +279,13 @@ class PlaylistsCompanion extends UpdateCompanion<PlaylistRow> {
     Value<int>? id,
     Value<String>? name,
     Value<String?>? coverUrl,
+    Value<bool>? isLikedSongs,
   }) {
     return PlaylistsCompanion(
       id: id ?? this.id,
       name: name ?? this.name,
       coverUrl: coverUrl ?? this.coverUrl,
+      isLikedSongs: isLikedSongs ?? this.isLikedSongs,
     );
   }
 
@@ -246,6 +301,9 @@ class PlaylistsCompanion extends UpdateCompanion<PlaylistRow> {
     if (coverUrl.present) {
       map['cover_url'] = Variable<String>(coverUrl.value);
     }
+    if (isLikedSongs.present) {
+      map['is_liked_songs'] = Variable<bool>(isLikedSongs.value);
+    }
     return map;
   }
 
@@ -254,7 +312,8 @@ class PlaylistsCompanion extends UpdateCompanion<PlaylistRow> {
     return (StringBuffer('PlaylistsCompanion(')
           ..write('id: $id, ')
           ..write('name: $name, ')
-          ..write('coverUrl: $coverUrl')
+          ..write('coverUrl: $coverUrl, ')
+          ..write('isLikedSongs: $isLikedSongs')
           ..write(')'))
         .toString();
   }
@@ -879,11 +938,13 @@ typedef $$PlaylistsTableCreateCompanionBuilder = PlaylistsCompanion Function({
   Value<int> id,
   required String name,
   Value<String?> coverUrl,
+  Value<bool> isLikedSongs,
 });
 typedef $$PlaylistsTableUpdateCompanionBuilder = PlaylistsCompanion Function({
   Value<int> id,
   Value<String> name,
   Value<String?> coverUrl,
+  Value<bool> isLikedSongs,
 });
 
 final class $$PlaylistsTableReferences
@@ -932,6 +993,11 @@ class $$PlaylistsTableFilterComposer
 
   ColumnFilters<String> get coverUrl => $composableBuilder(
     column: $table.coverUrl,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get isLikedSongs => $composableBuilder(
+    column: $table.isLikedSongs,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -984,6 +1050,11 @@ class $$PlaylistsTableOrderingComposer
     column: $table.coverUrl,
     builder: (column) => ColumnOrderings(column),
   );
+
+  ColumnOrderings<bool> get isLikedSongs => $composableBuilder(
+    column: $table.isLikedSongs,
+    builder: (column) => ColumnOrderings(column),
+  );
 }
 
 class $$PlaylistsTableAnnotationComposer
@@ -1003,6 +1074,11 @@ class $$PlaylistsTableAnnotationComposer
 
   GeneratedColumn<String> get coverUrl =>
       $composableBuilder(column: $table.coverUrl, builder: (column) => column);
+
+  GeneratedColumn<bool> get isLikedSongs => $composableBuilder(
+    column: $table.isLikedSongs,
+    builder: (column) => column,
+  );
 
   Expression<T> playlistEntriesRefs<T extends Object>(
     Expression<T> Function($$PlaylistEntriesTableAnnotationComposer a) f,
@@ -1056,20 +1132,29 @@ class $$PlaylistsTableTableManager
               $$PlaylistsTableOrderingComposer($db: db, $table: table),
           createComputedFieldComposer: () =>
               $$PlaylistsTableAnnotationComposer($db: db, $table: table),
-          updateCompanionCallback: ({
-            Value<int> id = const Value.absent(),
-            Value<String> name = const Value.absent(),
-            Value<String?> coverUrl = const Value.absent(),
-          }) => PlaylistsCompanion(id: id, name: name, coverUrl: coverUrl),
+          updateCompanionCallback:
+              ({
+                Value<int> id = const Value.absent(),
+                Value<String> name = const Value.absent(),
+                Value<String?> coverUrl = const Value.absent(),
+                Value<bool> isLikedSongs = const Value.absent(),
+              }) => PlaylistsCompanion(
+                id: id,
+                name: name,
+                coverUrl: coverUrl,
+                isLikedSongs: isLikedSongs,
+              ),
           createCompanionCallback:
               ({
                 Value<int> id = const Value.absent(),
                 required String name,
                 Value<String?> coverUrl = const Value.absent(),
+                Value<bool> isLikedSongs = const Value.absent(),
               }) => PlaylistsCompanion.insert(
                 id: id,
                 name: name,
                 coverUrl: coverUrl,
+                isLikedSongs: isLikedSongs,
               ),
           withReferenceMapper: (p0) => p0
               .map(

@@ -1,7 +1,7 @@
 /// Composition de production des features hors-ligne (Phase D, tâche 7).
 ///
 /// Les tâches 4 (téléchargements) et 5 (playlists) ont livré dépôt et
-/// résolveur **hors application** : les providers de la feature lèvent par
+/// services **hors application** : les providers de la feature lèvent par
 /// défaut (placeholders jetables) et n'ont d'existence réelle qu'une fois
 /// surchargés ici, au montage. Ce module regroupe ces overrides pour que
 /// `main.dart` (production) et les tests de montage lus ce fichier partagent
@@ -23,10 +23,14 @@ import 'package:anymusic/data/downloads/local_first_stream_resolver.dart';
 import 'package:anymusic/data/local/app_database.dart';
 import 'package:anymusic/data/local/drift_playlist_repository.dart';
 import 'package:anymusic/data/remote/listenfree_api_client.dart';
+import 'package:anymusic/domain/repositories/download_repository.dart';
+import 'package:anymusic/domain/repositories/playlist_repository.dart';
 import 'package:anymusic/domain/repositories/stream_resolver.dart';
 import 'package:anymusic/features/downloads/downloads_controller.dart';
 import 'package:anymusic/features/playlists/playlists_controller.dart';
 import 'package:anymusic/features/player/player_controller.dart';
+import 'package:anymusic/sync/engine/sync_engine.dart';
+import 'package:anymusic/sync/sync_feature.dart';
 // En Riverpod 3.x, `Override` n'est pas ré-exporté par `flutter_riverpod.dart`
 // mais par `misc.dart` (même package, aucune dépendance nouvelle).
 import 'package:flutter_riverpod/misc.dart' show Override;
@@ -52,22 +56,11 @@ List<Override> buildDownloadOverrides({
   required ListenFreeApiClient apiClient,
   required StreamResolver networkResolver,
   required Directory storageDirectory,
-}) {
-  final downloads = LocalDownloadRepository(
-    resolver: networkResolver,
-    qualitySource: ListenFreeQualityStreamSource(apiClient),
-    // Le client public du client API : un seul `http.Client` par montage,
-    // GET seul, fermé avec le scope côté `main.dart`.
-    client: apiClient.client,
-    directory: storageDirectory,
-  );
-  return [
-    downloadsRepositoryProvider.overrideWithValue(downloads),
-    streamResolverProvider.overrideWithValue(
-      LocalFirstStreamResolver(downloads: downloads, network: networkResolver),
-    ),
-  ];
-}
+}) => buildDownloadWiring(
+  apiClient: apiClient,
+  networkResolver: networkResolver,
+  storageDirectory: storageDirectory,
+).overrides;
 
 /// Overrides de la feature **playlists** (Phase D, tâche 5) :
 /// `playlistRepositoryProvider` → [DriftPlaylistRepository] sur la base
@@ -76,5 +69,67 @@ List<Override> buildDownloadOverrides({
 /// jamais un DAO mocké. La connexion (création, fermeture, pragmas) reste la
 /// responsabilité de l'appelant : ce module ne construit que le dépôt.
 List<Override> buildPlaylistOverrides({required AppDatabase database}) => [
-  playlistRepositoryProvider.overrideWithValue(DriftPlaylistRepository(database)),
+  playlistRepositoryProvider.overrideWithValue(
+    DriftPlaylistRepository(database),
+  ),
+];
+
+/// Câblage **téléchargements** complet : le dépôt construit une seule fois et
+/// les overrides qui le publient. `main()` et les tests partagent ce câblage.
+typedef DownloadWiring = ({
+  LocalDownloadRepository downloads,
+  List<Override> overrides,
+});
+
+/// Construit le dépôt de téléchargements puis ses overrides.
+DownloadWiring buildDownloadWiring({
+  required ListenFreeApiClient apiClient,
+  required StreamResolver networkResolver,
+  required Directory storageDirectory,
+}) {
+  final downloads = LocalDownloadRepository(
+    resolver: networkResolver,
+    qualitySource: ListenFreeQualityStreamSource(apiClient),
+    client: apiClient.client,
+    directory: storageDirectory,
+  );
+  return (
+    downloads: downloads,
+    overrides: [
+      downloadsRepositoryProvider.overrideWithValue(downloads),
+      streamResolverProvider.overrideWithValue(
+        LocalFirstStreamResolver(
+          downloads: downloads,
+          network: networkResolver,
+        ),
+      ),
+    ],
+  );
+}
+
+/// Câblage **playlists** complet : dépôt Drift + overrides.
+typedef PlaylistWiring = ({
+  DriftPlaylistRepository playlists,
+  List<Override> overrides,
+});
+
+/// Construit le dépôt de playlists puis ses overrides.
+PlaylistWiring buildPlaylistWiring({required AppDatabase database}) {
+  final playlists = DriftPlaylistRepository(database);
+  return (
+    playlists: playlists,
+    overrides: [playlistRepositoryProvider.overrideWithValue(playlists)],
+  );
+}
+
+/// Overrides de la **synchronisation LAN** (Phase F) : le moteur reçoit les
+/// deux dépôts réels déjà construits (mêmes instances que celles publiées aux
+/// features) — aucune seconde ouverture de base ni second index de fichiers.
+List<Override> buildSyncOverrides({
+  required PlaylistRepository playlistRepo,
+  required DownloadRepository downloadRepo,
+}) => [
+  syncEngineProvider.overrideWithValue(
+    SyncEngine(playlistRepo: playlistRepo, downloadRepo: downloadRepo),
+  ),
 ];

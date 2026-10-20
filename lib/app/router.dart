@@ -46,59 +46,69 @@ class AnymusicRouter {
           // Le mini-lecteur vit dans l'emplacement bas de la coquille : il
           // suit l'utilisateur d'une branche à l'autre (le provider lecteur
           // n'est pas autoDispose) et n'est jamais peint sans morceau.
-          builder: (context, state, navigationShell) => AppShell(
-            shell: navigationShell,
-            bottomSlot: const MiniPlayer(),
-          ),
+          builder: (context, state, navigationShell) =>
+              AppShell(shell: navigationShell, bottomSlot: const MiniPlayer()),
           branches: [
-            StatefulShellBranch(routes: [
-              GoRoute(
-                name: 'home',
-                path: '/',
-                pageBuilder: (context, state) =>
-                    const MaterialPage(child: HomeScreen()),
-              ),
-            ]),
-            StatefulShellBranch(routes: [
-              GoRoute(
-                name: 'search',
-                path: '/search',
-                pageBuilder: (context, state) =>
-                    const MaterialPage(child: SearchScreen()),
-              ),
-            ]),
-            StatefulShellBranch(routes: [
-              GoRoute(
-                name: 'library',
-                path: '/library',
-                pageBuilder: (context, state) =>
-                    const MaterialPage(child: LibraryScreen()),
-              ),
-            ]),
-            StatefulShellBranch(routes: [
-              GoRoute(
-                name: 'downloads',
-                path: '/downloads',
-                pageBuilder: (context, state) =>
-                    const MaterialPage(child: DownloadsScreen()),
-              ),
-            ]),
-            StatefulShellBranch(routes: [
-              GoRoute(
-                name: 'playlists',
-                path: '/playlists',
-                pageBuilder: (context, state) =>
-                    const MaterialPage(child: PlaylistsScreen()),
-              ),
-            ]),
-            StatefulShellBranch(routes: [
-              GoRoute(
-                name: 'settings',
-                path: '/settings',
-                pageBuilder: (context, state) =>
-                    const MaterialPage(child: SettingsScreen()),
-              ),
-            ]),
+            StatefulShellBranch(
+              routes: [
+                GoRoute(
+                  name: 'home',
+                  path: '/',
+                  pageBuilder: (context, state) =>
+                      const MaterialPage(child: HomeScreen()),
+                ),
+              ],
+            ),
+            StatefulShellBranch(
+              routes: [
+                GoRoute(
+                  name: 'search',
+                  path: '/search',
+                  pageBuilder: (context, state) =>
+                      const MaterialPage(child: SearchScreen()),
+                ),
+              ],
+            ),
+            StatefulShellBranch(
+              routes: [
+                GoRoute(
+                  name: 'library',
+                  path: '/library',
+                  pageBuilder: (context, state) =>
+                      const MaterialPage(child: LibraryScreen()),
+                ),
+              ],
+            ),
+            StatefulShellBranch(
+              routes: [
+                GoRoute(
+                  name: 'downloads',
+                  path: '/downloads',
+                  pageBuilder: (context, state) =>
+                      const MaterialPage(child: DownloadsScreen()),
+                ),
+              ],
+            ),
+            StatefulShellBranch(
+              routes: [
+                GoRoute(
+                  name: 'playlists',
+                  path: '/playlists',
+                  pageBuilder: (context, state) =>
+                      const MaterialPage(child: PlaylistsScreen()),
+                ),
+              ],
+            ),
+            StatefulShellBranch(
+              routes: [
+                GoRoute(
+                  name: 'settings',
+                  path: '/settings',
+                  pageBuilder: (context, state) =>
+                      const MaterialPage(child: SettingsScreen()),
+                ),
+              ],
+            ),
           ],
         ),
       ],

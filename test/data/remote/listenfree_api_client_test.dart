@@ -18,8 +18,10 @@ const String _validBody = '{"a":1}';
 /// Corps HTML du genre renvoyé par un base détournée (cas Voxgig).
 const String _htmlBody = '<html><body>site web</body></html>';
 
-String _bodyOf(Result<String, Failure> result) =>
-    result.when(ok: (body) => body, err: (f) => fail('Err inattendu: ${f.code}'));
+String _bodyOf(Result<String, Failure> result) => result.when(
+  ok: (body) => body,
+  err: (f) => fail('Err inattendu: ${f.code}'),
+);
 
 String _codeOf(Result<String, Failure> result) =>
     result.when(ok: (_) => fail('Ok inattendu'), err: (f) => f.code);
@@ -47,7 +49,11 @@ void main() {
       final result = await api.getJson('/songs?query=adele');
 
       expect(_bodyOf(result), _validBody);
-      expect(calls, hasLength(1), reason: 'un seul appel : la 1re base 2xx gagne');
+      expect(
+        calls,
+        hasLength(1),
+        reason: 'un seul appel : la 1re base 2xx gagne',
+      );
       expect(
         calls.single.toString(),
         '${kListenFreeBases[0]}/songs?query=adele',
@@ -59,7 +65,9 @@ void main() {
       final api = ListenFreeApiClient(
         client: MockClient((request) async {
           calls.add(request.url);
-          final isBase1 = request.url.toString().startsWith(kListenFreeBases[0]);
+          final isBase1 = request.url.toString().startsWith(
+            kListenFreeBases[0],
+          );
           if (isBase1) return http.Response('boom', 500);
           return http.Response(_validBody, 200);
         }),
@@ -74,38 +82,44 @@ void main() {
       ]);
     });
 
-    test('200 with html body yields invalid_json and moves to the next base', () async {
-      final calls = <Uri>[];
-      final api = ListenFreeApiClient(
-        client: MockClient((request) async {
-          calls.add(request.url);
-          if (calls.length == 1) return http.Response(_htmlBody, 200);
-          return http.Response(_validBody, 200);
-        }),
-      );
+    test(
+      '200 with html body yields invalid_json and moves to the next base',
+      () async {
+        final calls = <Uri>[];
+        final api = ListenFreeApiClient(
+          client: MockClient((request) async {
+            calls.add(request.url);
+            if (calls.length == 1) return http.Response(_htmlBody, 200);
+            return http.Response(_validBody, 200);
+          }),
+        );
 
-      final result = await api.getJson('/albums');
+        final result = await api.getJson('/albums');
 
-      expect(_bodyOf(result), _validBody, reason: 'provenance : 2e base');
-      expect(calls, hasLength(2));
-      expect(calls[0].toString(), startsWith(kListenFreeBases[0]));
-      expect(calls[1].toString(), startsWith(kListenFreeBases[1]));
-    });
+        expect(_bodyOf(result), _validBody, reason: 'provenance : 2e base');
+        expect(calls, hasLength(2));
+        expect(calls[0].toString(), startsWith(kListenFreeBases[0]));
+        expect(calls[1].toString(), startsWith(kListenFreeBases[1]));
+      },
+    );
 
-    test('client parses html 200 as invalid_json and moves to the next base', () async {
-      var calls = 0;
-      final api = ListenFreeApiClient(
-        client: MockClient((request) async {
-          calls++;
-          return http.Response(_htmlBody, 200);
-        }),
-      );
+    test(
+      'client parses html 200 as invalid_json and moves to the next base',
+      () async {
+        var calls = 0;
+        final api = ListenFreeApiClient(
+          client: MockClient((request) async {
+            calls++;
+            return http.Response(_htmlBody, 200);
+          }),
+        );
 
-      final result = await api.getJson('/playlists');
+        final result = await api.getJson('/playlists');
 
-      expect(_codeOf(result), 'invalid_json');
-      expect(calls, 4, reason: 'une seule séquence bornée à 4 bases');
-    });
+        expect(_codeOf(result), 'invalid_json');
+        expect(calls, 4, reason: 'une seule séquence bornée à 4 bases');
+      },
+    );
 
     test('all bases exhausted stops after one fallback sequence', () async {
       var calls = 0;
@@ -191,33 +205,40 @@ void main() {
       );
     });
 
-    test('failure reports the bounded backoff, not the server Retry-After', () async {
-      var calls = 0;
-      final api = ListenFreeApiClient(
-        client: MockClient((request) async {
-          calls++;
-          if (calls == 1) {
-            return http.Response(
-              'slow down',
-              429,
-              headers: {'retry-after': '3600'},
-            );
-          }
-          return http.Response('server error', 500);
-        }),
-      );
+    test(
+      'failure reports the bounded backoff, not the server Retry-After',
+      () async {
+        var calls = 0;
+        final api = ListenFreeApiClient(
+          client: MockClient((request) async {
+            calls++;
+            if (calls == 1) {
+              return http.Response(
+                'slow down',
+                429,
+                headers: {'retry-after': '3600'},
+              );
+            }
+            return http.Response('server error', 500);
+          }),
+        );
 
-      final result = await api.getJson('/search?query=adele');
+        final result = await api.getJson('/search?query=adele');
 
-      expect(_codeOf(result), 'rate_limited');
-      final failure = result.when(ok: (_) => fail('Ok inattendu'), err: (f) => f);
-      expect(
-        (failure as RateLimitedFailure).retryAfter,
-        const Duration(seconds: 1),
-        reason: 'l\'échec porte le backoff borné, jamais le Retry-After serveur',
-      );
-      expect(calls, 4);
-    });
+        expect(_codeOf(result), 'rate_limited');
+        final failure = result.when(
+          ok: (_) => fail('Ok inattendu'),
+          err: (f) => f,
+        );
+        expect(
+          (failure as RateLimitedFailure).retryAfter,
+          const Duration(seconds: 1),
+          reason:
+              'l\'échec porte le backoff borné, jamais le Retry-After serveur',
+        );
+        expect(calls, 4);
+      },
+    );
 
     test('timeout maps to timeout failure', () async {
       var calls = 0;
@@ -247,7 +268,11 @@ void main() {
       final result = await api.getJson('/songs');
 
       expect(_codeOf(result), 'no_connection');
-      expect(calls, 1, reason: 'coupure globale : on sort sans appeler les autres bases');
+      expect(
+        calls,
+        1,
+        reason: 'coupure globale : on sort sans appeler les autres bases',
+      );
     });
 
     test('client exception maps to no_connection', () async {

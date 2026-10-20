@@ -138,7 +138,8 @@ class LocalDownloadRepository implements DownloadRepository {
 
       // Repli tardif : la cible 320 a raté et la gamme n'était pas connue →
       // une seule consultation, les tentatives restantes s'y ajoutent.
-      if (!sourceConsulted && stream.bitrateKbps == kDownloadTargetBitrateKbps) {
+      if (!sourceConsulted &&
+          stream.bitrateKbps == kDownloadTargetBitrateKbps) {
         final consulted = await _consultQualitySource(song);
         sourceConsulted = true;
         if (consulted.when(ok: (_) => null, err: (f) => f) == null) {
@@ -159,7 +160,9 @@ class LocalDownloadRepository implements DownloadRepository {
 
   /// Consulte [qualitySource] pour [song] ; une exception du collègue devient
   /// un échec typé au lieu de traverser la frontière.
-  Future<Result<List<MediaStream>, Failure>> _consultQualitySource(Song song) async {
+  Future<Result<List<MediaStream>, Failure>> _consultQualitySource(
+    Song song,
+  ) async {
     try {
       return await qualitySource.streams(song);
     } catch (error) {
@@ -169,7 +172,10 @@ class LocalDownloadRepository implements DownloadRepository {
 
   /// Candidats de [candidates] puis de [extra], dédupliqués par URL (l'ordre
   /// du premier est conservé).
-  List<MediaStream> _merged(List<MediaStream> candidates, List<MediaStream> extra) {
+  List<MediaStream> _merged(
+    List<MediaStream> candidates,
+    List<MediaStream> extra,
+  ) {
     final seen = <String>{for (final s in candidates) s.url};
     return <MediaStream>[
       ...candidates,
@@ -200,16 +206,10 @@ class LocalDownloadRepository implements DownloadRepository {
       }
     }
     if (target320 != null) {
-      return <MediaStream>[
-        target320,
-        if (lowest.url != target320.url) lowest,
-      ];
+      return <MediaStream>[target320, if (lowest.url != target320.url) lowest];
     }
     final best = sorted.first;
-    return <MediaStream>[
-      lowest,
-      if (best.url != lowest.url) best,
-    ];
+    return <MediaStream>[lowest, if (best.url != lowest.url) best];
   }
 
   /// Frontière : un échec déjà typé fait foi, tout le reste devient une panne
@@ -286,8 +286,7 @@ class LocalDownloadRepository implements DownloadRepository {
         bitrateKbps: stream.bitrateKbps,
         bytes: file.lengthSync(),
       );
-      final index = _readIndex()
-        ..removeWhere((e) => e['id'] == song.id);
+      final index = _readIndex()..removeWhere((e) => e['id'] == song.id);
       index.add(_trackToJson(track));
       _writeIndex(index);
       return Ok<DownloadedTrack, Failure>(track);
@@ -419,7 +418,9 @@ class LocalDownloadRepository implements DownloadRepository {
       );
     } catch (error) {
       if (error is Failure) return Err<bool, Failure>(error);
-      return const Err<bool, Failure>(DownloadFailure(DownloadFailureReason.unknown));
+      return const Err<bool, Failure>(
+        DownloadFailure(DownloadFailureReason.unknown),
+      );
     }
   }
 
@@ -452,7 +453,9 @@ class LocalDownloadRepository implements DownloadRepository {
     try {
       return Ok<List<Map<String, dynamic>>, Failure>(_readIndex());
     } on FormatException {
-      return const Err<List<Map<String, dynamic>>, Failure>(InvalidJsonFailure());
+      return const Err<List<Map<String, dynamic>>, Failure>(
+        InvalidJsonFailure(),
+      );
     } on FileSystemException {
       return const Err<List<Map<String, dynamic>>, Failure>(
         DownloadFailure(DownloadFailureReason.storage),
@@ -549,18 +552,24 @@ class LocalDownloadRepository implements DownloadRepository {
         for (final artist in artists)
           if (artist is String) artist,
       ]),
-      albumName: entry['albumName'] is String ? entry['albumName'] as String : null,
+      albumName: entry['albumName'] is String
+          ? entry['albumName'] as String
+          : null,
       durationSeconds: entry['durationSeconds'] is int
           ? entry['durationSeconds'] as int
           : null,
-      coverUrl: entry['coverUrl'] is String ? entry['coverUrl'] as String : null,
+      coverUrl: entry['coverUrl'] is String
+          ? entry['coverUrl'] as String
+          : null,
       // Le chemin est **re-dérivé** de l'id : l'index ne peut pas faire
       // pointer la lecture hors du dossier courant.
       localPath: pathFor(id),
       qualityLabel: entry['qualityLabel'] is String
           ? entry['qualityLabel'] as String
           : '',
-      bitrateKbps: entry['bitrateKbps'] is int ? entry['bitrateKbps'] as int : null,
+      bitrateKbps: entry['bitrateKbps'] is int
+          ? entry['bitrateKbps'] as int
+          : null,
       bytes: 0,
     );
   }

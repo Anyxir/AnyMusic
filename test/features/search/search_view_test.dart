@@ -19,7 +19,11 @@ import '../../helpers/app.dart';
 /// Le debounce que les tests pincent à la milliseconde près.
 const Duration _debounce = Duration(milliseconds: 250);
 
-const Song _skyfall = Song(id: 'WQhKX4KX', title: 'Skyfall', artists: ['Adele']);
+const Song _skyfall = Song(
+  id: 'WQhKX4KX',
+  title: 'Skyfall',
+  artists: ['Adele'],
+);
 
 SearchPage _page(List<Song> songs) =>
     SearchPage(songs: songs, total: songs.length, page: 0);
@@ -46,8 +50,10 @@ class _FakeCatalogRepository implements MusicCatalogRepository {
   Future<Result<Song, Failure>> song(String id) => throw UnimplementedError();
 
   @override
-  Future<Result<List<Song>, Failure>> suggestions(String id, {int limit = 10}) =>
-      throw UnimplementedError();
+  Future<Result<List<Song>, Failure>> suggestions(
+    String id, {
+    int limit = 10,
+  }) => throw UnimplementedError();
 
   @override
   Future<Result<ArtistDetail, Failure>> artist(String id) =>
@@ -136,11 +142,17 @@ void main() {
     await t.pumpAndSettle();
 
     expect(find.byKey(const Key('search-empty')), findsOneWidget);
-    expect(find.byType(ListTile), findsNothing, reason: 'aucun contenu inventé');
+    expect(
+      find.byType(ListTile),
+      findsNothing,
+      reason: 'aucun contenu inventé',
+    );
     expect(t.takeException(), isNull);
   });
 
-  testWidgets('offline shows explicit error, never invented content', (t) async {
+  testWidgets('offline shows explicit error, never invented content', (
+    t,
+  ) async {
     final fake = _FakeCatalogRepository();
     await t.pumpWidget(_harness(fake));
 
@@ -190,14 +202,16 @@ void main() {
       await t.enterText(find.byKey(const Key('search-field')), 'adele');
       await t.pump(_debounce);
       fake.completeLast(
-        Ok(_page([
-          const Song(
-            id: 'long-title',
-            title: 'Un morceau au titre délibérément long pour éprouver la mise en page',
-            artists: ['Adele', 'Et un second artiste tout aussi long'],
-          ),
-          _skyfall,
-        ])),
+        Ok(
+          _page([
+            const Song(
+              id: 'long-title',
+              title: 'Un morceau au titre délibérément long pour éprouver la mise en page',
+              artists: ['Adele', 'Et un second artiste tout aussi long'],
+            ),
+            _skyfall,
+          ]),
+        ),
       );
       await t.pumpAndSettle();
 

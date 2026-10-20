@@ -41,7 +41,9 @@ class _DownloadsScreenState extends ConsumerState<DownloadsScreen> {
     // Première ouverture : le disque fait foi, il est lu dès le montage —
     // l'écran n'affiche jamais une liste héritée d'une autre vue.
     Future<void>.microtask(() {
-      if (mounted) unawaited(ref.read(downloadsControllerProvider.notifier).load());
+      if (mounted) {
+        unawaited(ref.read(downloadsControllerProvider.notifier).load());
+      }
     });
   }
 
@@ -90,15 +92,18 @@ class _DownloadsScreenState extends ConsumerState<DownloadsScreen> {
                         ? 'Espace utilisé : —'
                         : 'Espace utilisé : ${formatDownloadBytes(state.bytesUsed!)}',
                     key: const Key('downloads-bytes'),
-                    style: textTheme.bodyMedium
-                        ?.copyWith(color: tokens.textSecondary),
+                    style: textTheme.bodyMedium?.copyWith(
+                      color: tokens.textSecondary,
+                    ),
                   ),
                 ),
               ),
               if (state.isLoading && state.tracks.isEmpty)
                 const SliverFillRemaining(
                   hasScrollBody: false,
-                  child: StateView.loading(label: 'Chargement des téléchargements…'),
+                  child: StateView.loading(
+                    label: 'Chargement des téléchargements…',
+                  ),
                 )
               else if (state.failure != null && state.tracks.isEmpty)
                 SliverFillRemaining(
@@ -115,8 +120,7 @@ class _DownloadsScreenState extends ConsumerState<DownloadsScreen> {
                   child: StateView.empty(
                     key: Key('downloads-empty'),
                     title: 'Aucun téléchargement',
-                    message:
-                        'Téléchargez un morceau depuis la Recherche pour l’écouter hors-ligne.',
+                    message: 'Téléchargez un morceau depuis la Recherche pour l’écouter hors-ligne.',
                   ),
                 )
               else

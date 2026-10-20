@@ -113,7 +113,11 @@ class Song {
 /// Page de résultats de recherche.
 class SearchPage {
   /// Une page de [songs] numérotée [page] sur [total] résultats.
-  const SearchPage({required this.songs, required this.total, required this.page});
+  const SearchPage({
+    required this.songs,
+    required this.total,
+    required this.page,
+  });
 
   /// Morceaux de cette page.
   final List<Song> songs;
@@ -229,6 +233,7 @@ class Playlist {
     required this.name,
     this.coverUrl,
     this.songs = const [],
+    this.isLikedSongs = false,
   });
 
   /// Identifiant stable de la playlist.
@@ -243,6 +248,10 @@ class Playlist {
   /// Morceaux de la playlist, dans l'ordre.
   final List<Song> songs;
 
+  /// `true` si c'est la playlist spéciale "Liked Songs" (cœur) — unique,
+  /// non supprimable, non renommable. Gérée par l'application.
+  final bool isLikedSongs;
+
   @override
   bool operator ==(Object other) =>
       other is Playlist &&
@@ -250,10 +259,12 @@ class Playlist {
       other.id == id &&
       other.name == name &&
       other.coverUrl == coverUrl &&
-      _listEquals(other.songs, songs);
+      other.songs == songs &&
+      other.isLikedSongs == isLikedSongs;
 
   @override
-  int get hashCode => Object.hash(id, name, coverUrl, Object.hashAll(songs));
+  int get hashCode =>
+      Object.hash(id, name, coverUrl, Object.hashAll(songs), isLikedSongs);
 }
 
 /// Égalité de contenu pour les listes immuables (pas d'import Flutter ici).

@@ -20,7 +20,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../helpers/app.dart';
-import '../downloads/downloads_controller_test.dart' show FakeDownloadRepository, kTrack;
+import '../downloads/downloads_controller_test.dart'
+    show FakeDownloadRepository, kTrack;
 
 const Song kSong = Song(
   id: 'WQhKX4KX',
@@ -36,66 +37,105 @@ Widget _harness(DownloadRepository repository, Widget child) => ProviderScope(
 
 void main() {
   group('bouton de téléchargement', () {
-    testWidgets('état initial : libellé « Télécharger », rôle button, cible ≥ 44 px', (
-      t,
-    ) async {
-      await t.pumpWidget(_harness(FakeDownloadRepository(), const DownloadButton(song: kSong)));
+    testWidgets(
+      'état initial : libellé « Télécharger », rôle button, cible ≥ 44 px',
+      (t) async {
+        await t.pumpWidget(
+          _harness(FakeDownloadRepository(), const DownloadButton(song: kSong)),
+        );
 
-      final label = find.text('Télécharger');
-      expect(label, findsOneWidget);
-      expect(t.getSize(find.byKey(const Key('download-button'))).shortestSide,
+        final label = find.text('Télécharger');
+        expect(label, findsOneWidget);
+        expect(
+          t.getSize(find.byKey(const Key('download-button'))).shortestSide,
           greaterThanOrEqualTo(44),
-          reason: 'cible tactile ≥ 44 px');
-      final semantics = t.getSemantics(find.byKey(const Key('download-button-semantics')));
-      expect(semantics.flagsCollection.isButton, isTrue, reason: 'rôle button');
-      expect(semantics.label, contains('Skyfall'), reason: 'libellé = action + morceau');
-      expect(t.takeException(), isNull);
-    });
+          reason: 'cible tactile ≥ 44 px',
+        );
+        final semantics = t.getSemantics(
+          find.byKey(const Key('download-button-semantics')),
+        );
+        expect(
+          semantics.flagsCollection.isButton,
+          isTrue,
+          reason: 'rôle button',
+        );
+        expect(
+          semantics.label,
+          contains('Skyfall'),
+          reason: 'libellé = action + morceau',
+        );
+        expect(t.takeException(), isNull);
+      },
+    );
 
-    testWidgets('tap : téléchargement lancé, état downloading affiché puis succès', (
-      t,
-    ) async {
-      // Dépôt dont le téléchargement ne se termine jamais tout seul : le
-      // test contrôle la libération.
-      var release = false;
-      final repository = FakeDownloadRepository()
-        ..onDownloadAsync = (song) async {
-          while (!release) {
-            await Future<void>.delayed(Duration.zero);
-          }
-          return const Ok<DownloadedTrack, Failure>(kTrack);
-        };
-      await t.pumpWidget(_harness(repository, const DownloadButton(song: kSong)));
+    testWidgets(
+      'tap : téléchargement lancé, état downloading affiché puis succès',
+      (t) async {
+        // Dépôt dont le téléchargement ne se termine jamais tout seul : le
+        // test contrôle la libération.
+        var release = false;
+        final repository = FakeDownloadRepository()
+          ..onDownloadAsync = (song) async {
+            while (!release) {
+              await Future<void>.delayed(Duration.zero);
+            }
+            return const Ok<DownloadedTrack, Failure>(kTrack);
+          };
+        await t.pumpWidget(
+          _harness(repository, const DownloadButton(song: kSong)),
+        );
 
-      await t.tap(find.byKey(const Key('download-button')));
-      await t.pump();
+        await t.tap(find.byKey(const Key('download-button')));
+        await t.pump();
 
-      expect(find.text('Téléchargement…'), findsOneWidget,
-          reason: 'état downloading explicite');
-      final button = t.widget<TextButton>(find.byKey(const Key('download-button')));
-      expect(button.onPressed, isNull, reason: 'bouton neutralisé pendant le transfert');
+        expect(
+          find.text('Téléchargement…'),
+          findsOneWidget,
+          reason: 'état downloading explicite',
+        );
+        final button = t.widget<TextButton>(
+          find.byKey(const Key('download-button')),
+        );
+        expect(
+          button.onPressed,
+          isNull,
+          reason: 'bouton neutralisé pendant le transfert',
+        );
 
-      release = true;
-      await t.pumpAndSettle();
+        release = true;
+        await t.pumpAndSettle();
 
-      expect(find.text('Téléchargé'), findsOneWidget, reason: 'état succès explicite');
-      expect(find.byIcon(Icons.check_circle_outline), findsOneWidget);
-      expect(repository.downloads, [kSong]);
-      expect(t.takeException(), isNull);
-    });
+        expect(
+          find.text('Téléchargé'),
+          findsOneWidget,
+          reason: 'état succès explicite',
+        );
+        expect(find.byIcon(Icons.check_circle_outline), findsOneWidget);
+        expect(repository.downloads, [kSong]);
+        expect(t.takeException(), isNull);
+      },
+    );
 
     testWidgets('état downloaded : mention + suppression possible', (t) async {
       final repository = FakeDownloadRepository()..tracks = const [kTrack];
       await t.pumpWidget(
-        _harness(repository, const DownloadButton(song: kSong, showRemove: true)),
+        _harness(
+          repository,
+          const DownloadButton(song: kSong, showRemove: true),
+        ),
       );
-      final container = ProviderScope.containerOf(t.element(find.byType(DownloadButton)));
+      final container = ProviderScope.containerOf(
+        t.element(find.byType(DownloadButton)),
+      );
       await container.read(downloadsControllerProvider.notifier).load();
       await t.pump();
 
       expect(find.text('Téléchargé'), findsOneWidget);
-      expect(find.byKey(const Key('download-remove')), findsOneWidget,
-          reason: 'suppression accessible depuis l’état téléchargé');
+      expect(
+        find.byKey(const Key('download-remove')),
+        findsOneWidget,
+        reason: 'suppression accessible depuis l’état téléchargé',
+      );
 
       await t.tap(find.byKey(const Key('download-remove')));
       await t.pumpAndSettle();
@@ -109,20 +149,30 @@ void main() {
       final repository = FakeDownloadRepository()
         ..onDownload = (song) => fail
             ? const Err<DownloadedTrack, Failure>(
-                StreamFailure(StreamFailureReason.network))
+                StreamFailure(StreamFailureReason.network),
+              )
             : const Ok<DownloadedTrack, Failure>(kTrack);
-      await t.pumpWidget(_harness(repository, const DownloadButton(song: kSong)));
+      await t.pumpWidget(
+        _harness(repository, const DownloadButton(song: kSong)),
+      );
 
       await t.tap(find.byKey(const Key('download-button')));
       await t.pumpAndSettle();
 
-      expect(find.textContaining('réseau'), findsWidgets,
-          reason: 'message lisible issu de la table de la feature');
+      expect(
+        find.textContaining('réseau'),
+        findsWidgets,
+        reason: 'message lisible issu de la table de la feature',
+      );
       fail = false;
       await t.tap(find.byKey(const Key('download-button')));
       await t.pumpAndSettle();
 
-      expect(find.text('Téléchargé'), findsOneWidget, reason: 'le réessai réussit');
+      expect(
+        find.text('Téléchargé'),
+        findsOneWidget,
+        reason: 'le réessai réussit',
+      );
       expect(t.takeException(), isNull);
     });
 
@@ -132,14 +182,18 @@ void main() {
         t.view.devicePixelRatio = 1.0;
         addTearDown(t.view.reset);
 
-        await t.pumpWidget(_harness(FakeDownloadRepository(), const DownloadButton(song: kSong)));
+        await t.pumpWidget(
+          _harness(FakeDownloadRepository(), const DownloadButton(song: kSong)),
+        );
 
         expect(find.byKey(const Key('download-button')), findsOneWidget);
         expect(t.takeException(), isNull, reason: 'aucun débordement');
       });
     }
 
-    testWidgets('sous Windows : cibles ≥ 44 px (bouton et suppressions)', (t) async {
+    testWidgets('sous Windows : cibles ≥ 44 px (bouton et suppressions)', (
+      t,
+    ) async {
       // Condition de production visée (relecture T5, mineur #6) : sous
       // Windows la densité compacte rabaisse un `minimumSize` de 44 px à
       // 36 px mesurés — sous Android (défaut des tests) le thème imposerait
@@ -159,7 +213,10 @@ void main() {
         // État téléchargé : la suppression.
         final repository = FakeDownloadRepository()..tracks = const [kTrack];
         await t.pumpWidget(
-          _harness(repository, const DownloadButton(song: kSong, showRemove: true)),
+          _harness(
+            repository,
+            const DownloadButton(song: kSong, showRemove: true),
+          ),
         );
         final container = ProviderScope.containerOf(
           t.element(find.byType(DownloadButton)),
@@ -194,23 +251,34 @@ void main() {
   });
 
   group('écran de gestion', () {
-    testWidgets('dépôt vide : état vide explicite, aucun contenu inventé', (t) async {
-      await t.pumpWidget(_harness(FakeDownloadRepository(), const DownloadsScreen()));
+    testWidgets('dépôt vide : état vide explicite, aucun contenu inventé', (
+      t,
+    ) async {
+      await t.pumpWidget(
+        _harness(FakeDownloadRepository(), const DownloadsScreen()),
+      );
       // L'écran lit le disque au montage : la publication d'état et le
       // rebuild sont deux temps.
       await t.pump();
 
       expect(find.byKey(const Key('downloads-empty')), findsOneWidget);
       expect(find.byKey(const Key('downloads-item')), findsNothing);
-      expect(find.textContaining('0 o'), findsOneWidget,
-          reason: 'espace affiché, jamais omis');
+      expect(
+        find.textContaining('0 o'),
+        findsOneWidget,
+        reason: 'espace affiché, jamais omis',
+      );
       expect(t.takeException(), isNull);
     });
 
-    testWidgets('liste : titre, artiste, taille, suppression et espace total', (t) async {
+    testWidgets('liste : titre, artiste, taille, suppression et espace total', (
+      t,
+    ) async {
       final repository = FakeDownloadRepository()..tracks = const [kTrack];
       await t.pumpWidget(_harness(repository, const DownloadsScreen()));
-      final container = ProviderScope.containerOf(t.element(find.byType(DownloadsScreen)));
+      final container = ProviderScope.containerOf(
+        t.element(find.byType(DownloadsScreen)),
+      );
       await container.read(downloadsControllerProvider.notifier).load();
       await t.pump();
 
@@ -218,15 +286,21 @@ void main() {
       expect(find.text('Skyfall'), findsOneWidget);
       expect(find.textContaining('Adele'), findsOneWidget);
       expect(find.textContaining('320kbps'), findsOneWidget);
-      expect(find.byKey(const Key('downloads-bytes')), findsOneWidget,
-          reason: 'espace utilisé affiché');
+      expect(
+        find.byKey(const Key('downloads-bytes')),
+        findsOneWidget,
+        reason: 'espace utilisé affiché',
+      );
 
       await t.tap(find.byKey(const Key('downloads-remove')));
       await t.pumpAndSettle();
 
       expect(repository.removes, [kTrack.id]);
-      expect(find.byKey(const Key('downloads-empty')), findsOneWidget,
-          reason: 'retrait → état vide explicite');
+      expect(
+        find.byKey(const Key('downloads-empty')),
+        findsOneWidget,
+        reason: 'retrait → état vide explicite',
+      );
       expect(t.takeException(), isNull);
     });
 
@@ -274,27 +348,42 @@ void main() {
       await t.tap(find.byKey(const Key('downloads-remove')));
       await t.pumpAndSettle();
 
-      expect(find.byKey(const Key('downloads-item')), findsOneWidget,
-          reason: 'un échec de retrait ne masque pas la liste');
-      expect(find.byKey(const Key('downloads-failure')), findsOneWidget,
-          reason: 'échec rendu en bandeau, jamais silencieux');
-      expect(find.textContaining('stockage'), findsWidgets,
-          reason: 'message lisible issu de la table de la feature');
+      expect(
+        find.byKey(const Key('downloads-item')),
+        findsOneWidget,
+        reason: 'un échec de retrait ne masque pas la liste',
+      );
+      expect(
+        find.byKey(const Key('downloads-failure')),
+        findsOneWidget,
+        reason: 'échec rendu en bandeau, jamais silencieux',
+      );
+      expect(
+        find.textContaining('stockage'),
+        findsWidgets,
+        reason: 'message lisible issu de la table de la feature',
+      );
       expect(t.takeException(), isNull);
     });
 
     testWidgets('échec de lecture : message lisible', (t) async {
       final repository = FakeDownloadRepository()
         ..onList = () => const Err<List<DownloadedTrack>, Failure>(
-          DownloadFailure(DownloadFailureReason.storage));
+          DownloadFailure(DownloadFailureReason.storage),
+        );
       await t.pumpWidget(_harness(repository, const DownloadsScreen()));
-      final container = ProviderScope.containerOf(t.element(find.byType(DownloadsScreen)));
+      final container = ProviderScope.containerOf(
+        t.element(find.byType(DownloadsScreen)),
+      );
       await container.read(downloadsControllerProvider.notifier).load();
       await t.pump();
 
       expect(find.byKey(const Key('downloads-error')), findsOneWidget);
-      expect(find.textContaining('stockage'), findsWidgets,
-          reason: 'message lisible issu de la table de la feature');
+      expect(
+        find.textContaining('stockage'),
+        findsWidgets,
+        reason: 'message lisible issu de la table de la feature',
+      );
       expect(t.takeException(), isNull);
     });
 
@@ -306,7 +395,9 @@ void main() {
 
         final repository = FakeDownloadRepository()..tracks = const [kTrack];
         await t.pumpWidget(_harness(repository, const DownloadsScreen()));
-        final container = ProviderScope.containerOf(t.element(find.byType(DownloadsScreen)));
+        final container = ProviderScope.containerOf(
+          t.element(find.byType(DownloadsScreen)),
+        );
         await container.read(downloadsControllerProvider.notifier).load();
         await t.pump();
 

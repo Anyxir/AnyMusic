@@ -14,12 +14,14 @@ String playlistErrorMessage(Object error) => switch (error) {
     PlaylistFailureReason.invalidName =>
       'Le nom doit contenir entre 1 et 100 caractères.',
     PlaylistFailureReason.invalidIndex =>
-      'Cette position n’existe pas dans la playlist.',
+      'Cette position n\'existe pas dans la playlist.',
     PlaylistFailureReason.storage =>
       'Écriture impossible sur le disque local. Réessayez.',
+    PlaylistFailureReason.likedSongsCreationFailed =>
+      'Impossible de créer la playlist "Liked Songs". Réessayez.',
     PlaylistFailureReason.unknown => 'Une erreur est survenue. Réessayez.',
   },
-  NotFoundFailure() => 'Cette playlist n’existe plus.',
+  NotFoundFailure() => 'Cette playlist n\'existe plus.',
   NoConnectionFailure() =>
     'Aucune connexion réseau. Vérifiez votre accès internet puis réessayez.',
   TimeoutFailure() => 'Le serveur ne répond pas. Réessayez dans un instant.',

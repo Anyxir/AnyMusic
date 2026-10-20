@@ -14,7 +14,13 @@ void main() {
   test('les codes sont stables', () {
     expect(const NoConnectionFailure().code, 'no_connection');
     expect(const RateLimitedFailure(Duration(minutes: 5)).code, 'rate_limited');
-    expect(const StreamFailure(StreamFailureReason.expired).code, 'stream_expired');
-    expect(const PlaybackFailure(PlaybackFailureReason.decode).code, 'playback_decode');
+    expect(
+      const StreamFailure(StreamFailureReason.expired).code,
+      'stream_expired',
+    );
+    expect(
+      const PlaybackFailure(PlaybackFailureReason.decode).code,
+      'playback_decode',
+    );
   });
 }

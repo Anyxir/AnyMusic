@@ -5,8 +5,11 @@
 // media_kit, jamais réseau).
 import 'dart:async';
 
+import 'package:anymusic/app/composition.dart';
 import 'package:anymusic/core/errors/failures.dart';
 import 'package:anymusic/core/errors/result.dart';
+import 'package:anymusic/data/local/app_database.dart';
+import 'package:anymusic/data/local/connection.dart';
 import 'package:anymusic/domain/models/player_state.dart';
 import 'package:anymusic/domain/models/song.dart';
 import 'package:anymusic/domain/repositories/stream_resolver.dart';
@@ -19,6 +22,26 @@ import 'package:flutter_test/flutter_test.dart';
 
 import '../../helpers/app.dart';
 import 'fake_playback_engine.dart';
+
+/// Wrapper de test Drift-compatible (pattern T5, playlists_ui_test) :
+/// après le corps du test, on démonte l'arbre (pump SizedBox.shrink) puis
+/// on laisse 10 ms pour que les timers Drift (Duration.zero) se résolvent.
+/// Toute erreur du corps est relancée après le nettoyage.
+void uiTest(String description, Future<void> Function(WidgetTester t) body) {
+  testWidgets(description, (t) async {
+    Object? bodyError;
+    StackTrace? bodyStack;
+    try {
+      await body(t);
+    } catch (error, stack) {
+      bodyError = error;
+      bodyStack = stack;
+    }
+    await t.pumpWidget(const SizedBox.shrink());
+    await t.pump(const Duration(milliseconds: 10));
+    if (bodyError != null) Error.throwWithStackTrace(bodyError, bodyStack!);
+  });
+}
 
 const Song _song = Song(
   id: 'WQhKX4KX',
@@ -37,14 +60,17 @@ const Song _song = Song(
   return (engine: engine, resolver: resolver);
 }
 
-Widget _harness(FakePlaybackEngine engine, StreamResolver resolver) =>
-    ProviderScope(
-      overrides: [
-        playbackEngineProvider.overrideWithValue(engine),
-        streamResolverProvider.overrideWithValue(resolver),
-      ],
-      child: app(const PlayerScreen()),
-    );
+Widget _harness(FakePlaybackEngine engine, StreamResolver resolver) {
+  final database = AppDatabase(memoryConnection());
+  return ProviderScope(
+    overrides: [
+      playbackEngineProvider.overrideWithValue(engine),
+      streamResolverProvider.overrideWithValue(resolver),
+      ...buildPlaylistOverrides(database: database),
+    ],
+    child: app(const PlayerScreen()),
+  );
+}
 
 /// Pousse la lecture jusqu'à l'état « en lecture » sur le harnais donné.
 Future<void> _startPlaying(WidgetTester tester) async {
@@ -60,9 +86,7 @@ Future<void> _startPlaying(WidgetTester tester) async {
 }
 
 void main() {
-  testWidgets('aucun morceau : invite honnête, aucun contrôle fantôme', (
-    t,
-  ) async {
+  uiTest('aucun morceau : invite honnête, aucun contrôle fantôme', (t) async {
     final f = _fakes();
     await t.pumpWidget(_harness(f.engine, f.resolver));
 
@@ -72,7 +96,7 @@ void main() {
     expect(t.takeException(), isNull);
   });
 
-  testWidgets('lecture : titre/artiste, barre, positions et durée affichées', (
+  uiTest('lecture : titre/artiste, barre, positions et durée affichées', (
     t,
   ) async {
     final f = _fakes();
@@ -95,13 +119,16 @@ void main() {
     expect(t.takeException(), isNull);
   });
 
-  testWidgets('glisser la barre appelle seekTo sur le moteur', (t) async {
+  uiTest('glisser la barre appelle seekTo sur le moteur', (t) async {
     final f = _fakes();
     await t.pumpWidget(_harness(f.engine, f.resolver));
     await _startPlaying(t);
 
     // Largeur de la barre : glissement vers la droite = position avancée.
-    await t.drag(find.byKey(const Key('player-seek-bar')), const Offset(240, 0));
+    await t.drag(
+      find.byKey(const Key('player-seek-bar')),
+      const Offset(240, 0),
+    );
     await t.pumpAndSettle();
 
     expect(f.engine.seeks, isNotEmpty, reason: 'le drag déclenche seekTo');
@@ -109,12 +136,16 @@ void main() {
     expect(t.takeException(), isNull);
   });
 
-  testWidgets('appui sur play/pause : bascule d’état via le moteur', (t) async {
+  uiTest('appui sur play/pause : bascule d’état via le moteur', (t) async {
     final f = _fakes();
     await t.pumpWidget(_harness(f.engine, f.resolver));
     await _startPlaying(t);
 
-    expect(find.byIcon(Icons.pause), findsOneWidget, reason: 'en lecture : pause affichée');
+    expect(
+      find.byIcon(Icons.pause),
+      findsOneWidget,
+      reason: 'en lecture : pause affichée',
+    );
 
     await t.tap(find.byKey(const Key('player-play-toggle')));
     await t.pump();
@@ -122,12 +153,20 @@ void main() {
 
     f.engine.emitPlaying(false);
     await t.pump();
-    expect(find.byIcon(Icons.play_arrow), findsOneWidget, reason: 'en pause : lecture affichée');
-    expect(find.text('En pause'), findsOneWidget, reason: 'statut en texte, pas en couleur seule');
+    expect(
+      find.byIcon(Icons.play_arrow),
+      findsOneWidget,
+      reason: 'en pause : lecture affichée',
+    );
+    expect(
+      find.text('En pause'),
+      findsOneWidget,
+      reason: 'statut en texte, pas en couleur seule',
+    );
     expect(t.takeException(), isNull);
   });
 
-  testWidgets('chargement : état visible, contrôles désactivés', (t) async {
+  uiTest('chargement : état visible, contrôles désactivés', (t) async {
     // Résolution en vol : le test ne la libère jamais.
     final f = _fakes();
     final resolver = PendingStreamResolver();
@@ -143,56 +182,61 @@ void main() {
 
     expect(find.text('Chargement du morceau…'), findsOneWidget);
     final slider = t.widget<Slider>(find.byKey(const Key('player-seek-bar')));
-    expect(slider.onChanged, isNull, reason: 'barre désactivée pendant le chargement');
+    expect(
+      slider.onChanged,
+      isNull,
+      reason: 'barre désactivée pendant le chargement',
+    );
     expect(t.takeException(), isNull);
   });
 
-  testWidgets('échec de résolution : message lisible + réessai, contrôles désactivés', (
-    t,
-  ) async {
-    final f = _fakes(
-      resolveResult: const Err<MediaStream, Failure>(
-        StreamFailure(StreamFailureReason.expired),
-      ),
-    );
-    await t.pumpWidget(_harness(f.engine, f.resolver));
+  uiTest(
+    'échec de résolution : message lisible + réessai, contrôles désactivés',
+    (t) async {
+      final f = _fakes(
+        resolveResult: const Err<MediaStream, Failure>(
+          StreamFailure(StreamFailureReason.expired),
+        ),
+      );
+      await t.pumpWidget(_harness(f.engine, f.resolver));
 
-    final container = ProviderScope.containerOf(
-      t.element(find.byType(PlayerScreen)),
-    );
-    await container.read(playerControllerProvider.notifier).playSong(_song);
-    await t.pump();
+      final container = ProviderScope.containerOf(
+        t.element(find.byType(PlayerScreen)),
+      );
+      await container.read(playerControllerProvider.notifier).playSong(_song);
+      await t.pump();
 
-    expect(find.byKey(const Key('player-error')), findsOneWidget);
-    expect(
-      find.textContaining('Le lien de lecture a expiré'),
-      findsOneWidget,
-      reason: 'message lisible issu de la table de la feature',
-    );
-    expect(find.byKey(const Key('player-status')), findsOneWidget);
-    expect(find.text('Échec de lecture'), findsOneWidget);
+      expect(find.byKey(const Key('player-error')), findsOneWidget);
+      expect(
+        find.textContaining('Le lien de lecture a expiré'),
+        findsOneWidget,
+        reason: 'message lisible issu de la table de la feature',
+      );
+      expect(find.byKey(const Key('player-status')), findsOneWidget);
+      expect(find.text('Échec de lecture'), findsOneWidget);
 
-    // Sans flux lisible, il n'y a rien à positionner : le panneau d'erreur
-    // remplace la barre (plancher de hauteur tenu sur fenêtre compacte) et
-    // la lecture reste neutralisée.
-    expect(
-      find.byKey(const Key('player-seek-bar')),
-      findsNothing,
-      reason: 'aucune progression sans flux lisible',
-    );
-    final button = t.widget<IconButton>(
-      find.byKey(const Key('player-play-toggle')),
-    );
-    expect(button.onPressed, isNull, reason: 'lecture désactivée en échec');
+      // Sans flux lisible, il n'y a rien à positionner : le panneau d'erreur
+      // remplace la barre (plancher de hauteur tenu sur fenêtre compacte) et
+      // la lecture reste neutralisée.
+      expect(
+        find.byKey(const Key('player-seek-bar')),
+        findsNothing,
+        reason: 'aucune progression sans flux lisible',
+      );
+      final button = t.widget<IconButton>(
+        find.byKey(const Key('player-play-toggle')),
+      );
+      expect(button.onPressed, isNull, reason: 'lecture désactivée en échec');
 
-    // Réessai : la résolution est relancée (une seconde tentative réelle).
-    await t.tap(find.text('Réessayer'));
-    await t.pump();
-    expect(f.resolver.resolved, hasLength(2));
-    expect(t.takeException(), isNull);
-  });
+      // Réessai : la résolution est relancée (une seconde tentative réelle).
+      await t.tap(find.text('Réessayer'));
+      await t.pump();
+      expect(f.resolver.resolved, hasLength(2));
+      expect(t.takeException(), isNull);
+    },
+  );
 
-  testWidgets('sémantique : rôles et libellés sur chaque commande', (t) async {
+  uiTest('sémantique : rôles et libellés sur chaque commande', (t) async {
     final f = _fakes();
     // `testWidgets` active la sémantique par défaut (comme les tests de la
     // Recherche) : aucun handle à tenir ni à libérer.
@@ -202,12 +246,12 @@ void main() {
     final toggle = t.getSemantics(
       find.byKey(const Key('player-play-semantics')),
     );
+    expect(toggle.flagsCollection.isButton, isTrue, reason: 'rôle button');
     expect(
-      toggle.flagsCollection.isButton,
-      isTrue,
-      reason: 'rôle button',
+      toggle.label,
+      'Mettre en pause',
+      reason: 'libellé explicite de l’état',
     );
-    expect(toggle.label, 'Mettre en pause', reason: 'libellé explicite de l’état');
 
     final seek = t.getSemantics(find.byKey(const Key('player-seek-bar')));
     expect(seek, isNotNull, reason: 'la barre expose une sémantique');
@@ -217,7 +261,7 @@ void main() {
     expect(find.byIcon(Icons.graphic_eq), findsOneWidget);
   });
 
-  testWidgets('cibles ≥ 44 px sur les contrôles', (t) async {
+  uiTest('cibles ≥ 44 px sur les contrôles', (t) async {
     final f = _fakes();
     await t.pumpWidget(_harness(f.engine, f.resolver));
     await _startPlaying(t);
@@ -236,7 +280,7 @@ void main() {
   });
 
   for (final size in const [(360, 640), (800, 900), (1440, 900)]) {
-    testWidgets('${size.$1}×${size.$2} px : sans débordement', (t) async {
+    uiTest('${size.$1}×${size.$2} px : sans débordement', (t) async {
       t.view.physicalSize = Size(size.$1.toDouble(), size.$2.toDouble());
       t.view.devicePixelRatio = 1.0;
       addTearDown(t.view.reset);
@@ -246,7 +290,11 @@ void main() {
       await _startPlaying(t);
 
       expect(find.byKey(const Key('player-title')), findsOneWidget);
-      expect(t.takeException(), isNull, reason: 'aucun débordement ni exception');
+      expect(
+        t.takeException(),
+        isNull,
+        reason: 'aucun débordement ni exception',
+      );
 
       // L’échec aussi, à chaque largeur : le message reste visible.
       f.engine.emitError(const PlaybackFailure(PlaybackFailureReason.decode));
@@ -258,7 +306,7 @@ void main() {
     });
   }
 
-  testWidgets('sous Windows : cible play/pause ≥ 44 px (densité compacte)', (
+  uiTest('sous Windows : cible play/pause ≥ 44 px (densité compacte)', (
     t,
   ) async {
     // Même condition que le round de fix T5 : la densité compacte desktop
@@ -281,17 +329,19 @@ void main() {
     }
   });
 
-  testWidgets('reduced motion : chargement statique, zéro animation en attente', (
+  uiTest('reduced motion : chargement statique, zéro animation en attente', (
     t,
   ) async {
     final f = _fakes();
     final resolver = PendingStreamResolver();
-    // `MediaQuery.disableAnimations` appliqué à l’arbre du lecteur.
+    final database = AppDatabase(memoryConnection());
+    // `MediaQuery.disableAnimations` appliqué à l'arbre du lecteur.
     await t.pumpWidget(
       ProviderScope(
         overrides: [
           playbackEngineProvider.overrideWithValue(f.engine),
           streamResolverProvider.overrideWithValue(resolver),
+          ...buildPlaylistOverrides(database: database),
         ],
         child: app(
           const MediaQuery(
@@ -316,7 +366,11 @@ void main() {
       reason: 'anneau immobile : StateView réduit sa motion à zéro',
     );
     expect(find.byType(CircularProgressIndicator), findsNothing);
-    expect(t.hasRunningAnimations, isFalse, reason: 'aucune animation en attente');
+    expect(
+      t.hasRunningAnimations,
+      isFalse,
+      reason: 'aucune animation en attente',
+    );
     expect(t.takeException(), isNull);
   });
 }

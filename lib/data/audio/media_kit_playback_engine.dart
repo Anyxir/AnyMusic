@@ -129,7 +129,8 @@ class MediaKitPlaybackEngine implements PlaybackEngine {
   Stream<bool> get playing => _playing.stream;
 
   @override
-  Stream<PlaybackProcessingState> get processingState => _processingState.stream;
+  Stream<PlaybackProcessingState> get processingState =>
+      _processingState.stream;
 
   @override
   Stream<Failure> get error => _error.stream;

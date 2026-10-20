@@ -174,7 +174,8 @@ String searchErrorMessage(Object error) => switch (error) {
   TimeoutFailure() => 'Le serveur ne répond pas. Réessayez dans un instant.',
   RateLimitedFailure() =>
     'Trop de requêtes. Patientez un instant avant de réessayer.',
-  HttpFailure(:final status) => 'Erreur du serveur (HTTP $status). Réessayez plus tard.',
+  HttpFailure(:final status) =>
+    'Erreur du serveur (HTTP $status). Réessayez plus tard.',
   InvalidJsonFailure() => 'Réponse illisible du serveur. Réessayez plus tard.',
   IncompleteDataFailure() =>
     'Réponse incomplète du serveur. Réessayez plus tard.',

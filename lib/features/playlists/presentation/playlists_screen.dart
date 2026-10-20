@@ -57,12 +57,8 @@ class PlaylistsScreen extends ConsumerWidget {
           tooltip: 'Créer une playlist',
           foregroundColor: tokens.backgroundDeep,
           backgroundColor: tokens.goldAccent,
-          onPressed: () => _edit(
-            context,
-            ref,
-            title: 'Créer une playlist',
-            initialName: '',
-          ),
+          onPressed: () =>
+              _edit(context, ref, title: 'Créer une playlist', initialName: ''),
           child: const Icon(Icons.add),
         ),
       ),

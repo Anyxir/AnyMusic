@@ -20,6 +20,9 @@ enum AnymusicAppearance {
 ///
 /// Seule [AnymusicAppearance] change : le fond. Toute la matière (verre, or,
 /// motion) est la même d'une apparence à l'autre, portée par les jetons.
+///
+/// Police : **Quicksand** (fichier embarqué, licence OFL) — arrondie, lisible,
+/// moderne, identique hors-ligne sur Windows et Android.
 ThemeData buildAnymusicTheme(AnymusicAppearance appearance) {
   final backgroundDeep = switch (appearance) {
     AnymusicAppearance.standard => AppColors.neutral18,
@@ -43,11 +46,43 @@ ThemeData buildAnymusicTheme(AnymusicAppearance appearance) {
     onError: tokens.backgroundDeep,
   );
 
+  final baseTextTheme = ThemeData.dark().textTheme.apply(
+    bodyColor: AppColors.neutral00,
+    displayColor: AppColors.neutral00,
+  );
+  final textTheme = baseTextTheme.copyWith(
+    bodyLarge: baseTextTheme.bodyLarge?.copyWith(fontFamily: 'Quicksand'),
+    bodyMedium: baseTextTheme.bodyMedium?.copyWith(fontFamily: 'Quicksand'),
+    bodySmall: baseTextTheme.bodySmall?.copyWith(fontFamily: 'Quicksand'),
+    displayLarge: baseTextTheme.displayLarge?.copyWith(fontFamily: 'Quicksand'),
+    displayMedium: baseTextTheme.displayMedium?.copyWith(
+      fontFamily: 'Quicksand',
+    ),
+    displaySmall: baseTextTheme.displaySmall?.copyWith(fontFamily: 'Quicksand'),
+    headlineLarge: baseTextTheme.headlineLarge?.copyWith(
+      fontFamily: 'Quicksand',
+    ),
+    headlineMedium: baseTextTheme.headlineMedium?.copyWith(
+      fontFamily: 'Quicksand',
+    ),
+    headlineSmall: baseTextTheme.headlineSmall?.copyWith(
+      fontFamily: 'Quicksand',
+    ),
+    labelLarge: baseTextTheme.labelLarge?.copyWith(fontFamily: 'Quicksand'),
+    labelMedium: baseTextTheme.labelMedium?.copyWith(fontFamily: 'Quicksand'),
+    labelSmall: baseTextTheme.labelSmall?.copyWith(fontFamily: 'Quicksand'),
+    titleLarge: baseTextTheme.titleLarge?.copyWith(fontFamily: 'Quicksand'),
+    titleMedium: baseTextTheme.titleMedium?.copyWith(fontFamily: 'Quicksand'),
+    titleSmall: baseTextTheme.titleSmall?.copyWith(fontFamily: 'Quicksand'),
+  );
+
   return ThemeData(
     useMaterial3: true,
     brightness: Brightness.dark,
     colorScheme: scheme,
     scaffoldBackgroundColor: tokens.backgroundDeep,
+    textTheme: textTheme,
+    fontFamily: 'Quicksand',
     extensions: [tokens],
   );
 }

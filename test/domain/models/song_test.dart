@@ -56,32 +56,30 @@ void main() {
   });
   // Contrat complet : cette classe doit compiler — toute divergence de
   // signature casse le test.
-  test(
-    'contrat: les 6 opérations existent et aucune écriture réseau '
-    "n'est déclarée",
-    () {
-      expect(_FakeCatalog(), isA<MusicCatalogRepository>());
-      final src = File(
-        'lib/domain/repositories/music_catalog_repository.dart',
-      ).readAsStringSync();
-      for (final op in [
-        'search',
-        'song',
-        'suggestions',
-        'artist',
-        'artistSongs',
-        'album',
-      ]) {
-        expect(src, contains(op), reason: 'opération manquante: $op');
-      }
-      expect(
-        RegExp(r'\b(post|put|delete|patch)\b', caseSensitive: false)
-            .hasMatch(src),
-        isFalse,
-        reason: 'écriture distante interdite (spec C1)',
-      );
-    },
-  );
+  test('contrat: les 6 opérations existent et aucune écriture réseau '
+      "n'est déclarée", () {
+    expect(_FakeCatalog(), isA<MusicCatalogRepository>());
+    final src = File('lib/domain/repositories/music_catalog_repository.dart')
+        .readAsStringSync();
+    for (final op in [
+      'search',
+      'song',
+      'suggestions',
+      'artist',
+      'artistSongs',
+      'album',
+    ]) {
+      expect(src, contains(op), reason: 'opération manquante: $op');
+    }
+    expect(
+      RegExp(
+        r'\b(post|put|delete|patch)\b',
+        caseSensitive: false,
+      ).hasMatch(src),
+      isFalse,
+      reason: 'écriture distante interdite (spec C1)',
+    );
+  });
   test('contrat: StreamResolver et LibraryRepository sont implémentables', () {
     expect(_FakeStreamResolver(), isA<StreamResolver>());
     expect(_FakeLibrary(), isA<LibraryRepository>());
@@ -93,8 +91,7 @@ class _FakeCatalog implements MusicCatalogRepository {
   Future<Result<SearchPage, Failure>> search(String query, {int page = 0}) =>
       throw UnimplementedError();
   @override
-  Future<Result<Song, Failure>> song(String id) =>
-      throw UnimplementedError();
+  Future<Result<Song, Failure>> song(String id) => throw UnimplementedError();
   @override
   Future<Result<List<Song>, Failure>> suggestions(
     String id, {
@@ -104,10 +101,8 @@ class _FakeCatalog implements MusicCatalogRepository {
   Future<Result<ArtistDetail, Failure>> artist(String id) =>
       throw UnimplementedError();
   @override
-  Future<Result<List<Song>, Failure>> artistSongs(
-    String id, {
-    int page = 0,
-  }) => throw UnimplementedError();
+  Future<Result<List<Song>, Failure>> artistSongs(String id, {int page = 0}) =>
+      throw UnimplementedError();
   @override
   Future<Result<AlbumDetail, Failure>> album(String id) =>
       throw UnimplementedError();

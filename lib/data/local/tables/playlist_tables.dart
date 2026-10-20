@@ -28,6 +28,10 @@ class Playlists extends Table {
   /// URL d'une éventuelle pochette, jamais fabriquée.
   TextColumn get coverUrl => text().nullable()();
 
+  /// Indique si c'est la playlist spéciale "Liked Songs" (une seule par utilisateur,
+  /// non supprimable, non renommable). Gérée par l'application, pas par l'utilisateur.
+  BoolColumn get isLikedSongs => boolean().withDefault(const Constant(false))();
+
   @override
   bool get isStrict => true;
 

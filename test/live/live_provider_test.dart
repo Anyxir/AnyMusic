@@ -213,7 +213,8 @@ void main() {
     expect(
       bitrates,
       _documentedBitrates,
-      reason: 'les cinq débits documentés (audit §4) sont présents, '
+      reason:
+          'les cinq débits documentés (audit §4) sont présents, '
           'exactement: observé $bitrates',
     );
     expect(
@@ -269,7 +270,8 @@ void main() {
     expect(
       response.bodyBytes.length,
       equals(1024),
-      reason: 'corps exact de la plage demandée (audit T18 : '
+      reason:
+          'corps exact de la plage demandée (audit T18 : '
           'content-length 1024 pour Range: bytes=0-1023), jamais le '
           'fichier entier',
     );

@@ -1,9 +1,10 @@
-/// Écran de lecture complet (plan Phase D, tâche 2 — spec §8.2).
+/// Écran de lecture complet (Phase E — style Spotify).
 ///
 /// Consomme le [playerControllerProvider] : titre/artiste, pochette
 /// (emplacement), barre de progression réelle (glisser → [PlayerNotifier
-/// .seekTo]), positions, lecture/pause, et les états chargement / échec avec
-/// message lisible ([playerErrorMessage], table dédiée à la feature).
+/// .seekTo]), positions, lecture/pause, **précédent/suivant**, **répétition**,
+/// **aléatoire**, **like (cœur)**, et les états chargement / échec avec
+/// message lisible ([playerErrorMessage]).
 ///
 /// Sémantique et cibles : chaque commande est un rôle `button` explicite
 /// avec libellé non réduit à une couleur (le statut est aussi un texte,
@@ -19,10 +20,11 @@ import 'package:anymusic/core/theme/app_tokens.dart';
 import 'package:anymusic/domain/models/player_state.dart';
 import 'package:anymusic/domain/models/song.dart';
 import 'package:anymusic/features/player/player_controller.dart';
+import 'package:anymusic/features/playlists/playlists_controller.dart';
 import 'package:anymusic/shared/formats/clock_format.dart';
 import 'package:anymusic/shared/widgets/glass_surface.dart';
 import 'package:anymusic/shared/widgets/state_view.dart';
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide RepeatMode;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 /// Écran de lecture — route `/player`.
@@ -53,13 +55,15 @@ class PlayerScreen extends ConsumerWidget {
 
 /// Corps du lecteur : couverture, métadonnées, état, progression, contrôles.
 class _PlayerBody extends ConsumerWidget {
-  const _PlayerBody({required this.state, required this.song, required this.tokens});
+  const _PlayerBody({
+    required this.state,
+    required this.song,
+    required this.tokens,
+  });
 
   final PlayerState state;
   final Song song;
   final AnymusicTokens tokens;
-
-  bool get _isPlaying => state.status == PlayerStatus.playing;
 
   bool get _controlsEnabled =>
       state.status == PlayerStatus.playing ||
@@ -69,7 +73,9 @@ class _PlayerBody extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final textTheme = Theme.of(context).textTheme;
-    final notifier = ref.read(playerControllerProvider.notifier);
+    final playerNotifier = ref.read(playerControllerProvider.notifier);
+    final playlistsNotifier = ref.read(playlistsControllerProvider.notifier);
+    final isLiked = playlistsNotifier.isLiked(song);
 
     return Padding(
       padding: EdgeInsets.all(tokens.spaceLg),
@@ -89,13 +95,9 @@ class _PlayerBody extends ConsumerWidget {
                   child: KeyedSubtree(
                     key: Key('player-cover'),
                     child: ExcludeSemantics(
-                      // Rayon par défaut du composant : lu dans les jetons
-                      // (aucun littéral de style ici).
                       child: GlassSurface(
                         blur: true,
-                        child: Center(
-                          child: Icon(Icons.music_note, size: 72),
-                        ),
+                        child: Center(child: Icon(Icons.music_note, size: 72)),
                       ),
                     ),
                   ),
@@ -132,15 +134,18 @@ class _PlayerBody extends ConsumerWidget {
             StateView.error(
               key: const Key('player-error'),
               message: playerErrorMessage(state.failure!),
-              onRetry: () => notifier.playSong(song),
+              onRetry: () => playerNotifier.playSong(song),
             ),
           ],
           if (state.status != PlayerStatus.failed) ...[
-            _SeekSlider(
+            _SeekSliderWithLike(
               position: state.position,
               duration: state.duration,
               enabled: _controlsEnabled,
-              onSeek: notifier.seekTo,
+              onSeek: playerNotifier.seekTo,
+              isLiked: isLiked,
+              onLikeToggle: () => playlistsNotifier.toggleLike(song),
+              tokens: tokens,
             ),
             SizedBox(height: tokens.spaceSm),
             _TimesRow(
@@ -150,10 +155,16 @@ class _PlayerBody extends ConsumerWidget {
             ),
           ],
           SizedBox(height: tokens.spaceLg),
-          _PlayPauseButton(
-            playing: _isPlaying,
+          // Rangée contrôles Spotify : Repeat gauche, Prev/Play-Pause/Next centrés, Shuffle droite.
+          _ControlRow(
+            state: state,
             enabled: _controlsEnabled,
-            onPressed: notifier.togglePlayPause,
+            onPrevious: playerNotifier.previous,
+            onPlayPause: playerNotifier.togglePlayPause,
+            onNext: playerNotifier.next,
+            onRepeatToggle: playerNotifier.cycleRepeatMode,
+            onShuffleToggle: () => playerNotifier.setShuffle(!state.shuffle),
+            tokens: tokens,
           ),
           SizedBox(height: tokens.spaceMd),
         ],
@@ -200,28 +211,31 @@ class _StatusLine extends StatelessWidget {
   }
 }
 
-/// Barre de progression réelle : glisser = demande de positionnement
-/// ([onSeek]) ; désactivée (non interactive) hors lecture/pause/fin, ou
-/// quand la durée est encore inconnue.
-class _SeekSlider extends StatefulWidget {
-  const _SeekSlider({
+/// Barre de progression avec bouton Like (cœur) à droite.
+class _SeekSliderWithLike extends StatefulWidget {
+  const _SeekSliderWithLike({
     required this.position,
     required this.duration,
     required this.enabled,
     required this.onSeek,
+    required this.isLiked,
+    required this.onLikeToggle,
+    required this.tokens,
   });
 
   final Duration position;
   final Duration? duration;
   final bool enabled;
   final ValueChanged<Duration> onSeek;
+  final bool isLiked;
+  final VoidCallback onLikeToggle;
+  final AnymusicTokens tokens;
 
   @override
-  State<_SeekSlider> createState() => _SeekSliderState();
+  State<_SeekSliderWithLike> createState() => _SeekSliderWithLikeState();
 }
 
-class _SeekSliderState extends State<_SeekSlider> {
-  /// Position pendant le glisser ; `null` = suivi direct de l'état moteur.
+class _SeekSliderWithLikeState extends State<_SeekSliderWithLike> {
   Duration? _dragPosition;
 
   @override
@@ -234,33 +248,85 @@ class _SeekSliderState extends State<_SeekSlider> {
         .toDouble()
         .clamp(0.0, max <= 0 ? 1 : max)
         .toDouble();
-    final enabled = widget.enabled && duration != null && duration > Duration.zero;
+    final enabled =
+        widget.enabled && duration != null && duration > Duration.zero;
 
     return Semantics(
       container: true,
       label: 'Progression de la lecture',
       child: SizedBox(
-        // Plancher de cible ≥ 44 px sur toute plateforme.
         height: 48,
-        child: Slider(
-          key: const Key('player-seek-bar'),
-          value: value,
-          min: 0,
-          max: max <= 0 ? 1 : max,
-          activeColor: tokens.goldAccent,
-          inactiveColor: tokens.surfaceSmoked,
-          onChanged: enabled
-              ? (milliseconds) => setState(
-                  () => _dragPosition = Duration(milliseconds: milliseconds.round()),
-                )
-              : null,
-          onChangeEnd: enabled
-              ? (milliseconds) {
-                  setState(() => _dragPosition = null);
-                  widget.onSeek(Duration(milliseconds: milliseconds.round()));
-                }
-              : null,
+        child: Stack(
+          children: [
+            Slider(
+              key: const Key('player-seek-bar'),
+              value: value,
+              min: 0,
+              max: max <= 0 ? 1 : max,
+              activeColor: tokens.goldAccent,
+              inactiveColor: tokens.surfaceSmoked,
+              onChanged: enabled
+                  ? (milliseconds) => setState(
+                      () => _dragPosition = Duration(
+                        milliseconds: milliseconds.round(),
+                      ),
+                    )
+                  : null,
+              onChangeEnd: enabled
+                  ? (milliseconds) {
+                      setState(() => _dragPosition = null);
+                      widget.onSeek(
+                        Duration(milliseconds: milliseconds.round()),
+                      );
+                    }
+                  : null,
+            ),
+            // Bouton Like (cœur) à droite de la barre
+            Positioned(
+              right: 0,
+              top: 0,
+              bottom: 0,
+              child: _LikeButton(
+                isLiked: widget.isLiked,
+                onPressed: widget.onLikeToggle,
+                enabled: widget.enabled,
+                tokens: tokens,
+              ),
+            ),
+          ],
         ),
+      ),
+    );
+  }
+}
+
+/// Bouton Like (cœur) : toggle, état visuel immédiat, cible ≥ 44 px.
+class _LikeButton extends StatelessWidget {
+  const _LikeButton({
+    required this.isLiked,
+    required this.onPressed,
+    required this.enabled,
+    required this.tokens,
+  });
+
+  final bool isLiked;
+  final VoidCallback onPressed;
+  final bool enabled;
+  final AnymusicTokens tokens;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      key: const Key('player-like-button'),
+      button: true,
+      label: isLiked ? 'Retirer des favoris' : 'Ajouter aux favoris',
+      child: IconButton(
+        key: const Key('player-like-toggle'),
+        onPressed: enabled ? onPressed : null,
+        iconSize: 24,
+        color: isLiked ? tokens.goldAccent : tokens.textSecondary,
+        style: IconButton.styleFrom(minimumSize: const Size(48, 48)),
+        icon: Icon(isLiked ? Icons.favorite : Icons.favorite_border),
       ),
     );
   }
@@ -269,7 +335,11 @@ class _SeekSliderState extends State<_SeekSlider> {
 /// Positions `1:23 / 4:46` sous la barre ; durée inconnue affichée `--:--`
 /// (jamais une durée fabriquée).
 class _TimesRow extends StatelessWidget {
-  const _TimesRow({required this.position, required this.duration, required this.tokens});
+  const _TimesRow({
+    required this.position,
+    required this.duration,
+    required this.tokens,
+  });
 
   final Duration position;
   final Duration? duration;
@@ -297,6 +367,147 @@ class _TimesRow extends StatelessWidget {
   }
 }
 
+/// Rangée de contrôles style Spotify :
+/// [Repeat] [Prev] [Play/Pause] [Next] [Shuffle]
+class _ControlRow extends StatelessWidget {
+  const _ControlRow({
+    required this.state,
+    required this.enabled,
+    required this.onPrevious,
+    required this.onPlayPause,
+    required this.onNext,
+    required this.onRepeatToggle,
+    required this.onShuffleToggle,
+    required this.tokens,
+  });
+
+  final PlayerState state;
+  final bool enabled;
+  final VoidCallback onPrevious;
+  final VoidCallback onPlayPause;
+  final VoidCallback onNext;
+  final VoidCallback onRepeatToggle;
+  final VoidCallback onShuffleToggle;
+  final AnymusicTokens tokens;
+
+  @override
+  Widget build(BuildContext context) {
+    final isRepeating = state.repeatMode != RepeatMode.off;
+    final isShuffling = state.shuffle;
+
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      children: [
+        // Repeat (gauche)
+        _IconControlButton(
+          key: const Key('player-repeat'),
+          icon: Icons.repeat,
+          active: isRepeating,
+          activeColor: tokens.goldAccent,
+          inactiveColor: tokens.textSecondary,
+          onPressed: enabled ? onRepeatToggle : null,
+          semanticsLabel: isRepeating
+              ? 'Désactiver la répétition'
+              : 'Activer la répétition',
+          tokens: tokens,
+        ),
+        // Groupe central : Prev / Play-Pause / Next
+        Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            // Previous
+            _IconControlButton(
+              key: const Key('player-previous'),
+              icon: Icons.skip_previous,
+              active: true,
+              activeColor: tokens.textPrimary,
+              inactiveColor: tokens.textSecondary,
+              onPressed: enabled ? onPrevious : null,
+              semanticsLabel: 'Piste précédente',
+              tokens: tokens,
+              iconSize: 28,
+            ),
+            SizedBox(width: tokens.spaceMd),
+            // Play / Pause
+            _PlayPauseButton(
+              playing: state.status == PlayerStatus.playing,
+              enabled: enabled,
+              onPressed: onPlayPause,
+              tokens: tokens,
+            ),
+            SizedBox(width: tokens.spaceMd),
+            // Next
+            _IconControlButton(
+              key: const Key('player-next'),
+              icon: Icons.skip_next,
+              active: true,
+              activeColor: tokens.textPrimary,
+              inactiveColor: tokens.textSecondary,
+              onPressed: enabled ? onNext : null,
+              semanticsLabel: 'Piste suivante',
+              tokens: tokens,
+              iconSize: 28,
+            ),
+          ],
+        ),
+        // Shuffle (droite)
+        _IconControlButton(
+          key: const Key('player-shuffle'),
+          icon: Icons.shuffle,
+          active: isShuffling,
+          activeColor: tokens.goldAccent,
+          inactiveColor: tokens.textSecondary,
+          onPressed: enabled ? onShuffleToggle : null,
+          semanticsLabel: isShuffling
+              ? 'Désactiver le mode aléatoire'
+              : 'Activer le mode aléatoire',
+          tokens: tokens,
+        ),
+      ],
+    );
+  }
+}
+
+/// Bouton de contrôle icône générique (Repeat, Shuffle, Prev, Next).
+class _IconControlButton extends StatelessWidget {
+  const _IconControlButton({
+    super.key,
+    required this.icon,
+    required this.active,
+    required this.activeColor,
+    required this.inactiveColor,
+    required this.onPressed,
+    required this.semanticsLabel,
+    required this.tokens,
+    this.iconSize = 20,
+  });
+
+  final IconData icon;
+  final bool active;
+  final Color activeColor;
+  final Color inactiveColor;
+  final VoidCallback? onPressed;
+  final String semanticsLabel;
+  final AnymusicTokens tokens;
+  final double iconSize;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = active ? activeColor : inactiveColor;
+    return Semantics(
+      button: true,
+      label: semanticsLabel,
+      child: IconButton(
+        onPressed: onPressed,
+        iconSize: iconSize,
+        color: color,
+        style: IconButton.styleFrom(minimumSize: const Size(48, 48)),
+        icon: Icon(icon),
+      ),
+    );
+  }
+}
+
 /// Bouton lecture/pause unique : rôle `button` + libellé explicite (« Lire »
 /// / « Mettre en pause »), icône redondante (forme), cible 48 px.
 class _PlayPauseButton extends StatelessWidget {
@@ -304,15 +515,16 @@ class _PlayPauseButton extends StatelessWidget {
     required this.playing,
     required this.enabled,
     required this.onPressed,
+    required this.tokens,
   });
 
   final bool playing;
   final bool enabled;
   final VoidCallback onPressed;
+  final AnymusicTokens tokens;
 
   @override
   Widget build(BuildContext context) {
-    final tokens = AnymusicTokens.of(context);
     return Semantics(
       key: const Key('player-play-semantics'),
       button: true,
@@ -322,9 +534,7 @@ class _PlayPauseButton extends StatelessWidget {
         onPressed: enabled ? onPressed : null,
         iconSize: 32,
         color: tokens.goldAccent,
-        style: IconButton.styleFrom(
-          minimumSize: const Size(48, 48),
-        ),
+        style: IconButton.styleFrom(minimumSize: const Size(48, 48)),
         icon: Icon(playing ? Icons.pause : Icons.play_arrow),
       ),
     );
@@ -343,8 +553,7 @@ String formatPlayerDuration(Duration duration) => formatClockDuration(duration);
 @visibleForTesting
 String playerErrorMessage(Object error) => switch (error) {
   PlaybackFailure(:final reason) => switch (reason) {
-    PlaybackFailureReason.decode =>
-      'La piste ne peut pas être décodée par le lecteur. Réessayez ou choisissez un autre morceau.',
+    PlaybackFailureReason.decode => 'La piste ne peut pas être décodée par le lecteur. Réessayez ou choisissez un autre morceau.',
     PlaybackFailureReason.interruption =>
       'La lecture a été interrompue. Réessayez.',
     PlaybackFailureReason.unknown => 'La lecture a échoué. Réessayez.',

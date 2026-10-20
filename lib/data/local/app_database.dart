@@ -1,11 +1,8 @@
 /// Base de données AnyMusic (Phase D, tâche 5) : premier socle Drift du
 /// projet, tables `playlists` + `playlist_entries` (spec §7).
 ///
-/// `schemaVersion` vaut 1 : le schéma est **neuf**, aucune migration n'a
-/// jamais été livrée — rien n'est à préserver, la stratégie ne fait que
-/// créer. Les pragmas de connexion vivent dans `beforeOpen` (ré-affirmés à
-/// chaque ouverture) et, pour les exécutteurs natifs du projet, dans
-/// `connection.dart`.
+/// `schemaVersion` vaut 2 : migration v1→v2 ajoute la colonne `is_liked_songs`
+/// sur `playlists` pour la playlist spéciale "Liked Songs".
 library;
 
 import 'package:drift/drift.dart';
@@ -20,12 +17,20 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase(super.executor);
 
   @override
-  int get schemaVersion => 1;
+  int get schemaVersion => 2;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
     // Schéma neuf : création simple, aucun seed (jamais de contenu inventé).
     onCreate: (m) async => m.createAll(),
+
+    // Migration v1 → v2 : ajoute la colonne `is_liked_songs` (bool, défaut false)
+    // pour la playlist "Liked Songs".
+    onUpgrade: (m, from, to) async {
+      if (from < 2) {
+        await m.addColumn(playlists, playlists.isLikedSongs);
+      }
+    },
 
     // Pragmas ré-affirmés **à chaque ouverture** : ils sont par connexion et
     // non écrits dans le fichier, donc une connexion sans `DatabaseSetup`

@@ -45,6 +45,9 @@ dependencies:
   # commanditaire après la défaillance de la preuve C4 sur le moteur approuvé.
   media_kit: 1.2.6
   media_kit_libs_audio: 1.0.7
+  shared_preferences: ^2.5.6
+  dio: ^5.11.1
+  uuid: ^4.6.0
 
 dev_dependencies:
   flutter_test:
@@ -92,22 +95,10 @@ flutter:
   # For details regarding adding assets from package dependencies, see
   # https://flutter.dev/to/asset-from-package
 
-  # To add custom fonts to your application, add a fonts section here,
-  # in this "flutter" section. Each entry in this list should have a
-  # "family" key with the font family name, and a "fonts" key with a
-  # list giving the asset and other descriptors for the font. For
-  # example:
-  # fonts:
-  #   - family: Schyler
-  #     fonts:
-  #       - asset: fonts/Schyler-Regular.ttf
-  #       - asset: fonts/Schyler-Italic.ttf
-  #         style: italic
-  #   - family: Trajan Pro
-  #     fonts:
-  #       - asset: fonts/TrajanPro.ttf
-  #       - asset: fonts/TrajanPro_Bold.ttf
-  #         weight: 700
-  #
-  # For details regarding fonts from package dependencies,
-  # see https://flutter.dev/to/font-from-package
+  # Police embarquée (aucune requête réseau, aucun `google_fonts`) :
+  # Quicksand variable — l'axe `wght` couvre 300 à 700, les styles du thème
+  # sélectionnent leur graisse. Licence OFL, fichier dans le dépôt.
+  fonts:
+    - family: Quicksand
+      fonts:
+        - asset: assets/fonts/Quicksand-Variable.ttf

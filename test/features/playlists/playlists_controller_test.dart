@@ -48,12 +48,14 @@ const Song kSongB = Song(
   AppDatabase database,
   FakePlaybackEngine engine,
   FakeStreamResolver resolver,
-}) _harness({FakeStreamResolver? resolverOverride}) {
+})
+_harness({FakeStreamResolver? resolverOverride}) {
   final database = AppDatabase(memoryConnection());
   addTearDown(database.close);
   final engine = FakePlaybackEngine();
   addTearDown(engine.close);
-  final resolver = resolverOverride ?? FakeStreamResolver.resolving(kFakeStream);
+  final resolver =
+      resolverOverride ?? FakeStreamResolver.resolving(kFakeStream);
   final container = ProviderContainer(
     overrides: [
       playlistRepositoryProvider.overrideWithValue(
@@ -77,7 +79,9 @@ Future<T> _ok<T>(FutureOr<Result<T, Failure>> source) async {
   final result = await source;
   return switch (result) {
     Ok<T, Failure>(:final value) => value,
-    Err<T, Failure>(:final failure) => fail('échec inattendu : ${failure.code}'),
+    Err<T, Failure>(:final failure) => fail(
+      'échec inattendu : ${failure.code}',
+    ),
   };
 }
 
@@ -99,41 +103,60 @@ Future<void> _awaitPublished() => pumpEventQueue();
 void main() {
   group('état piloté par le watch du dépôt', () {
     test('dépôt vide → liste vide publiée, chargement terminé', () async {
-      final (container: container, database: database, engine: _, resolver: _) = _harness();
-      expect(container.read(playlistsControllerProvider).isLoading, isTrue,
-          reason: 'avant la première émission, le chargement est en cours');
-
-      await pumpEventQueue();
-
-      final state = container.read(playlistsControllerProvider);
-      expect(state.playlists, isEmpty,
-          reason: 'dépôt vide → liste vide, jamais de contenu inventé');
-      expect(state.isLoading, isFalse);
-      expect(await database.select(database.playlists).get(), isEmpty,
-          reason: 'le dépôt réellement ouvert est vide, pas seulement l état');
-    });
-
-    test('création → la playlist est publiée par le watch, pas à la main', () async {
-      final (container: container, database: database, engine: _, resolver: _) = _harness();
-      final notifier = container.read(playlistsControllerProvider.notifier);
-      await pumpEventQueue();
-
-      await _ok(notifier.create('  Route  '));
-      await pumpEventQueue();
-
-      final state = container.read(playlistsControllerProvider);
-      expect(state.playlists, hasLength(1));
-      expect(state.playlists.single.name, 'Route', reason: 'nom normalisé');
-      expect(state.failure, isNull);
+      final (container: container, database: database, engine: _, resolver: _) =
+          _harness();
       expect(
-        (await database.select(database.playlists).get()).single.name,
-        'Route',
-        reason: 'la valeur affichée vient bien de la persistance',
+        container.read(playlistsControllerProvider).isLoading,
+        isTrue,
+        reason: 'avant la première émission, le chargement est en cours',
+      );
+
+      await pumpEventQueue();
+
+      final state = container.read(playlistsControllerProvider);
+      expect(
+        state.playlists,
+        isEmpty,
+        reason: 'dépôt vide → liste vide, jamais de contenu inventé',
+      );
+      expect(state.isLoading, isFalse);
+      expect(
+        await database.select(database.playlists).get(),
+        isEmpty,
+        reason: 'le dépôt réellement ouvert est vide, pas seulement l état',
       );
     });
 
+    test(
+      'création → la playlist est publiée par le watch, pas à la main',
+      () async {
+        final (
+          container: container,
+          database: database,
+          engine: _,
+          resolver: _,
+        ) = _harness();
+        final notifier = container.read(playlistsControllerProvider.notifier);
+        await pumpEventQueue();
+
+        await _ok(notifier.create('  Route  '));
+        await pumpEventQueue();
+
+        final state = container.read(playlistsControllerProvider);
+        expect(state.playlists, hasLength(1));
+        expect(state.playlists.single.name, 'Route', reason: 'nom normalisé');
+        expect(state.failure, isNull);
+        expect(
+          (await database.select(database.playlists).get()).single.name,
+          'Route',
+          reason: 'la valeur affichée vient bien de la persistance',
+        );
+      },
+    );
+
     test('renommage, suppression, entrées : l état suit le dépôt', () async {
-      final (container: container, database: database, engine: _, resolver: _) = _harness();
+      final (container: container, database: database, engine: _, resolver: _) =
+          _harness();
       final notifier = container.read(playlistsControllerProvider.notifier);
       await pumpEventQueue();
 
@@ -141,8 +164,10 @@ void main() {
       await _ok(notifier.addSong(playlist.id, kSongA));
       await _ok(notifier.addSong(playlist.id, kSongB));
       await pumpEventQueue();
-      expect(container.read(playlistsControllerProvider).playlists.single.songs,
-          [kSongA, kSongB]);
+      expect(
+        container.read(playlistsControllerProvider).playlists.single.songs,
+        [kSongA, kSongB],
+      );
 
       await _ok(notifier.rename(playlist.id, '  Grand voyage '));
       await _ok(notifier.reorder(playlist.id, 1, 0));
@@ -151,63 +176,96 @@ void main() {
 
       final state = container.read(playlistsControllerProvider);
       expect(state.playlists.single.name, 'Grand voyage');
-      expect(state.playlists.single.songs, [kSongB],
-          reason: 'retrait re-densé, lu depuis le dépôt');
+      expect(state.playlists.single.songs, [
+        kSongB,
+      ], reason: 'retrait re-densé, lu depuis le dépôt');
 
       await _ok(notifier.remove(playlist.id));
       await pumpEventQueue();
       expect(container.read(playlistsControllerProvider).playlists, isEmpty);
-      expect(await database.select(database.playlistEntries).get(), isEmpty,
-          reason: 'cascade : aucune entrée orpheline');
+      expect(
+        await database.select(database.playlistEntries).get(),
+        isEmpty,
+        reason: 'cascade : aucune entrée orpheline',
+      );
     });
 
     test('échec typé publié puis effacé par la mutation suivante', () async {
-      final (container: container, database: database, engine: _, resolver: _) = _harness();
+      final (container: container, database: database, engine: _, resolver: _) =
+          _harness();
       final notifier = container.read(playlistsControllerProvider.notifier);
       await pumpEventQueue();
 
       final invalid = await notifier.create('   ');
       expect(_err(invalid).code, 'playlist_invalid_name');
-      expect(container.read(playlistsControllerProvider).failure?.code,
-          'playlist_invalid_name',
-          reason: 'l échec est publié en valeur pour l’UI');
+      expect(
+        container.read(playlistsControllerProvider).failure?.code,
+        'playlist_invalid_name',
+        reason: 'l échec est publié en valeur pour l’UI',
+      );
       expect(container.read(playlistsControllerProvider).playlists, isEmpty);
 
       await _ok(notifier.create('Valide'));
       await pumpEventQueue();
 
-      expect(container.read(playlistsControllerProvider).failure, isNull,
-          reason: 'un succès suivant efface l échec précédent');
-      expect(await database.select(database.playlists).get(), hasLength(1),
-          reason: 'la création de relance est bien persistée');
+      expect(
+        container.read(playlistsControllerProvider).failure,
+        isNull,
+        reason: 'un succès suivant efface l échec précédent',
+      );
+      expect(
+        await database.select(database.playlists).get(),
+        hasLength(1),
+        reason: 'la création de relance est bien persistée',
+      );
     });
   });
 
   group('lecture d une playlist par le contrôleur existant', () {
-    test('file rechargée avec les morceaux persistés, démarrage au premier', () async {
-      final (container: container, database: _, engine: engine, resolver: resolver) = _harness();
-      final notifier = container.read(playlistsControllerProvider.notifier);
-      await pumpEventQueue();
-      final playlist = await _ok(notifier.create('Route'));
-      await _ok(notifier.addSong(playlist.id, kSongA));
-      await _ok(notifier.addSong(playlist.id, kSongB));
-      await _awaitPublished();
+    test(
+      'file rechargée avec les morceaux persistés, démarrage au premier',
+      () async {
+        final (
+          container: container,
+          database: _,
+          engine: engine,
+          resolver: resolver,
+        ) = _harness();
+        final notifier = container.read(playlistsControllerProvider.notifier);
+        await pumpEventQueue();
+        final playlist = await _ok(notifier.create('Route'));
+        await _ok(notifier.addSong(playlist.id, kSongA));
+        await _ok(notifier.addSong(playlist.id, kSongB));
+        await _awaitPublished();
 
-      final queued = await _ok(notifier.playPlaylist(playlist.id));
-      await pumpEventQueue();
+        final queued = await _ok(notifier.playPlaylist(playlist.id));
+        await pumpEventQueue();
 
-      expect(queued, 2, reason: 'nombre de morceaux réellement chargés');
-      final player = container.read(playerControllerProvider);
-      expect(player.queue, [kSongA, kSongB],
-          reason: 'la file du contrôleur existant porte les morceaux');
-      expect(player.currentIndex, 0, reason: 'démarrage au premier morceau');
-      expect(resolver.resolved, [kSongA],
-          reason: 'résolution réelle du faux résolveur, aucun réseau');
-      expect(engine.opened, hasLength(1), reason: 'le faux moteur a ouvert le flux');
-    });
+        expect(queued, 2, reason: 'nombre de morceaux réellement chargés');
+        final player = container.read(playerControllerProvider);
+        expect(player.queue, [
+          kSongA,
+          kSongB,
+        ], reason: 'la file du contrôleur existant porte les morceaux');
+        expect(player.currentIndex, 0, reason: 'démarrage au premier morceau');
+        expect(resolver.resolved, [
+          kSongA,
+        ], reason: 'résolution réelle du faux résolveur, aucun réseau');
+        expect(
+          engine.opened,
+          hasLength(1),
+          reason: 'le faux moteur a ouvert le flux',
+        );
+      },
+    );
 
     test('lecture à un index donné : file complète, index demandé', () async {
-      final (container: container, database: _, engine: engine, resolver: resolver) = _harness();
+      final (
+        container: container,
+        database: _,
+        engine: engine,
+        resolver: resolver,
+      ) = _harness();
       final notifier = container.read(playlistsControllerProvider.notifier);
       await pumpEventQueue();
       final playlist = await _ok(notifier.create('Route'));
@@ -224,41 +282,70 @@ void main() {
       expect(resolver.resolved, [kSongB]);
       expect(engine.opened, hasLength(1));
 
-      final outOfRange = await notifier.playPlaylist(playlist.id, startIndex: 7);
+      final outOfRange = await notifier.playPlaylist(
+        playlist.id,
+        startIndex: 7,
+      );
       expect(_err(outOfRange).code, 'playlist_invalid_index');
-      expect(container.read(playerControllerProvider).currentIndex, 1,
-          reason: 'un index hors bornes ne touche jamais à la file');
+      expect(
+        container.read(playerControllerProvider).currentIndex,
+        1,
+        reason: 'un index hors bornes ne touche jamais à la file',
+      );
     });
 
-    test('playlist vide : Ok(0), file intacte, aucun contenu inventé', () async {
-      final (container: container, database: _, engine: engine, resolver: resolver) = _harness();
-      final notifier = container.read(playlistsControllerProvider.notifier);
-      await pumpEventQueue();
-      final playlist = await _ok(notifier.create('Vide'));
-      await _awaitPublished();
+    test(
+      'playlist vide : Ok(0), file intacte, aucun contenu inventé',
+      () async {
+        final (
+          container: container,
+          database: _,
+          engine: engine,
+          resolver: resolver,
+        ) = _harness();
+        final notifier = container.read(playlistsControllerProvider.notifier);
+        await pumpEventQueue();
+        final playlist = await _ok(notifier.create('Vide'));
+        await _awaitPublished();
 
-      final queued = await _ok(notifier.playPlaylist(playlist.id));
-      await pumpEventQueue();
+        final queued = await _ok(notifier.playPlaylist(playlist.id));
+        await pumpEventQueue();
 
-      expect(queued, 0, reason: 'aucun morceau chargé : la playlist est vide');
-      final player = container.read(playerControllerProvider);
-      expect(player.queue, isEmpty, reason: 'file jamais garnie de morceaux inventés');
-      expect(player.currentIndex, isNull);
-      expect(engine.opened, isEmpty, reason: 'aucun appel moteur');
-      expect(resolver.resolved, isEmpty, reason: 'aucune résolution lancée');
-    });
+        expect(
+          queued,
+          0,
+          reason: 'aucun morceau chargé : la playlist est vide',
+        );
+        final player = container.read(playerControllerProvider);
+        expect(
+          player.queue,
+          isEmpty,
+          reason: 'file jamais garnie de morceaux inventés',
+        );
+        expect(player.currentIndex, isNull);
+        expect(engine.opened, isEmpty, reason: 'aucun appel moteur');
+        expect(resolver.resolved, isEmpty, reason: 'aucune résolution lancée');
+      },
+    );
 
     test('playlist introuvable → not_found publié, file intacte', () async {
-      final (container: container, database: _, engine: engine, resolver: resolver) = _harness();
+      final (
+        container: container,
+        database: _,
+        engine: engine,
+        resolver: resolver,
+      ) = _harness();
       final notifier = container.read(playlistsControllerProvider.notifier);
       await pumpEventQueue();
 
       final missing = await notifier.playPlaylist('4242');
 
       expect(_err(missing), isA<NotFoundFailure>());
-      expect(container.read(playlistsControllerProvider).failure,
-          isA<NotFoundFailure>(),
-          reason: 'échec publié pour l’UI');
+      expect(
+        container.read(playlistsControllerProvider).failure,
+        isA<NotFoundFailure>(),
+        reason: 'échec publié pour l’UI',
+      );
       expect(container.read(playerControllerProvider).queue, isEmpty);
       expect(engine.opened, isEmpty);
       expect(resolver.resolved, isEmpty);
@@ -286,14 +373,28 @@ void main() {
       final queued = await _ok(notifier.playPlaylist(playlist.id));
       await pumpEventQueue();
 
-      expect(queued, 1, reason: 'file chargée → Ok(n), jamais un Err de lecture');
+      expect(
+        queued,
+        1,
+        reason: 'file chargée → Ok(n), jamais un Err de lecture',
+      );
       final player = container.read(playerControllerProvider);
       expect(player.status, PlayerStatus.failed);
-      expect(player.failure, isA<StreamFailure>(),
-          reason: 'l échec de lecture est porté par l état du lecteur');
-      expect(container.read(playlistsControllerProvider).failure, isNull,
-          reason: 'aucun échec playlist publié par la lecture');
-      expect(engine.opened, isEmpty, reason: 'aucun flux ouvert malgré l échec');
+      expect(
+        player.failure,
+        isA<StreamFailure>(),
+        reason: 'l échec de lecture est porté par l état du lecteur',
+      );
+      expect(
+        container.read(playlistsControllerProvider).failure,
+        isNull,
+        reason: 'aucun échec playlist publié par la lecture',
+      );
+      expect(
+        engine.opened,
+        isEmpty,
+        reason: 'aucun flux ouvert malgré l échec',
+      );
     });
   });
 }

@@ -61,14 +61,12 @@ class ListenFreeMusicCatalogRepository implements MusicCatalogRepository {
   );
 
   @override
-  Future<Result<List<Song>, Failure>> artistSongs(
-    String id, {
-    int page = 0,
-  }) => _read(
-    '/artists/${Uri.encodeComponent(id)}/songs?page=$page',
-    resourceId: id,
-    parse: mapSongList,
-  );
+  Future<Result<List<Song>, Failure>> artistSongs(String id, {int page = 0}) =>
+      _read(
+        '/artists/${Uri.encodeComponent(id)}/songs?page=$page',
+        resourceId: id,
+        parse: mapSongList,
+      );
 
   @override
   Future<Result<AlbumDetail, Failure>> album(String id) => _read(

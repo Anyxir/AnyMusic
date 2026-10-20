@@ -52,7 +52,11 @@ class AppShell extends StatelessWidget {
       icon: Icons.queue_music_outlined,
       label: 'Playlists',
     ),
-    (key: Key('nav-settings'), icon: Icons.settings_outlined, label: 'Réglages'),
+    (
+      key: Key('nav-settings'),
+      icon: Icons.settings_outlined,
+      label: 'Réglages',
+    ),
   ];
 
   @override
@@ -107,8 +111,8 @@ class AppShell extends StatelessWidget {
                     )
                   : content,
             ),
-    // Null-aware element : sans mini-lecteur monté (`bottomSlot` nul),
-    // rien n'est peint ici — aucun faux contrôle au-dessus de la barre.
+            // Null-aware element : sans mini-lecteur monté (`bottomSlot` nul),
+            // rien n'est peint ici — aucun faux contrôle au-dessus de la barre.
             ?bottomSlot,
           ],
         ),

@@ -51,11 +51,13 @@ class _AlwaysFailingResolver implements StreamResolver {
 Future<DownloadRepository> _downloadsWithOneSong() async {
   final directory = Directory.systemTemp.createTempSync('anymusic_resolver_');
   addTearDown(() => directory.deleteSync(recursive: true));
-  final client = MockClient((request) async => http.Response.bytes(
-        kBody320,
-        200,
-        headers: {'content-type': 'audio/mp4'},
-      ));
+  final client = MockClient(
+    (request) async => http.Response.bytes(
+      kBody320,
+      200,
+      headers: {'content-type': 'audio/mp4'},
+    ),
+  );
   final repository = LocalDownloadRepository(
     client: client,
     directory: directory,
@@ -63,8 +65,11 @@ Future<DownloadRepository> _downloadsWithOneSong() async {
     qualitySource: FakeQualityStreamSource.range(),
   );
   final result = await repository.download(kSong);
-  expect(result, isA<Ok<DownloadedTrack, Failure>>(),
-      reason: 'le téléchargement de préparation doit réussir');
+  expect(
+    result,
+    isA<Ok<DownloadedTrack, Failure>>(),
+    reason: 'le téléchargement de préparation doit réussir',
+  );
   return repository;
 }
 
@@ -108,66 +113,87 @@ class _CountingRepository implements DownloadRepository {
 }
 
 void main() {
-  test('morceau téléchargé : résolution locale, le réseau n\'est jamais appelé', () async {
-    final repository = await _downloadsWithOneSong();
-    final network = _AlwaysFailingResolver();
-    final resolver = LocalFirstStreamResolver(
-      downloads: repository,
-      network: network,
-    );
+  test(
+    'morceau téléchargé : résolution locale, le réseau n\'est jamais appelé',
+    () async {
+      final repository = await _downloadsWithOneSong();
+      final network = _AlwaysFailingResolver();
+      final resolver = LocalFirstStreamResolver(
+        downloads: repository,
+        network: network,
+      );
 
-    final result = await resolver.resolve(kSong);
+      final result = await resolver.resolve(kSong);
 
-    final ok = result as Ok<MediaStream, Failure>;
-    expect(ok.value.url, contains('.mp4'), reason: 'chemin local du fichier');
-    expect(File(ok.value.url).existsSync(), isTrue,
-        reason: 'le fichier local doit réellement exister');
-    expect(network.calls, isEmpty, reason: 'aucun appel réseau pour un morceau téléchargé');
-  });
+      final ok = result as Ok<MediaStream, Failure>;
+      expect(ok.value.url, contains('.mp4'), reason: 'chemin local du fichier');
+      expect(
+        File(ok.value.url).existsSync(),
+        isTrue,
+        reason: 'le fichier local doit réellement exister',
+      );
+      expect(
+        network.calls,
+        isEmpty,
+        reason: 'aucun appel réseau pour un morceau téléchargé',
+      );
+    },
+  );
 
-  test('morceau téléchargé : regard ciblé find(id), la liste jamais relue', () async {
-    final repository = await _downloadsWithOneSong();
-    final counting = _CountingRepository(repository);
-    final network = _AlwaysFailingResolver();
-    final resolver = LocalFirstStreamResolver(
-      downloads: counting,
-      network: network,
-    );
+  test(
+    'morceau téléchargé : regard ciblé find(id), la liste jamais relue',
+    () async {
+      final repository = await _downloadsWithOneSong();
+      final counting = _CountingRepository(repository);
+      final network = _AlwaysFailingResolver();
+      final resolver = LocalFirstStreamResolver(
+        downloads: counting,
+        network: network,
+      );
 
-    final result = await resolver.resolve(kSong);
+      final result = await resolver.resolve(kSong);
 
-    final ok = result as Ok<MediaStream, Failure>;
-    expect(File(ok.value.url).existsSync(), isTrue, reason: 'fichier local');
-    expect(counting.findCalls, [kSong.id], reason: 'regard ciblé par id');
-    expect(
-      counting.listCalls,
-      0,
-      reason: 'aucune relecture de l’index complet sur le hot path de lecture',
-    );
-    expect(network.calls, isEmpty);
-  });
+      final ok = result as Ok<MediaStream, Failure>;
+      expect(File(ok.value.url).existsSync(), isTrue, reason: 'fichier local');
+      expect(counting.findCalls, [kSong.id], reason: 'regard ciblé par id');
+      expect(
+        counting.listCalls,
+        0,
+        reason:
+            'aucune relecture de l’index complet sur le hot path de lecture',
+      );
+      expect(network.calls, isEmpty);
+    },
+  );
 
-  test('morceau non téléchargé : find(id) seul, list() jamais sollicité', () async {
-    final repository = await _downloadsWithOneSong();
-    final counting = _CountingRepository(repository);
-    final network = _AlwaysFailingResolver();
-    final resolver = LocalFirstStreamResolver(
-      downloads: counting,
-      network: network,
-    );
-    const other = Song(id: 'OTHER000', title: 'Autre', artists: ['X']);
+  test(
+    'morceau non téléchargé : find(id) seul, list() jamais sollicité',
+    () async {
+      final repository = await _downloadsWithOneSong();
+      final counting = _CountingRepository(repository);
+      final network = _AlwaysFailingResolver();
+      final resolver = LocalFirstStreamResolver(
+        downloads: counting,
+        network: network,
+      );
+      const other = Song(id: 'OTHER000', title: 'Autre', artists: ['X']);
 
-    final result = await resolver.resolve(other);
+      final result = await resolver.resolve(other);
 
-    expect(result, isA<Err<MediaStream, Failure>>(), reason: 'échec réseau assumé');
-    expect(counting.findCalls, [other.id], reason: 'un seul regard ciblé');
-    expect(
-      counting.listCalls,
-      0,
-      reason: 'un morceau non téléchargé ne coûte qu’un existsSync ciblé',
-    );
-    expect(network.calls, [other]);
-  });
+      expect(
+        result,
+        isA<Err<MediaStream, Failure>>(),
+        reason: 'échec réseau assumé',
+      );
+      expect(counting.findCalls, [other.id], reason: 'un seul regard ciblé');
+      expect(
+        counting.listCalls,
+        0,
+        reason: 'un morceau non téléchargé ne coûte qu’un existsSync ciblé',
+      );
+      expect(network.calls, [other]);
+    },
+  );
 
   test('morceau non téléchargé : délégation au résolveur réseau', () async {
     final repository = await _downloadsWithOneSong();
@@ -185,41 +211,50 @@ void main() {
     expect(network.calls, [other]);
   });
 
-  test('lecture hors-ligne de bout en bout : moteur ouvre le fichier local', () async {
-    // Brief, exigence 5, verbatim : faux moteur + faux résolveur qui échoue —
-    // la lecture doit réussir par fichier local.
-    final repository = await _downloadsWithOneSong();
-    final network = _AlwaysFailingResolver();
-    final resolver = LocalFirstStreamResolver(
-      downloads: repository,
-      network: network,
-    );
-    final engine = FakePlaybackEngine();
-    final container = ProviderContainer(
-      overrides: [
-        playbackEngineProvider.overrideWithValue(engine),
-        streamResolverProvider.overrideWithValue(resolver),
-      ],
-    );
-    addTearDown(container.dispose);
-    addTearDown(engine.close);
+  test(
+    'lecture hors-ligne de bout en bout : moteur ouvre le fichier local',
+    () async {
+      // Brief, exigence 5, verbatim : faux moteur + faux résolveur qui échoue —
+      // la lecture doit réussir par fichier local.
+      final repository = await _downloadsWithOneSong();
+      final network = _AlwaysFailingResolver();
+      final resolver = LocalFirstStreamResolver(
+        downloads: repository,
+        network: network,
+      );
+      final engine = FakePlaybackEngine();
+      final container = ProviderContainer(
+        overrides: [
+          playbackEngineProvider.overrideWithValue(engine),
+          streamResolverProvider.overrideWithValue(resolver),
+        ],
+      );
+      addTearDown(container.dispose);
+      addTearDown(engine.close);
 
-    await container.read(playerControllerProvider.notifier).playSong(kSong);
-    await pumpEventQueue();
+      await container.read(playerControllerProvider.notifier).playSong(kSong);
+      await pumpEventQueue();
 
-    expect(network.calls, isEmpty, reason: 'aucune résolution réseau');
-    expect(engine.opened, hasLength(1), reason: 'le moteur ouvre un média');
-    final opened = engine.opened.single;
-    expect(File(opened.url).existsSync(), isTrue,
-        reason: 'le média ouvert est bien le fichier local');
-    // Le faux moteur publie ses événements à la main (comme le vrai le
-    // ferait) : média prêt puis lecture en cours.
-    engine.emitProcessingState(PlaybackProcessingState.ready);
-    engine.emitPlaying(true);
-    await pumpEventQueue();
-    final state = container.read(playerControllerProvider);
-    expect(state.status, PlayerStatus.playing,
-        reason: 'la lecture hors-ligne arrive à bon port');
-    expect(engine.isAudible, isTrue);
-  });
+      expect(network.calls, isEmpty, reason: 'aucune résolution réseau');
+      expect(engine.opened, hasLength(1), reason: 'le moteur ouvre un média');
+      final opened = engine.opened.single;
+      expect(
+        File(opened.url).existsSync(),
+        isTrue,
+        reason: 'le média ouvert est bien le fichier local',
+      );
+      // Le faux moteur publie ses événements à la main (comme le vrai le
+      // ferait) : média prêt puis lecture en cours.
+      engine.emitProcessingState(PlaybackProcessingState.ready);
+      engine.emitPlaying(true);
+      await pumpEventQueue();
+      final state = container.read(playerControllerProvider);
+      expect(
+        state.status,
+        PlayerStatus.playing,
+        reason: 'la lecture hors-ligne arrive à bon port',
+      );
+      expect(engine.isAudible, isTrue);
+    },
+  );
 }

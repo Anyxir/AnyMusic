@@ -142,7 +142,10 @@ class SearchController extends AsyncNotifier<SearchResults> {
     if (trimmed.isEmpty) {
       _lastQuery = '';
       state = const AsyncData(
-        SearchResults(query: '', page: SearchPage(songs: [], total: 0, page: 0)),
+        SearchResults(
+          query: '',
+          page: SearchPage(songs: [], total: 0, page: 0),
+        ),
       );
       return Future<void>.value();
     }
@@ -151,7 +154,10 @@ class SearchController extends AsyncNotifier<SearchResults> {
     // Chargement immédiat à la saisie : jamais d'anciens résultats affichés
     // comme s'ils répondaient à la nouvelle requête.
     state = const AsyncLoading();
-    _debounce = Timer(kSearchDebounce, () => _runSearch(generation, token, trimmed));
+    _debounce = Timer(
+      kSearchDebounce,
+      () => _runSearch(generation, token, trimmed),
+    );
     return Future<void>.value();
   }
 

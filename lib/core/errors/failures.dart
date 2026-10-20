@@ -280,6 +280,10 @@ enum PlaylistFailureReason {
   /// violée, disque plein…).
   storage,
 
+  /// Création de la playlist "Liked Songs" échouée (contrainte unique violée,
+  /// base indisponible).
+  likedSongsCreationFailed,
+
   /// Échec non classé (défense en profondeur, jamais un crash silencieux).
   unknown,
 }
@@ -296,12 +300,146 @@ final class PlaylistFailure extends Failure {
     PlaylistFailureReason.invalidName => 'playlist_invalid_name',
     PlaylistFailureReason.invalidIndex => 'playlist_invalid_index',
     PlaylistFailureReason.storage => 'playlist_storage',
+    PlaylistFailureReason.likedSongsCreationFailed =>
+      'playlist_liked_songs_creation_failed',
     PlaylistFailureReason.unknown => 'playlist_unknown',
   };
 
   @override
   bool operator ==(Object other) =>
       other is PlaylistFailure &&
+      runtimeType == other.runtimeType &&
+      other.reason == reason;
+
+  @override
+  int get hashCode => Object.hash(runtimeType, reason);
+}
+
+/// Motif d'échec de synchronisation LAN.
+enum SyncFailureReason {
+  /// Port déjà utilisé (8899).
+  portBusy,
+
+  /// Appareil distant non accessible.
+  deviceUnreachable,
+
+  /// Adresse IP invalide.
+  invalidAddress,
+
+  /// Timeout global ou ciblé.
+  timeout,
+
+  /// Appareil non autorisé (TOFU).
+  deviceNotTrusted,
+
+  /// Aucun appareil pair configuré.
+  notPaired,
+
+  /// Synchronisation désactivée dans les réglages.
+  disabled,
+
+  /// Payload trop volumineux (> 256 KB).
+  payloadTooLarge,
+
+  /// Payload malformé / JSON invalide.
+  invalidPayload,
+
+  /// Conflit de données non résolu.
+  conflict,
+
+  /// Échec d'une transaction locale.
+  transactionFailed,
+
+  /// Appareil disparu du réseau pendant la sync.
+  deviceLost,
+
+  /// Échec non classé.
+  unknown,
+}
+
+/// Échec de synchronisation LAN, typé par [reason].
+final class SyncFailure extends Failure {
+  const SyncFailure(this.reason);
+
+  final SyncFailureReason reason;
+
+  @override
+  String get code => switch (reason) {
+    SyncFailureReason.portBusy => 'sync_port_busy',
+    SyncFailureReason.deviceUnreachable => 'sync_device_unreachable',
+    SyncFailureReason.invalidAddress => 'sync_invalid_address',
+    SyncFailureReason.timeout => 'sync_timeout',
+    SyncFailureReason.deviceNotTrusted => 'sync_device_not_trusted',
+    SyncFailureReason.notPaired => 'sync_not_paired',
+    SyncFailureReason.disabled => 'sync_disabled',
+    SyncFailureReason.payloadTooLarge => 'sync_payload_too_large',
+    SyncFailureReason.invalidPayload => 'sync_invalid_payload',
+    SyncFailureReason.conflict => 'sync_conflict',
+    SyncFailureReason.transactionFailed => 'sync_transaction_failed',
+    SyncFailureReason.deviceLost => 'sync_device_lost',
+    SyncFailureReason.unknown => 'sync_unknown',
+  };
+
+  @override
+  bool operator ==(Object other) =>
+      other is SyncFailure &&
+      runtimeType == other.runtimeType &&
+      other.reason == reason;
+
+  @override
+  int get hashCode => Object.hash(runtimeType, reason);
+}
+
+/// Échecs de protocole de synchronisation.
+final class SyncProtocolFailure extends Failure {
+  const SyncProtocolFailure(this.reason);
+
+  final String reason;
+
+  @override
+  String get code => 'sync_protocol_$reason';
+
+  @override
+  bool operator ==(Object other) =>
+      other is SyncProtocolFailure &&
+      runtimeType == other.runtimeType &&
+      other.reason == reason;
+
+  @override
+  int get hashCode => Object.hash(runtimeType, reason);
+}
+
+/// Échec de transport (réseau, timeout, etc.).
+final class SyncTransportFailure extends Failure {
+  const SyncTransportFailure(this.reason);
+
+  final String reason;
+
+  @override
+  String get code => 'sync_transport_$reason';
+
+  @override
+  bool operator ==(Object other) =>
+      other is SyncTransportFailure &&
+      runtimeType == other.runtimeType &&
+      other.reason == reason;
+
+  @override
+  int get hashCode => Object.hash(runtimeType, reason);
+}
+
+/// Échec de validation de payload.
+final class SyncValidationFailure extends Failure {
+  const SyncValidationFailure(this.reason);
+
+  final String reason;
+
+  @override
+  String get code => 'sync_validation_$reason';
+
+  @override
+  bool operator ==(Object other) =>
+      other is SyncValidationFailure &&
       runtimeType == other.runtimeType &&
       other.reason == reason;
 

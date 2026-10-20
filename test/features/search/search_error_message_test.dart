@@ -25,9 +25,7 @@ void main() {
 
     test('rate_limited maps to an explicit backoff message', () {
       expect(
-        searchErrorMessage(
-          const RateLimitedFailure(Duration(seconds: 1)),
-        ),
+        searchErrorMessage(const RateLimitedFailure(Duration(seconds: 1))),
         'Trop de requêtes. Patientez un instant avant de réessayer.',
       );
     });

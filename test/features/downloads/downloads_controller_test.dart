@@ -117,8 +117,9 @@ const Failure kFailure = DownloadFailure(DownloadFailureReason.unknown);
 const Failure kNetworkFailure = StreamFailure(StreamFailureReason.network);
 
 /// Montage headless : dépôt surchargé, aucun moteur ni résolveur requis.
-({ProviderContainer container, FakeDownloadRepository repository})
-_harness({FakeDownloadRepository? repository}) {
+({ProviderContainer container, FakeDownloadRepository repository}) _harness({
+  FakeDownloadRepository? repository,
+}) {
   final repo = repository ?? FakeDownloadRepository();
   final container = ProviderContainer(
     overrides: [downloadsRepositoryProvider.overrideWithValue(repo)],
@@ -134,7 +135,11 @@ void main() {
     final state = h.container.read(downloadsControllerProvider);
 
     expect(state.tracks, isEmpty);
-    expect(state.bytesUsed, isNull, reason: 'pas encore calculé, jamais inventé');
+    expect(
+      state.bytesUsed,
+      isNull,
+      reason: 'pas encore calculé, jamais inventé',
+    );
     expect(state.isLoading, isFalse);
     expect(state.statusOf(kSong.id), SongDownloadStatus.idle);
   });
@@ -164,31 +169,38 @@ void main() {
     expect(state.tracks, isEmpty);
   });
 
-  test('downloadSong : idle → downloading → succès, morceau ajouté à la liste', () async {
-    final h = _harness();
-    final notifier = h.container.read(downloadsControllerProvider.notifier);
-    final statuses = <SongDownloadStatus>[];
-    final sub = h.container.listen(
-      downloadsControllerProvider.select((s) => s.statusOf(kSong.id)),
-      (previous, next) => statuses.add(next),
-      fireImmediately: true,
-    );
-    addTearDown(sub.close);
+  test(
+    'downloadSong : idle → downloading → succès, morceau ajouté à la liste',
+    () async {
+      final h = _harness();
+      final notifier = h.container.read(downloadsControllerProvider.notifier);
+      final statuses = <SongDownloadStatus>[];
+      final sub = h.container.listen(
+        downloadsControllerProvider.select((s) => s.statusOf(kSong.id)),
+        (previous, next) => statuses.add(next),
+        fireImmediately: true,
+      );
+      addTearDown(sub.close);
 
-    await notifier.downloadSong(kSong);
-    await pumpEventQueue();
+      await notifier.downloadSong(kSong);
+      await pumpEventQueue();
 
-    expect(statuses, [SongDownloadStatus.idle, SongDownloadStatus.downloading, SongDownloadStatus.downloaded],
-        reason: 'chaque état explicite est publié, dans l’ordre');
-    final state = h.container.read(downloadsControllerProvider);
-    expect(state.tracks.map((t) => t.id), contains(kSong.id));
-    expect(state.statusOf(kSong.id), SongDownloadStatus.downloaded);
-    expect(h.repository.downloads, [kSong]);
-  });
+      expect(statuses, [
+        SongDownloadStatus.idle,
+        SongDownloadStatus.downloading,
+        SongDownloadStatus.downloaded,
+      ], reason: 'chaque état explicite est publié, dans l’ordre');
+      final state = h.container.read(downloadsControllerProvider);
+      expect(state.tracks.map((t) => t.id), contains(kSong.id));
+      expect(state.statusOf(kSong.id), SongDownloadStatus.downloaded);
+      expect(h.repository.downloads, [kSong]);
+    },
+  );
 
   test('downloadSong en échec : échec typé, jamais d’exception', () async {
     final repo = FakeDownloadRepository()
-      ..onDownload = (_) => const Err<DownloadedTrack, Failure>(kNetworkFailure);
+      ..onDownload = (_) =>
+          const Err<DownloadedTrack, Failure>(kNetworkFailure);
     final h = _harness(repository: repo);
     final notifier = h.container.read(downloadsControllerProvider.notifier);
 
@@ -201,49 +213,56 @@ void main() {
     expect(state.tracks, isEmpty);
   });
 
-  test(
-    'succès dont le rafraîchissement échoue : le disque fait foi, jamais downloaded',
-    () async {
-      final repo = FakeDownloadRepository();
-      repo.onDownload = (_) => const Ok<DownloadedTrack, Failure>(kTrack);
-      repo.onList = () => const Err<List<DownloadedTrack>, Failure>(kFailure);
-      final h = _harness(repository: repo);
-      final notifier = h.container.read(downloadsControllerProvider.notifier);
-
-      await notifier.downloadSong(kSong);
-      await pumpEventQueue();
-
-      final state = h.container.read(downloadsControllerProvider);
-      expect(state.tracks, isEmpty, reason: 'le dépôt ne liste pas le morceau');
-      expect(
-        state.statusOf(kSong.id),
-        SongDownloadStatus.idle,
-        reason: 'l’état explicite downloaded n’est honoré que si le morceau '
-            'figure dans tracks (le disque fait foi)',
-      );
-    },
-  );
-
-  test('retry après échec : un second essai repart de failed vers downloading', () async {
-    var fail = true;
-    final repo = FakeDownloadRepository()
-      ..onDownload = (_) => fail
-          ? const Err<DownloadedTrack, Failure>(kNetworkFailure)
-          : const Ok<DownloadedTrack, Failure>(kTrack);
+  test('succès dont le rafraîchissement échoue : le disque fait foi, jamais downloaded', () async {
+    final repo = FakeDownloadRepository();
+    repo.onDownload = (_) => const Ok<DownloadedTrack, Failure>(kTrack);
+    repo.onList = () => const Err<List<DownloadedTrack>, Failure>(kFailure);
     final h = _harness(repository: repo);
     final notifier = h.container.read(downloadsControllerProvider.notifier);
 
     await notifier.downloadSong(kSong);
-    expect(h.container.read(downloadsControllerProvider).statusOf(kSong.id),
-        SongDownloadStatus.failed);
-    fail = false;
-    await notifier.downloadSong(kSong);
     await pumpEventQueue();
 
     final state = h.container.read(downloadsControllerProvider);
-    expect(state.statusOf(kSong.id), SongDownloadStatus.downloaded);
-    expect(state.errorOf(kSong.id), isNull, reason: 'l’échec antérieur est effacé');
+    expect(state.tracks, isEmpty, reason: 'le dépôt ne liste pas le morceau');
+    expect(
+      state.statusOf(kSong.id),
+      SongDownloadStatus.idle,
+      reason:
+          'l’état explicite downloaded n’est honoré que si le morceau '
+          'figure dans tracks (le disque fait foi)',
+    );
   });
+
+  test(
+    'retry après échec : un second essai repart de failed vers downloading',
+    () async {
+      var fail = true;
+      final repo = FakeDownloadRepository()
+        ..onDownload = (_) => fail
+            ? const Err<DownloadedTrack, Failure>(kNetworkFailure)
+            : const Ok<DownloadedTrack, Failure>(kTrack);
+      final h = _harness(repository: repo);
+      final notifier = h.container.read(downloadsControllerProvider.notifier);
+
+      await notifier.downloadSong(kSong);
+      expect(
+        h.container.read(downloadsControllerProvider).statusOf(kSong.id),
+        SongDownloadStatus.failed,
+      );
+      fail = false;
+      await notifier.downloadSong(kSong);
+      await pumpEventQueue();
+
+      final state = h.container.read(downloadsControllerProvider);
+      expect(state.statusOf(kSong.id), SongDownloadStatus.downloaded);
+      expect(
+        state.errorOf(kSong.id),
+        isNull,
+        reason: 'l’échec antérieur est effacé',
+      );
+    },
+  );
 
   test('removeDownload : retrait, état et espace recalculés', () async {
     final repo = FakeDownloadRepository()..tracks = const [kTrack];
@@ -261,21 +280,24 @@ void main() {
     expect(h.repository.removes, [kSong.id]);
   });
 
-  test('removeDownload en échec : échec typé global, liste inchangée', () async {
-    final repo = FakeDownloadRepository()
-      ..tracks = const [kTrack]
-      ..onRemove = (_) => const Err<bool, Failure>(kFailure);
-    final h = _harness(repository: repo);
-    final notifier = h.container.read(downloadsControllerProvider.notifier);
-    await notifier.load();
+  test(
+    'removeDownload en échec : échec typé global, liste inchangée',
+    () async {
+      final repo = FakeDownloadRepository()
+        ..tracks = const [kTrack]
+        ..onRemove = (_) => const Err<bool, Failure>(kFailure);
+      final h = _harness(repository: repo);
+      final notifier = h.container.read(downloadsControllerProvider.notifier);
+      await notifier.load();
 
-    await notifier.removeDownload(kSong.id);
-    await pumpEventQueue();
+      await notifier.removeDownload(kSong.id);
+      await pumpEventQueue();
 
-    final state = h.container.read(downloadsControllerProvider);
-    expect(state.failure, kFailure);
-    expect(state.tracks, const [kTrack]);
-  });
+      final state = h.container.read(downloadsControllerProvider);
+      expect(state.failure, kFailure);
+      expect(state.tracks, const [kTrack]);
+    },
+  );
 
   test('deux morceaux : les états sont indépendants par identifiant', () async {
     final h = _harness();
@@ -286,7 +308,10 @@ void main() {
 
     final state = h.container.read(downloadsControllerProvider);
     expect(state.statusOf(kSong.id), SongDownloadStatus.downloaded);
-    expect(state.statusOf(kSongB.id), SongDownloadStatus.idle,
-        reason: 'l’autre morceau n’est pas affecté');
+    expect(
+      state.statusOf(kSongB.id),
+      SongDownloadStatus.idle,
+      reason: 'l’autre morceau n’est pas affecté',
+    );
   });
 }

@@ -11,7 +11,10 @@ class _ProbeUser extends QueryExecutorUser {
   int get schemaVersion => 1;
 
   @override
-  Future<void> beforeOpen(QueryExecutor executor, OpeningDetails details) async {}
+  Future<void> beforeOpen(
+    QueryExecutor executor,
+    OpeningDetails details,
+  ) async {}
 }
 
 void main() {
@@ -32,7 +35,10 @@ void main() {
     );
     await db.runCustom('INSERT INTO child (probe_id) VALUES (1)');
     await db.runCustom('DELETE FROM probe WHERE id = 1');
-    final orphans = await db.runSelect('SELECT COUNT(*) AS n FROM child', const []);
+    final orphans = await db.runSelect(
+      'SELECT COUNT(*) AS n FROM child',
+      const [],
+    );
     expect(orphans.single['n'], 0, reason: 'ON DELETE CASCADE actif');
     await db.close();
   });

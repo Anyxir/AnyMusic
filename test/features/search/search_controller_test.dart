@@ -19,7 +19,11 @@ import 'package:flutter_test/flutter_test.dart';
 /// Le debounce que les tests pincent à la milliseconde près.
 const Duration _debounce = Duration(milliseconds: 250);
 
-const Song _skyfall = Song(id: 'WQhKX4KX', title: 'Skyfall', artists: ['Adele']);
+const Song _skyfall = Song(
+  id: 'WQhKX4KX',
+  title: 'Skyfall',
+  artists: ['Adele'],
+);
 const Song _rolling = Song(
   id: '1oX7BvCqE',
   title: 'Rolling in the Deep',
@@ -56,8 +60,10 @@ class _FakeCatalogRepository implements MusicCatalogRepository {
   Future<Result<Song, Failure>> song(String id) => throw UnimplementedError();
 
   @override
-  Future<Result<List<Song>, Failure>> suggestions(String id, {int limit = 10}) =>
-      throw UnimplementedError();
+  Future<Result<List<Song>, Failure>> suggestions(
+    String id, {
+    int limit = 10,
+  }) => throw UnimplementedError();
 
   @override
   Future<Result<ArtistDetail, Failure>> artist(String id) =>
@@ -154,10 +160,9 @@ void main() {
     // La 2e réponse arrive la première.
     fake.completeAt(1, Ok(_page([_rolling])));
     await t.pump();
-    expect(
-      container.read(searchControllerProvider).requireValue.page.songs,
-      [_rolling],
-    );
+    expect(container.read(searchControllerProvider).requireValue.page.songs, [
+      _rolling,
+    ]);
 
     // La réponse de la 1re saisie arrive APRÈS : elle ne doit rien écraser.
     fake.completeAt(0, Ok(_page([_skyfall])));
@@ -165,11 +170,9 @@ void main() {
 
     final state = container.read(searchControllerProvider);
     expect(state.requireValue.query, 'récente');
-    expect(
-      state.requireValue.page.songs,
-      [_rolling],
-      reason: 'la réponse périmée ne remplace jamais les résultats récents',
-    );
+    expect(state.requireValue.page.songs, [
+      _rolling,
+    ], reason: 'la réponse périmée ne remplace jamais les résultats récents');
   });
 
   testWidgets('obsolete query is cancelled', (t) async {
@@ -187,7 +190,8 @@ void main() {
     expect(
       firstToken.isCancelled,
       isTrue,
-      reason: 'le jetet de la génération dépassée est annulé à la nouvelle saisie',
+      reason:
+          'le jetet de la génération dépassée est annulé à la nouvelle saisie',
     );
     expect(
       notifier.activeCancelToken,
@@ -199,6 +203,9 @@ void main() {
     await t.pump(_debounce);
     fake.completeLast(Ok(_page([_skyfall])));
     await t.pump();
-    expect(container.read(searchControllerProvider).requireValue.query, 'seconde');
+    expect(
+      container.read(searchControllerProvider).requireValue.query,
+      'seconde',
+    );
   });
 }

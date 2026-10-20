@@ -58,7 +58,10 @@ abstract interface class PlaylistRepository {
   /// les positions restantes (`0..n-1`, sans trou ni doublon).
   ///
   /// Morceau absent ou playlist absente → [NotFoundFailure].
-  Future<Result<Playlist, Failure>> removeSong(String playlistId, String songId);
+  Future<Result<Playlist, Failure>> removeSong(
+    String playlistId,
+    String songId,
+  );
 
   /// Déplace l'entrée d'index [from] à l'index [to] (indices **de
   /// position**, 0-based, bornés à la taille de la playlist) et re-dense les
@@ -67,7 +70,11 @@ abstract interface class PlaylistRepository {
   /// `from == to` → aucun changement, playlist retournée inchangée ; index
   /// hors bornes → [PlaylistFailure] `invalid_index` ; playlist absente →
   /// [NotFoundFailure].
-  Future<Result<Playlist, Failure>> reorder(String playlistId, int from, int to);
+  Future<Result<Playlist, Failure>> reorder(
+    String playlistId,
+    int from,
+    int to,
+  );
 
   /// Flux des playlists (dans l'ordre de création, la plus récente en
   /// premier), **chacune avec ses morceaux dans l'ordre de la playlist**.
@@ -83,4 +90,10 @@ abstract interface class PlaylistRepository {
   ///
   /// Playlist absente ou vide → émission d'une liste vide.
   Stream<List<Song>> songs(String playlistId);
+
+  /// Récupère la playlist "Liked Songs" (cœur), la crée si elle n'existe pas.
+  ///
+  /// Cette playlist est **unique**, non supprimable, non renommable.
+  /// Retourne `Err(playlist_liked_songs_creation_failed)` si la création échoue.
+  Future<Result<Playlist, Failure>> getOrCreateLikedSongs();
 }

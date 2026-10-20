@@ -62,9 +62,9 @@ class DriftPlaylistRepository implements PlaylistRepository {
       return const Err(PlaylistFailure(PlaylistFailureReason.invalidName));
     }
     return _guard(() async {
-      final id = await _database.into(_database.playlists).insert(
-        PlaylistsCompanion.insert(name: normalized),
-      );
+      final id = await _database
+          .into(_database.playlists)
+          .insert(PlaylistsCompanion.insert(name: normalized));
       return _loadPlaylistRow(id);
     });
   }
@@ -88,9 +88,9 @@ class DriftPlaylistRepository implements PlaylistRepository {
   Future<Result<bool, Failure>> remove(String id) => _guard(() async {
     final numeric = int.tryParse(id);
     if (numeric == null) return false;
-    final deleted = await (_database.delete(_database.playlists)
-          ..where((t) => t.id.equals(numeric)))
-        .go();
+    final deleted = await (_database.delete(
+      _database.playlists,
+    )..where((t) => t.id.equals(numeric))).go();
     return deleted > 0;
   });
 
@@ -98,27 +98,29 @@ class DriftPlaylistRepository implements PlaylistRepository {
   Future<Result<Playlist, Failure>> addSong(String playlistId, Song song) =>
       _guard(() async {
         final playlist = await _requirePlaylist(playlistId);
-        final existing = await (_database.select(_database.playlistEntries)
-              ..where(
-                (t) =>
-                    t.playlistId.equals(playlist.id) &
-                    t.songId.equals(song.id),
-              ))
-            .getSingleOrNull();
+        final existing =
+            await (_database.select(_database.playlistEntries)..where(
+                  (t) =>
+                      t.playlistId.equals(playlist.id) &
+                      t.songId.equals(song.id),
+                ))
+                .getSingleOrNull();
         if (existing == null) {
           final next = await _entryCount(playlist.id);
-          await _database.into(_database.playlistEntries).insert(
-            PlaylistEntriesCompanion.insert(
-              playlistId: playlist.id,
-              position: next,
-              songId: song.id,
-              title: song.title,
-              artists: jsonEncode(song.artists),
-              albumName: Value(song.albumName),
-              durationSeconds: Value(song.durationSeconds),
-              coverUrl: Value(song.coverUrl),
-            ),
-          );
+          await _database
+              .into(_database.playlistEntries)
+              .insert(
+                PlaylistEntriesCompanion.insert(
+                  playlistId: playlist.id,
+                  position: next,
+                  songId: song.id,
+                  title: song.title,
+                  artists: jsonEncode(song.artists),
+                  albumName: Value(song.albumName),
+                  durationSeconds: Value(song.durationSeconds),
+                  coverUrl: Value(song.coverUrl),
+                ),
+              );
         }
         return _loadPlaylistRow(playlist.id);
       });
@@ -129,16 +131,16 @@ class DriftPlaylistRepository implements PlaylistRepository {
     String songId,
   ) => _guard(() async {
     final playlist = await _requirePlaylist(playlistId);
-    final entry = await (_database.select(_database.playlistEntries)
-          ..where(
-            (t) => t.playlistId.equals(playlist.id) & t.songId.equals(songId),
-          ))
-        .getSingleOrNull();
+    final entry =
+        await (_database.select(_database.playlistEntries)..where(
+              (t) => t.playlistId.equals(playlist.id) & t.songId.equals(songId),
+            ))
+            .getSingleOrNull();
     if (entry == null) throw _NotFound(songId);
 
-    await (_database.delete(_database.playlistEntries)
-          ..where((t) => t.id.equals(entry.id)))
-        .go();
+    await (_database.delete(
+      _database.playlistEntries,
+    )..where((t) => t.id.equals(entry.id))).go();
     await _renumber(playlist.id);
     return _loadPlaylistRow(playlist.id);
   });
@@ -170,6 +172,29 @@ class DriftPlaylistRepository implements PlaylistRepository {
     return _loadPlaylist(playlist, entries);
   });
 
+  @override
+  Future<Result<Playlist, Failure>> getOrCreateLikedSongs() => _guard(() async {
+    // Cherche la playlist existante marquée is_liked_songs = true
+    final existing = await (_database.select(
+      _database.playlists,
+    )..where((t) => t.isLikedSongs.equals(true))).getSingleOrNull();
+    if (existing != null) {
+      final entries = await _entriesOf(existing.id);
+      return _loadPlaylist(existing, entries);
+    }
+
+    // Crée la playlist "Liked Songs" atomiquement dans une transaction
+    final id = await _database
+        .into(_database.playlists)
+        .insert(
+          PlaylistsCompanion.insert(
+            name: 'Liked Songs',
+            isLikedSongs: const Value(true),
+          ),
+        );
+    return _loadPlaylistRow(id);
+  });
+
   // -------------------------------------------------------------------------
   // Contrat — lectures (flux)
   //
@@ -185,6 +210,7 @@ class DriftPlaylistRepository implements PlaylistRepository {
   /// les morceaux dans leur ordre (`position ASC`).
   static const String _watchAllSql = '''
 SELECT p.id AS p_id, p.name AS p_name, p.cover_url AS p_cover_url,
+       p.is_liked_songs AS p_is_liked_songs,
        e.id AS e_id, e.song_id AS e_song_id, e.title AS e_title,
        e.artists AS e_artists, e.album_name AS e_album_name,
        e.duration_seconds AS e_duration_seconds, e.cover_url AS e_cover_url
@@ -219,7 +245,9 @@ ORDER BY p.id DESC, e.position ASC, e.id ASC
                 (t) => OrderingTerm.asc(t.id),
               ]))
             .watch();
-    return _distinct(rows.map((entries) => [for (final e in entries) _toSong(e)]));
+    return _distinct(
+      rows.map((entries) => [for (final e in entries) _toSong(e)]),
+    );
   }
 
   // -------------------------------------------------------------------------
@@ -260,9 +288,9 @@ ORDER BY p.id DESC, e.position ASC, e.id ASC
   Future<PlaylistRow> _requirePlaylist(String id) async {
     final numeric = int.tryParse(id);
     if (numeric != null) {
-      final row = await (_database.select(_database.playlists)
-            ..where((t) => t.id.equals(numeric)))
-          .getSingleOrNull();
+      final row = await (_database.select(
+        _database.playlists,
+      )..where((t) => t.id.equals(numeric))).getSingleOrNull();
       if (row != null) return row;
     }
     throw _NotFound(id);
@@ -305,9 +333,9 @@ ORDER BY p.id DESC, e.position ASC, e.id ASC
 
   /// Playlist complète (ligne + morceaux) par identifiant numérique.
   Future<Playlist> _loadPlaylistRow(int id) async {
-    final row = await (_database.select(_database.playlists)
-          ..where((t) => t.id.equals(id)))
-        .getSingle();
+    final row = await (_database.select(
+      _database.playlists,
+    )..where((t) => t.id.equals(id))).getSingle();
     final entries = await _entriesOf(id);
     return _loadPlaylist(row, entries);
   }
@@ -320,6 +348,7 @@ ORDER BY p.id DESC, e.position ASC, e.id ASC
         name: row.name,
         coverUrl: row.coverUrl,
         songs: [for (final entry in entries) _toSong(entry)],
+        isLikedSongs: row.isLikedSongs,
       );
 
   /// Morceau dénormalisé stocké dans une entrée.
@@ -338,6 +367,7 @@ ORDER BY p.id DESC, e.position ASC, e.id ASC
     final order = <int>[];
     final names = <int, String>{};
     final covers = <int, String?>{};
+    final likedFlags = <int, bool>{};
     final songs = <int, List<Song>>{};
 
     for (final row in rows) {
@@ -346,6 +376,7 @@ ORDER BY p.id DESC, e.position ASC, e.id ASC
         order.add(id);
         names[id] = row.read<String>('p_name');
         covers[id] = row.readNullable<String>('p_cover_url');
+        likedFlags[id] = row.read<bool>('p_is_liked_songs');
         songs[id] = <Song>[];
       }
       if (row.readNullable<int>('e_id') == null) continue; // playlist vide
@@ -353,8 +384,7 @@ ORDER BY p.id DESC, e.position ASC, e.id ASC
         Song(
           id: row.read<String>('e_song_id'),
           title: row.read<String>('e_title'),
-          artists: (jsonDecode(row.read<String>('e_artists'))
-                  as List<Object?>)
+          artists: (jsonDecode(row.read<String>('e_artists')) as List<Object?>)
               .cast<String>(),
           albumName: row.readNullable<String>('e_album_name'),
           durationSeconds: row.readNullable<int>('e_duration_seconds'),
@@ -370,6 +400,7 @@ ORDER BY p.id DESC, e.position ASC, e.id ASC
           name: names[id]!,
           coverUrl: covers[id],
           songs: songs[id]!,
+          isLikedSongs: likedFlags[id] ?? false,
         ),
     ];
   }

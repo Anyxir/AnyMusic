@@ -84,7 +84,10 @@ class ListenFreeApiClient {
             await Future<void>.delayed(backoff);
           }
         } else {
-          collected = _mostSpecific(collected, HttpFailure(response.statusCode));
+          collected = _mostSpecific(
+            collected,
+            HttpFailure(response.statusCode),
+          );
         }
         continue;
       }
@@ -125,7 +128,9 @@ class ListenFreeApiClient {
   /// inexploitable > absence de réponse.
   Failure _mostSpecific(Failure? current, Failure candidate) {
     if (current == null) return candidate;
-    return _specificity(candidate) > _specificity(current) ? candidate : current;
+    return _specificity(candidate) > _specificity(current)
+        ? candidate
+        : current;
   }
 
   int _specificity(Failure failure) => switch (failure) {

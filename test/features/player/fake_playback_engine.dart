@@ -18,7 +18,8 @@ class FakePlaybackEngine implements PlaybackEngine {
   final _position = StreamController<Duration>.broadcast();
   final _duration = StreamController<Duration>.broadcast();
   final _playing = StreamController<bool>.broadcast();
-  final _processingState = StreamController<PlaybackProcessingState>.broadcast();
+  final _processingState =
+      StreamController<PlaybackProcessingState>.broadcast();
   final _error = StreamController<Failure>.broadcast();
 
   /// Flux réellement ouverts, dans l'ordre d'appel.
@@ -61,7 +62,8 @@ class FakePlaybackEngine implements PlaybackEngine {
   Stream<bool> get playing => _playing.stream;
 
   @override
-  Stream<PlaybackProcessingState> get processingState => _processingState.stream;
+  Stream<PlaybackProcessingState> get processingState =>
+      _processingState.stream;
 
   @override
   Stream<Failure> get error => _error.stream;

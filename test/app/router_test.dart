@@ -16,7 +16,10 @@ void main() {
     expect(find.byType(LibraryScreen), findsOneWidget);
     await t.tap(find.byKey(const Key('nav-home')));
     await t.pumpAndSettle();
-    expect(find.byType(HomeScreen), findsOneWidget); // retour possible, branche conservée
+    expect(
+      find.byType(HomeScreen),
+      findsOneWidget,
+    ); // retour possible, branche conservée
   });
 
   testWidgets('route inconnue -> 404 lisible + retour accueil', (t) async {
@@ -27,7 +30,9 @@ void main() {
     expect(find.byType(HomeScreen), findsOneWidget);
   });
 
-  testWidgets('sous Windows : bouton « Retour à l accueil » du 404 >= 44 px', (t) async {
+  testWidgets('sous Windows : bouton « Retour à l accueil » du 404 >= 44 px', (
+    t,
+  ) async {
     // Fix-round T6 : `tapTargetSize: padded` seul mesure 40 px sous Windows
     // (densité compacte −8), sous le plancher de 44 — même défaut que le
     // bouton « Réessayer » du StateView (rouge : t6fix-cycle1-red.txt).
@@ -45,14 +50,22 @@ void main() {
     }
   });
 
-  testWidgets('les 4 cibles de navigation font >= 44 px et portent une Semantics', (t) async {
-    await t.pumpWidget(app());
-    for (final k in ['nav-home', 'nav-search', 'nav-library', 'nav-settings']) {
-      final f = find.byKey(Key(k));
-      expect(t.getSize(f).height, greaterThanOrEqualTo(44), reason: k);
-      expect(t.getSemantics(f), isNotNull, reason: k);
-    }
-  });
+  testWidgets(
+    'les 4 cibles de navigation font >= 44 px et portent une Semantics',
+    (t) async {
+      await t.pumpWidget(app());
+      for (final k in [
+        'nav-home',
+        'nav-search',
+        'nav-library',
+        'nav-settings',
+      ]) {
+        final f = find.byKey(Key(k));
+        expect(t.getSize(f).height, greaterThanOrEqualTo(44), reason: k);
+        expect(t.getSemantics(f), isNotNull, reason: k);
+      }
+    },
+  );
 
   testWidgets('les 4 branches sont atteignables, sans débordement', (t) async {
     await t.pumpWidget(app());
@@ -66,11 +79,17 @@ void main() {
       await t.tap(find.byKey(Key(target.key)));
       await t.pumpAndSettle();
       expect(find.byType(target.value), findsOneWidget, reason: target.key);
-      expect(t.takeException(), isNull, reason: 'débordement sur ${target.key}');
+      expect(
+        t.takeException(),
+        isNull,
+        reason: 'débordement sur ${target.key}',
+      );
     }
   });
 
-  testWidgets('deep link: chaque chemin ouvre directement son écran', (t) async {
+  testWidgets('deep link: chaque chemin ouvre directement son écran', (
+    t,
+  ) async {
     final routes = <String, Type>{
       '/': HomeScreen,
       '/search': SearchScreen,

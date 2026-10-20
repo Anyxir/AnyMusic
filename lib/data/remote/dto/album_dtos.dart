@@ -53,9 +53,7 @@ String? _artistName(Map<String, dynamic> json) {
     if (primary is List && primary.isNotEmpty) {
       final first = primary.first;
       if (first is Map) {
-        final name = dtoString(
-          dtoJsonMap(first, 'artists.primary[]')['name'],
-        );
+        final name = dtoString(dtoJsonMap(first, 'artists.primary[]')['name']);
         if (name != null && name.isNotEmpty) return name;
       }
     }

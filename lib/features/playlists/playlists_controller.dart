@@ -39,9 +39,7 @@ final playlistRepositoryProvider = Provider<PlaylistRepository>((ref) {
 /// Provider du contrôleur playlists — non autoDispose : les playlists
 /// survivent aux changements d'onglet (la bibliothèque est une vue durable).
 final playlistsControllerProvider =
-    NotifierProvider<PlaylistsNotifier, PlaylistsState>(
-  PlaylistsNotifier.new,
-);
+    NotifierProvider<PlaylistsNotifier, PlaylistsState>(PlaylistsNotifier.new);
 
 /// Valeur immuable de la feature : liste publiée par le dépôt, premier
 /// chargement, dernier échec. Égalité de valeur complète.
@@ -92,11 +90,8 @@ class PlaylistsState {
       other.failure == failure;
 
   @override
-  int get hashCode => Object.hash(
-    Object.hashAll(playlists),
-    isLoading,
-    failure,
-  );
+  int get hashCode =>
+      Object.hash(Object.hashAll(playlists), isLoading, failure);
 }
 
 /// Contrôleur playlists : la seule machine à états de la feature.
@@ -131,13 +126,28 @@ class PlaylistsNotifier extends Notifier<PlaylistsState> {
   Future<Result<Playlist, Failure>> create(String name) =>
       _act(() => _repository.create(name));
 
-  /// Renomme la playlist [id].
-  Future<Result<Playlist, Failure>> rename(String id, String name) =>
-      _act(() => _repository.rename(id, name));
+  /// Renomme la playlist [id]. Bloqué si c'est la playlist "Liked Songs".
+  Future<Result<Playlist, Failure>> rename(String id, String name) async {
+    final playlist = state.byId(id);
+    if (playlist?.isLikedSongs == true) {
+      return _publish<Playlist>(
+        const PlaylistFailure(PlaylistFailureReason.unknown),
+      );
+    }
+    return _act(() => _repository.rename(id, name));
+  }
 
   /// Supprime la playlist [id] et ses entrées (cascade) — idempotente.
-  Future<Result<bool, Failure>> remove(String id) =>
-      _act(() => _repository.remove(id));
+  /// Bloqué si c'est la playlist "Liked Songs".
+  Future<Result<bool, Failure>> remove(String id) async {
+    final playlist = state.byId(id);
+    if (playlist?.isLikedSongs == true) {
+      return _publish<bool>(
+        const PlaylistFailure(PlaylistFailureReason.unknown),
+      );
+    }
+    return _act(() => _repository.remove(id));
+  }
 
   /// Ajoute [song] en fin de playlist [playlistId] (idempotent).
   Future<Result<Playlist, Failure>> addSong(String playlistId, Song song) =>
@@ -212,6 +222,40 @@ class PlaylistsNotifier extends Notifier<PlaylistsState> {
       );
     }
     return Ok<int, Failure>(songs.length);
+  }
+
+  /// Récupère la playlist "Liked Songs" (cœur), la crée si elle n'existe pas.
+  Future<Result<Playlist, Failure>> getLikedSongs() =>
+      _act(() => _repository.getOrCreateLikedSongs());
+
+  /// Vérifie si [song] est dans la playlist "Liked Songs".
+  bool isLiked(Song song) {
+    final likedPlaylists = state.playlists
+        .where((p) => p.isLikedSongs)
+        .toList();
+    if (likedPlaylists.isEmpty) return false;
+    final liked = likedPlaylists.first;
+    return liked.songs.any((s) => s.id == song.id);
+  }
+
+  /// Bascule le "Like" de [song] : ajoute à "Liked Songs" si absent,
+  /// retire si présent.
+  Future<Result<Playlist, Failure>> toggleLike(Song song) async {
+    // D'abord, s'assurer que la playlist Liked Songs existe (création via dépôt)
+    final likedResult = await _repository.getOrCreateLikedSongs();
+    switch (likedResult) {
+      case Err(:final failure):
+        return _publish<Playlist>(failure);
+      case Ok(value: final likedPlaylist):
+        final isCurrentlyLiked = likedPlaylist.songs.any(
+          (s) => s.id == song.id,
+        );
+        if (isCurrentlyLiked) {
+          return _act(() => _repository.removeSong(likedPlaylist.id, song.id));
+        } else {
+          return _act(() => _repository.addSong(likedPlaylist.id, song));
+        }
+    }
   }
 
   /// Dépôt courant (jamais caché dans un champ : re-lecture à chaque appel).

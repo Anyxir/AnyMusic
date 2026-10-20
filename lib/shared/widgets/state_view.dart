@@ -98,7 +98,11 @@ class StateView extends StatelessWidget {
     };
   }
 
-  Widget _loadingBody(BuildContext context, AnymusicTokens tokens, TextTheme textTheme) {
+  Widget _loadingBody(
+    BuildContext context,
+    AnymusicTokens tokens,
+    TextTheme textTheme,
+  ) {
     // Sous reduced-motion, aucune animation : un anneau d'or immobile tient
     // lieu d'indicateur, à la même place et de la même taille.
     final indicator = MediaQuery.disableAnimationsOf(context)
@@ -121,7 +125,10 @@ class StateView extends StatelessWidget {
         indicator,
         if (label != null) ...[
           SizedBox(height: tokens.spaceMd),
-          Text(label!, style: textTheme.bodyMedium?.copyWith(color: tokens.textSecondary)),
+          Text(
+            label!,
+            style: textTheme.bodyMedium?.copyWith(color: tokens.textSecondary),
+          ),
         ],
       ],
     );
@@ -132,10 +139,16 @@ class StateView extends StatelessWidget {
       key: const ValueKey<_StateViewKind>(_StateViewKind.empty),
       mainAxisSize: MainAxisSize.min,
       children: [
-        Text(title!, style: textTheme.titleLarge?.copyWith(color: tokens.textPrimary)),
+        Text(
+          title!,
+          style: textTheme.titleLarge?.copyWith(color: tokens.textPrimary),
+        ),
         if (message != null) ...[
           SizedBox(height: tokens.spaceSm),
-          Text(message!, style: textTheme.bodyMedium?.copyWith(color: tokens.textSecondary)),
+          Text(
+            message!,
+            style: textTheme.bodyMedium?.copyWith(color: tokens.textSecondary),
+          ),
         ],
         if (action != null) ...[
           SizedBox(height: tokens.spaceLg),
@@ -150,7 +163,10 @@ class StateView extends StatelessWidget {
       key: const ValueKey<_StateViewKind>(_StateViewKind.error),
       mainAxisSize: MainAxisSize.min,
       children: [
-        Text(message!, style: textTheme.bodyLarge?.copyWith(color: tokens.errorColor)),
+        Text(
+          message!,
+          style: textTheme.bodyLarge?.copyWith(color: tokens.errorColor),
+        ),
         if (action != null) ...[
           SizedBox(height: tokens.spaceLg),
           _actionButton(),

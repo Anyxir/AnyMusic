@@ -1,8 +1,12 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Streaming du catalogue + synchronisation LAN : indispensable en
+         release (le manifeste de debug l'ajoute, pas celui de production). -->
+    <uses-permission android:name="android.permission.INTERNET"/>
     <application
-        android:label="anymusic"
+        android:label="AnyMusic"
         android:name="${applicationName}"
-        android:icon="@mipmap/ic_launcher">
+        android:icon="@mipmap/ic_launcher"
+        android:usesCleartextTraffic="true">
         <activity
             android:name=".MainActivity"
             android:exported="true"

@@ -118,6 +118,32 @@ class DownloadedTrack {
     bitrateKbps,
     bytes,
   );
+
+  DownloadedTrack copyWith({
+    String? id,
+    String? title,
+    List<String>? artists,
+    String? localPath,
+    String? qualityLabel,
+    int? bytes,
+    String? albumName,
+    int? durationSeconds,
+    String? coverUrl,
+    int? bitrateKbps,
+  }) {
+    return DownloadedTrack(
+      id: id ?? this.id,
+      title: title ?? this.title,
+      artists: artists ?? this.artists,
+      localPath: localPath ?? this.localPath,
+      qualityLabel: qualityLabel ?? this.qualityLabel,
+      bytes: bytes ?? this.bytes,
+      albumName: albumName ?? this.albumName,
+      durationSeconds: durationSeconds ?? this.durationSeconds,
+      coverUrl: coverUrl ?? this.coverUrl,
+      bitrateKbps: bitrateKbps ?? this.bitrateKbps,
+    );
+  }
 }
 
 /// Gestion des téléchargements locaux, par morceau.

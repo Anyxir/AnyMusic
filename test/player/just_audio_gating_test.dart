@@ -17,9 +17,11 @@ import 'package:flutter_test/flutter_test.dart';
 
 /// Seules les dépendances de runtime autorisées (Phase A + les deux
 /// dépendances `media_kit` du moteur unique, approuvé par le
-/// commanditaire, spec §8.1/§8.3). Toute autre clé fait échouer la garde.
+/// commanditaire, spec §8.1/§8.3, + Phase E : UI + sync). Toute autre
+/// clé fait échouer la garde.
 const List<String> _allowlistedDependencies = [
   'cupertino_icons',
+  'dio',
   'drift',
   'drift_flutter',
   'flutter',
@@ -28,6 +30,8 @@ const List<String> _allowlistedDependencies = [
   'http',
   'media_kit',
   'media_kit_libs_audio',
+  'shared_preferences',
+  'uuid',
 ];
 
 /// Seules les dépendances de développement autorisées (`integration_test` :
@@ -153,14 +157,16 @@ void main() {
         expect(
           dependencies.containsKey(withdrawn),
           isFalse,
-          reason: 'just_audio doit être retiré de pubspec.yaml : '
+          reason:
+              'just_audio doit être retiré de pubspec.yaml : '
               '$withdrawn ne doit plus figurer dans `dependencies` '
               '(media_kit est le moteur unique, Phase D tâche 1)',
         );
         expect(
           devDependencies.containsKey(withdrawn),
           isFalse,
-          reason: 'just_audio doit être retiré de pubspec.yaml : '
+          reason:
+              'just_audio doit être retiré de pubspec.yaml : '
               '$withdrawn ne doit plus figurer dans `dev_dependencies` '
               '(media_kit est le moteur unique, Phase D tâche 1)',
         );
@@ -200,7 +206,8 @@ void main() {
         expect(
           proofFile.existsSync(),
           isTrue,
-          reason: 'fichier de preuve attendu ($path) absent : la gate '
+          reason:
+              'fichier de preuve attendu ($path) absent : la gate '
               'LIVE_TESTS ne doit jamais être affaiblie par une suppression '
               'ou un renommage',
         );

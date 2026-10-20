@@ -11,6 +11,7 @@ import 'package:anymusic/data/repositories/music_catalog_repository_impl.dart';
 import 'package:anymusic/data/repositories/stream_resolver_impl.dart';
 import 'package:anymusic/features/player/player_controller.dart';
 import 'package:anymusic/features/search/search_controller.dart';
+import 'package:anymusic/sync/sync_feature.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -43,10 +44,12 @@ import 'package:http/http.dart' as http;
 ///    résolveur qui le décore réutilise **la même instance** (les deux
 ///    proviennent de [buildDownloadOverrides]) ;
 /// 3. **playlists** : dépôt Drift sur la base **fichier** ouverte via
-///    [fileConnection] dans le dossier de stockage ([buildPlaylistOverrides]) ;
-/// 4. **moteur** : [MediaKitPlaybackEngine], en dernier — indépendant des
-///    autres (les providers sont distincts, l'ordre ne crée aucune
-///    dépendance cachée ; seul l'ordre interne de 2 est contraint).
+///    [fileConnection] dans le dossier de stockage ([buildPlaylistWiring]) ;
+/// 4. **synchronisation LAN** : moteur construit sur les **mêmes** dépôts
+///    téléchargements/playlists déjà instanciés ([buildSyncOverrides]) — une
+///    seule base, un seul index de fichiers ;
+/// 5. **moteur audio** : [MediaKitPlaybackEngine], en dernier — indépendant
+///    des autres (seul l'ordre interne de 2 est contraint).
 /// Les hôtes (client HTTP, dossier, base) vivent avant `runApp` : le client
 /// est fermé avec le scope, la base et le dossier durent tant que l'app.
 void main() {
@@ -54,6 +57,18 @@ void main() {
   final httpClient = http.Client();
   final apiClient = ListenFreeApiClient(client: httpClient);
   final storageDirectory = productionStorageDirectory();
+  final downloads = buildDownloadWiring(
+    apiClient: apiClient,
+    networkResolver: ListenFreeStreamResolver(apiClient),
+    storageDirectory: storageDirectory,
+  );
+  final playlists = buildPlaylistWiring(
+    database: AppDatabase(
+      fileConnection(
+        File('${storageDirectory.path}${Platform.pathSeparator}anymusic.db'),
+      ),
+    ),
+  );
   runApp(
     ProviderScope(
       overrides: [
@@ -61,31 +76,19 @@ void main() {
           ref.onDispose(httpClient.close);
           return ListenFreeMusicCatalogRepository(apiClient);
         }),
-        ...buildDownloadOverrides(
-          apiClient: apiClient,
-          networkResolver: ListenFreeStreamResolver(apiClient),
-          storageDirectory: storageDirectory,
-        ),
-        ...buildPlaylistOverrides(
-          database: AppDatabase(
-            fileConnection(
-              File(
-                '${storageDirectory.path}${Platform.pathSeparator}anymusic.db',
-              ),
-            ),
-          ),
+        ...downloads.overrides,
+        ...playlists.overrides,
+        ...buildSyncOverrides(
+          playlistRepo: playlists.playlists,
+          downloadRepo: downloads.downloads,
         ),
         playbackEngineProvider.overrideWith((ref) {
           final engine = MediaKitPlaybackEngine();
-          // Le contrôleur lecteur est le seul consommateur du moteur et le
-          // libère à son propre dispose (voir player_controller.dart) ; le
-          // repli ici couvre le cas — monté sans contrôleur — où le moteur
-          // serait créé puis jamais lu.
           ref.onDispose(engine.dispose);
           return engine;
         }),
       ],
-      child: const AnymusicApp(),
+      child: const SyncInitializer(child: AnymusicApp()),
     ),
   );
 }
@@ -103,10 +106,9 @@ void main() {
 /// ouvert.
 Directory productionStorageDirectory() {
   final localAppData = Platform.environment['LOCALAPPDATA'];
-  final base =
-      (localAppData == null || localAppData.isEmpty)
-          ? Directory.current
-          : Directory(localAppData);
+  final base = (localAppData == null || localAppData.isEmpty)
+      ? Directory.current
+      : Directory(localAppData);
   final directory = Directory('${base.path}${Platform.pathSeparator}AnyMusic');
   directory.createSync(recursive: true);
   return directory;

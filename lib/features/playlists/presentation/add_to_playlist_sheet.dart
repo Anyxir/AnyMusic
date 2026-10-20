@@ -29,7 +29,8 @@ Future<void> showAddToPlaylistSheet(
   required Song song,
 }) => showModalBottomSheet<void>(
   context: context,
-  builder: (_) => AddToPlaylistSheet(key: const Key('add-to-playlist-sheet'), song: song),
+  builder: (_) =>
+      AddToPlaylistSheet(key: const Key('add-to-playlist-sheet'), song: song),
 );
 
 /// Ouvre la feuille « ajouter depuis le lecteur » vers la [playlistId].
@@ -74,7 +75,8 @@ class AddToPlaylistSheet extends ConsumerWidget {
               const StateView.empty(
                 key: Key('add-to-playlist-empty'),
                 title: 'Aucune playlist',
-                message: 'Créez d’abord une playlist, puis ajoutez-y vos '
+                message:
+                    'Créez d’abord une playlist, puis ajoutez-y vos '
                     'morceaux.',
               )
             else
@@ -93,8 +95,8 @@ class AddToPlaylistSheet extends ConsumerWidget {
                           title: playlist.name,
                           trailingLabel:
                               playlist.songs.any((s) => s.id == song.id)
-                                  ? 'Déjà dans cette playlist'
-                                  : null,
+                              ? 'Déjà dans cette playlist'
+                              : null,
                           onTap: () async {
                             await notifier.addSong(playlist.id, song);
                             if (context.mounted) Navigator.of(context).pop();
@@ -154,7 +156,8 @@ class AddFromPlayerSheet extends ConsumerWidget {
               const StateView.empty(
                 key: Key('add-to-playlist-empty'),
                 title: 'Rien à ajouter',
-                message: 'Le lecteur ne contient que des morceaux déjà '
+                message:
+                    'Le lecteur ne contient que des morceaux déjà '
                     'présents dans cette playlist.',
               )
             else
@@ -235,8 +238,9 @@ class _PlaylistChoiceTile extends StatelessWidget {
               children: [
                 Icon(
                   alreadyThere ? Icons.check_circle_outline : Icons.music_note,
-                  color:
-                      alreadyThere ? tokens.textSecondary : tokens.goldAccent,
+                  color: alreadyThere
+                      ? tokens.textSecondary
+                      : tokens.goldAccent,
                 ),
                 SizedBox(width: tokens.spaceSm),
                 Expanded(

@@ -31,7 +31,8 @@ void main() {
       expect(
         src.contains(entry.value),
         isTrue,
-        reason: 'PlaylistRepository.${entry.key} : signature attendue '
+        reason:
+            'PlaylistRepository.${entry.key} : signature attendue '
             '`${entry.value}` absente',
       );
     }
@@ -42,11 +43,14 @@ void main() {
     );
   });
 
-  test('le contrat des playlists n\'importe ni drift, ni dart:io, ni Flutter', () {
-    expect(file.existsSync(), isTrue, reason: guard);
-    final src = file.readAsStringSync();
-    expect(src.contains('package:drift/'), isFalse, reason: guard);
-    expect(src.contains("import 'dart:io'"), isFalse, reason: guard);
-    expect(src.contains('package:flutter/'), isFalse, reason: guard);
-  });
+  test(
+    'le contrat des playlists n\'importe ni drift, ni dart:io, ni Flutter',
+    () {
+      expect(file.existsSync(), isTrue, reason: guard);
+      final src = file.readAsStringSync();
+      expect(src.contains('package:drift/'), isFalse, reason: guard);
+      expect(src.contains("import 'dart:io'"), isFalse, reason: guard);
+      expect(src.contains('package:flutter/'), isFalse, reason: guard);
+    },
+  );
 }

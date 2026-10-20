@@ -159,7 +159,9 @@ class PlayerState {
       duration: clearDuration ? null : (duration ?? this.duration),
       failure: clearFailure ? null : (failure ?? this.failure),
       queue: queue ?? this.queue,
-      currentIndex: clearCurrentIndex ? null : (currentIndex ?? this.currentIndex),
+      currentIndex: clearCurrentIndex
+          ? null
+          : (currentIndex ?? this.currentIndex),
       repeatMode: repeatMode ?? this.repeatMode,
       shuffle: shuffle ?? this.shuffle,
     );
@@ -193,7 +195,8 @@ class PlayerState {
   );
 
   @override
-  String toString() => 'PlayerState('
+  String toString() =>
+      'PlayerState('
       'song: ${song?.title}, '
       'status: $status, '
       'position: $position, '

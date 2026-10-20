@@ -13,9 +13,13 @@ import '../helpers/app.dart';
 /// logique vaut ici taille physique (ratio 1) pour que les largeurs du brief
 /// (360, 400, 800, 1440 px) soient exactes, quel que soit le ratio réel de la
 /// machine qui exécute les tests.
-void setLogicalSize(Size logicalSize, {EdgeInsets viewInsets = EdgeInsets.zero}) {
-  final view =
-      TestWidgetsFlutterBinding.ensureInitialized().platformDispatcher.implicitView!;
+void setLogicalSize(
+  Size logicalSize, {
+  EdgeInsets viewInsets = EdgeInsets.zero,
+}) {
+  final view = TestWidgetsFlutterBinding.ensureInitialized()
+      .platformDispatcher
+      .implicitView!;
   view
     ..devicePixelRatio = 1.0
     ..physicalSize = logicalSize
@@ -40,7 +44,12 @@ Widget appAtSize(
 /// Les quatre libellés de navigation — la source unique est `AppShell`, le
 /// test exige la **chaîne complète** : une version abrégée en amont
 /// (« Biblio… ») ferait échouer `find.text`.
-const List<String> _navLabels = ['Accueil', 'Recherche', 'Bibliothèque', 'Réglages'];
+const List<String> _navLabels = [
+  'Accueil',
+  'Recherche',
+  'Bibliothèque',
+  'Réglages',
+];
 
 extension on WidgetTester {
   /// Vérifie qu'aucun libellé n'est tronqué silencieusement — le mode
@@ -54,7 +63,11 @@ extension on WidgetTester {
   ///    rendu — une ellipsis appliquée à l'affichage est détectée même si la
   ///    chaîne complète est encore dans le widget.
   void expectTextIntact(Finder finder, String label) {
-    expect(finder, findsWidgets, reason: 'libellé "$label" absent ou tronqué en amont');
+    expect(
+      finder,
+      findsWidgets,
+      reason: 'libellé "$label" absent ou tronqué en amont',
+    );
     for (final paragraph in renderObjectList<RenderParagraph>(finder)) {
       expect(
         paragraph.didExceedMaxLines,
@@ -88,7 +101,9 @@ extension on WidgetTester {
 }
 
 void main() {
-  testWidgets('360 px: NavigationBar, aucun overflow, libellés intacts', (t) async {
+  testWidgets('360 px: NavigationBar, aucun overflow, libellés intacts', (
+    t,
+  ) async {
     await t.pumpWidget(appAtSize('/', const Size(360, 740)));
     expect(find.byType(NavigationBar), findsOneWidget);
     t.expectLabelsIntact();
@@ -113,7 +128,9 @@ void main() {
     expect(t.takeException(), isNull);
   });
 
-  testWidgets('360 px: titre long affiché en entier, aucune troncature', (t) async {
+  testWidgets('360 px: titre long affiché en entier, aucune troncature', (
+    t,
+  ) async {
     // Titre délibérément long, nettement plus large que la surface utile à
     // 360 px : le mode d'échec visé est un `maxLines` + ellipsis coupant le
     // titre. Le composant partagé (`StateView`) porte le texte ; le test

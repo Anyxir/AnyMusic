@@ -12,6 +12,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../features/player/fake_playback_engine.dart';
 
@@ -41,15 +42,25 @@ Widget _withPlayerComposition(Widget child) {
   addTearDown(database.close);
   final client = MockClient((_) async => http.Response('', 500));
   final apiClient = ListenFreeApiClient(client: client);
+  final downloads = buildDownloadWiring(
+    apiClient: apiClient,
+    networkResolver: FakeStreamResolver.resolving(kFakeStream),
+    storageDirectory: storage,
+  );
+  final playlists = buildPlaylistWiring(database: database);
+  // Préférences vides : la sync est désactivée et non appairée dans les
+  // tests, donc aucun socket n'est ouvert ; les valeurs ne fuient pas entre
+  // tests (chaque harnais les réinitialise).
+  SharedPreferences.setMockInitialValues({});
   return ProviderScope(
     overrides: [
       playbackEngineProvider.overrideWithValue(FakePlaybackEngine()),
-      ...buildDownloadOverrides(
-        apiClient: apiClient,
-        networkResolver: FakeStreamResolver.resolving(kFakeStream),
-        storageDirectory: storage,
+      ...downloads.overrides,
+      ...playlists.overrides,
+      ...buildSyncOverrides(
+        playlistRepo: playlists.playlists,
+        downloadRepo: downloads.downloads,
       ),
-      ...buildPlaylistOverrides(database: database),
     ],
     child: child,
   );

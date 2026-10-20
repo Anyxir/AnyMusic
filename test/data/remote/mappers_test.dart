@@ -152,12 +152,16 @@ void main() {
       expect(() => mapSearchSongsPage(body), throwsFormatException);
 
       expect(
-        () => mapArtist(<String, dynamic>{'data': {'name': 'X'}}, const []),
+        () => mapArtist(<String, dynamic>{
+          'data': {'name': 'X'},
+        }, const []),
         throwsFormatException,
         reason: 'artiste sans id -> FormatException',
       );
       expect(
-        () => mapAlbum(<String, dynamic>{'data': {'id': '1'}}),
+        () => mapAlbum(<String, dynamic>{
+          'data': {'id': '1'},
+        }),
         throwsFormatException,
         reason: 'album sans name -> FormatException',
       );
@@ -219,10 +223,7 @@ void main() {
       expect(artist.id, '610905');
       expect(artist.name, 'Adele');
       expect(artist.bio, 'British singer and songwriter.');
-      expect(
-        artist.imageUrl,
-        'https://c.saavncdn.com/2c55/artist_500x500.jpg',
-      );
+      expect(artist.imageUrl, 'https://c.saavncdn.com/2c55/artist_500x500.jpg');
       expect(artist.topSongs, hasLength(1));
       expect(artist.topSongs.single.id, 'WQhKX4KX');
       expect(artist.topSongs.single.title, 'Skyfall');
@@ -259,59 +260,62 @@ void main() {
       expect(album.title, 'Skyfall');
       expect(album.artistName, 'Adele');
       // L'image 500x500 est préférée à la première (150x150).
-      expect(
-        album.coverUrl,
-        'https://c.saavncdn.com/2c55/album_500x500.jpg',
-      );
+      expect(album.coverUrl, 'https://c.saavncdn.com/2c55/album_500x500.jpg');
       expect(album.songs, hasLength(2));
       expect(album.songs.first.id, 'WQhKX4KX');
       expect(album.songs.first.durationSeconds, 286);
       expect(album.songs.last.title, 'Hold On');
     });
 
-    test('song detail array maps the first entry without a resolved stream', () {
-      final body = jsonDecode(_songDetailJson) as Map<String, dynamic>;
-      final song = mapSongDetail(body);
+    test(
+      'song detail array maps the first entry without a resolved stream',
+      () {
+        final body = jsonDecode(_songDetailJson) as Map<String, dynamic>;
+        final song = mapSongDetail(body);
 
-      expect(song.id, 'WQhKX4KX');
-      expect(song.title, 'Skyfall');
-      // Le détail est une entrée de catalogue : sans résolution, pas
-      // d'offre de lecture active (les flux restent accessibles via
-      // mapMediaStreams pour StreamResolver.resolve).
-      expect(song.resolvedStream, isNull);
-      expect(song.hasPlayableStream, isFalse);
-      expect(
-        mapMediaStreams(
-          (jsonDecode(_songDetailJson)['data'] as List).first['downloadUrl'],
-        ),
-        hasLength(2),
-        reason: 'les flux bruts restent exposés au résolveur',
-      );
-    });
+        expect(song.id, 'WQhKX4KX');
+        expect(song.title, 'Skyfall');
+        // Le détail est une entrée de catalogue : sans résolution, pas
+        // d'offre de lecture active (les flux restent accessibles via
+        // mapMediaStreams pour StreamResolver.resolve).
+        expect(song.resolvedStream, isNull);
+        expect(song.hasPlayableStream, isFalse);
+        expect(
+          mapMediaStreams(
+            (jsonDecode(_songDetailJson)['data'] as List).first['downloadUrl'],
+          ),
+          hasLength(2),
+          reason: 'les flux bruts restent exposés au résolveur',
+        );
+      },
+    );
 
-    test('mapSongList accepts list, songs key, results key and body wrapper', () {
-      final list = jsonDecode(
-        '[{"id":"a","name":"A"},{"id":"b","name":"B"}]',
-      ) as List<dynamic>;
+    test(
+      'mapSongList accepts list, songs key, results key and body wrapper',
+      () {
+        final list = jsonDecode(
+          '[{"id":"a","name":"A"},{"id":"b","name":"B"}]',
+        ) as List<dynamic>;
 
-      expect(mapSongList(list), hasLength(2));
-      expect(mapSongList(<String, dynamic>{'songs': list}), hasLength(2));
-      expect(mapSongList(<String, dynamic>{'results': list}), hasLength(2));
-      expect(
-        mapSongList(<String, dynamic>{'success': true, 'data': list}),
-        hasLength(2),
-      );
-      // songs: null est une forme documentée (type array|null) -> vide.
-      expect(mapSongList(<String, dynamic>{'songs': null}), isEmpty);
+        expect(mapSongList(list), hasLength(2));
+        expect(mapSongList(<String, dynamic>{'songs': list}), hasLength(2));
+        expect(mapSongList(<String, dynamic>{'results': list}), hasLength(2));
+        expect(
+          mapSongList(<String, dynamic>{'success': true, 'data': list}),
+          hasLength(2),
+        );
+        // songs: null est une forme documentée (type array|null) -> vide.
+        expect(mapSongList(<String, dynamic>{'songs': null}), isEmpty);
 
-      expect(() => mapSongList(null), throwsFormatException);
-      expect(() => mapSongList('nonsense'), throwsFormatException);
-      expect(
-        () => mapSongList(<dynamic>[<String, dynamic>{}]),
-        throwsFormatException,
-        reason: 'élément sans id/name -> FormatException',
-      );
-    });
+        expect(() => mapSongList(null), throwsFormatException);
+        expect(() => mapSongList('nonsense'), throwsFormatException);
+        expect(
+          () => mapSongList(<dynamic>[<String, dynamic>{}]),
+          throwsFormatException,
+          reason: 'élément sans id/name -> FormatException',
+        );
+      },
+    );
   });
 }
 

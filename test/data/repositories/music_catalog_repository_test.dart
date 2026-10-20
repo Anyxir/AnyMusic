@@ -83,10 +83,8 @@ String _codeOf<T>(Result<T, Failure> result) => result.when(
   err: (failure) => failure.code,
 );
 
-Failure _failureOf<T>(Result<T, Failure> result) => result.when(
-  ok: (_) => fail('Ok inattendu'),
-  err: (failure) => failure,
-);
+Failure _failureOf<T>(Result<T, Failure> result) =>
+    result.when(ok: (_) => fail('Ok inattendu'), err: (failure) => failure);
 
 void main() {
   group('ListenFreeMusicCatalogRepository', () {
@@ -96,7 +94,11 @@ void main() {
 
       final page = _valueOf(await repo.search('adele'));
 
-      expect(recorder.calls, hasLength(1), reason: 'une seule requête par opération');
+      expect(
+        recorder.calls,
+        hasLength(1),
+        reason: 'une seule requête par opération',
+      );
       expect(
         recorder.calls.single.toString(),
         '${kListenFreeBases[0]}/search/songs?query=adele&page=0&limit=10',
@@ -114,7 +116,9 @@ void main() {
     });
 
     test('search paginates with the page param', () async {
-      final recorder = _recording(responder: (_, _) => _ok(_searchBody(start: 20)));
+      final recorder = _recording(
+        responder: (_, _) => _ok(_searchBody(start: 20)),
+      );
       final repo = ListenFreeMusicCatalogRepository(recorder.api);
 
       final page = _valueOf(await repo.search('adele', page: 2));
@@ -130,7 +134,10 @@ void main() {
       final song = _valueOf(await repo.song('WQhKX4KX'));
 
       expect(recorder.calls, hasLength(1));
-      expect(recorder.calls.single.toString(), '${kListenFreeBases[0]}/songs/WQhKX4KX');
+      expect(
+        recorder.calls.single.toString(),
+        '${kListenFreeBases[0]}/songs/WQhKX4KX',
+      );
       expect(song.id, 'WQhKX4KX');
       expect(song.title, 'Skyfall');
       expect(song.artists, ['Adele']);
@@ -166,7 +173,10 @@ void main() {
       final artist = _valueOf(await repo.artist('610905'));
 
       expect(recorder.calls, hasLength(1));
-      expect(recorder.calls.single.toString(), '${kListenFreeBases[0]}/artists/610905');
+      expect(
+        recorder.calls.single.toString(),
+        '${kListenFreeBases[0]}/artists/610905',
+      );
       expect(artist.id, '610905');
       expect(artist.name, 'Adele');
       expect(artist.bio, 'British singer.');
@@ -197,7 +207,10 @@ void main() {
       final album = _valueOf(await repo.album('17551313'));
 
       expect(recorder.calls, hasLength(1));
-      expect(recorder.calls.single.toString(), '${kListenFreeBases[0]}/albums?id=17551313');
+      expect(
+        recorder.calls.single.toString(),
+        '${kListenFreeBases[0]}/albums?id=17551313',
+      );
       expect(album.id, '17551313');
       expect(album.title, 'Skyfall');
       expect(album.artistName, 'Adele');
@@ -218,7 +231,11 @@ void main() {
       expect(failure.code, 'not_found');
       expect(failure, isA<NotFoundFailure>());
       expect((failure as NotFoundFailure).id, 'missing-id');
-      expect(recorder.calls, hasLength(4), reason: 'repli borné interne, une seule séquence');
+      expect(
+        recorder.calls,
+        hasLength(4),
+        reason: 'repli borné interne, une seule séquence',
+      );
     });
 
     test('rate limited maps to rate_limited', () async {
@@ -233,7 +250,11 @@ void main() {
 
       expect(failure.code, 'rate_limited');
       expect(failure, isA<RateLimitedFailure>());
-      expect(recorder.calls, hasLength(4), reason: '429 borné : une seule séquence de repli');
+      expect(
+        recorder.calls,
+        hasLength(4),
+        reason: '429 borné : une seule séquence de repli',
+      );
     });
 
     test('socket error maps to no_connection', () async {
@@ -263,7 +284,11 @@ void main() {
       final result = await repo.search('adele');
 
       expect(_codeOf(result), 'invalid_json');
-      expect(recorder.calls, hasLength(4), reason: 'un seul repli borné, pas de retry');
+      expect(
+        recorder.calls,
+        hasLength(4),
+        reason: 'un seul repli borné, pas de retry',
+      );
     });
 
     test('missing required field maps to incomplete_data', () async {
@@ -276,7 +301,11 @@ void main() {
       final result = await repo.search('adele');
 
       expect(_codeOf(result), 'incomplete_data');
-      expect(recorder.calls, hasLength(1), reason: 'enveloppe acceptée : échec au mapping seul');
+      expect(
+        recorder.calls,
+        hasLength(1),
+        reason: 'enveloppe acceptée : échec au mapping seul',
+      );
     });
 
     test('exhausted bases propagate the client failure', () async {

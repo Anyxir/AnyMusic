@@ -45,10 +45,7 @@ import 'responsive_test.dart' show setLogicalSize;
 /// [testWidgets] avec nettoyage garanti : le corps est exécuté, puis l'arbre
 /// est démonté et les timers drift consommés **dans** le test ; une assertion
 /// du corps est re-lancée après nettoyage — rien n'est masqué ni absorbé.
-void shellTest(
-  String description,
-  Future<void> Function(WidgetTester t) body,
-) {
+void shellTest(String description, Future<void> Function(WidgetTester t) body) {
   testWidgets(description, (t) async {
     Object? bodyError;
     StackTrace? bodyStack;
@@ -86,11 +83,19 @@ void main() {
 
     await t.tap(find.byKey(const Key('nav-downloads')));
     await t.pumpAndSettle();
-    expect(find.byType(DownloadsScreen), findsOneWidget, reason: 'nav-downloads');
+    expect(
+      find.byType(DownloadsScreen),
+      findsOneWidget,
+      reason: 'nav-downloads',
+    );
 
     await t.tap(find.byKey(const Key('nav-playlists')));
     await t.pumpAndSettle();
-    expect(find.byType(PlaylistsScreen), findsOneWidget, reason: 'nav-playlists');
+    expect(
+      find.byType(PlaylistsScreen),
+      findsOneWidget,
+      reason: 'nav-playlists',
+    );
 
     // Retour possible vers l'accueil (branche conservée ailleurs).
     await t.tap(find.byKey(const Key('nav-home')));
@@ -99,24 +104,25 @@ void main() {
     expect(t.takeException(), isNull);
   });
 
-  shellTest('les 6 cibles de navigation font >= 44 px et portent une Semantics', (
-    t,
-  ) async {
-    await t.pumpWidget(app());
-    const keys = [
-      'nav-home',
-      'nav-search',
-      'nav-library',
-      'nav-downloads',
-      'nav-playlists',
-      'nav-settings',
-    ];
-    for (final k in keys) {
-      final f = find.byKey(Key(k));
-      expect(t.getSize(f).height, greaterThanOrEqualTo(44), reason: k);
-      expect(t.getSemantics(f), isNotNull, reason: k);
-    }
-  });
+  shellTest(
+    'les 6 cibles de navigation font >= 44 px et portent une Semantics',
+    (t) async {
+      await t.pumpWidget(app());
+      const keys = [
+        'nav-home',
+        'nav-search',
+        'nav-library',
+        'nav-downloads',
+        'nav-playlists',
+        'nav-settings',
+      ];
+      for (final k in keys) {
+        final f = find.byKey(Key(k));
+        expect(t.getSize(f).height, greaterThanOrEqualTo(44), reason: k);
+        expect(t.getSemantics(f), isNotNull, reason: k);
+      }
+    },
+  );
 
   shellTest('360 px: destinations hors-ligne atteignables, sans débordement', (
     t,
@@ -171,46 +177,54 @@ void main() {
       storage.deleteSync(recursive: true);
     });
 
-    test('providers hors-ligne : vraies implémentations, placeholders exclus', () {
-      expect(
-        container.read(downloadsRepositoryProvider),
-        isA<LocalDownloadRepository>(),
-        reason: 'dépôt téléchargements réel (pas le placeholder qui lève)',
-      );
-      expect(
-        container.read(playlistRepositoryProvider),
-        isA<DriftPlaylistRepository>(),
-        reason: 'dépôt playlists Drift réel (pas UnimplementedError)',
-      );
-      expect(
-        container.read(streamResolverProvider),
-        isA<LocalFirstStreamResolver>(),
-        reason: 'résolveur local-d’abord décorant le résolveur réseau',
-      );
-    });
+    test(
+      'providers hors-ligne : vraies implémentations, placeholders exclus',
+      () {
+        expect(
+          container.read(downloadsRepositoryProvider),
+          isA<LocalDownloadRepository>(),
+          reason: 'dépôt téléchargements réel (pas le placeholder qui lève)',
+        );
+        expect(
+          container.read(playlistRepositoryProvider),
+          isA<DriftPlaylistRepository>(),
+          reason: 'dépôt playlists Drift réel (pas UnimplementedError)',
+        );
+        expect(
+          container.read(streamResolverProvider),
+          isA<LocalFirstStreamResolver>(),
+          reason: 'résolveur local-d’abord décorant le résolveur réseau',
+        );
+      },
+    );
 
-    test('les dépôts réels répondent : disque + base réels, aucun réseau', () async {
-      final downloads = container.read(downloadsRepositoryProvider);
-      final listed = await downloads.list();
-      expect(listed, isA<Ok<List<DownloadedTrack>, Failure>>());
-      expect(
-        (listed as Ok<List<DownloadedTrack>, Failure>).value,
-        isEmpty,
-        reason: 'dossier vide → liste vide, jamais d\'invention',
-      );
+    test(
+      'les dépôts réels répondent : disque + base réels, aucun réseau',
+      () async {
+        final downloads = container.read(downloadsRepositoryProvider);
+        final listed = await downloads.list();
+        expect(listed, isA<Ok<List<DownloadedTrack>, Failure>>());
+        expect(
+          (listed as Ok<List<DownloadedTrack>, Failure>).value,
+          isEmpty,
+          reason: 'dossier vide → liste vide, jamais d\'invention',
+        );
 
-      final playlists = await container
-          .read(playlistRepositoryProvider)
-          .watchAll()
-          .first;
-      expect(playlists, isEmpty, reason: 'base fraîche → aucune playlist');
+        final playlists = await container
+            .read(playlistRepositoryProvider)
+            .watchAll()
+            .first;
+        expect(playlists, isEmpty, reason: 'base fraîche → aucune playlist');
 
-      // Local-d'abord : absent du disque → repli réseau → MockClient 500 →
-      // échec **typé**, jamais une exception au-delà de la frontière.
-      const song = Song(id: 's-mount', title: 'Titre', artists: ['Artiste']);
-      final resolved = await container.read(streamResolverProvider).resolve(song);
-      expect(resolved, isA<Err<MediaStream, Failure>>());
-    });
+        // Local-d'abord : absent du disque → repli réseau → MockClient 500 →
+        // échec **typé**, jamais une exception au-delà de la frontière.
+        const song = Song(id: 's-mount', title: 'Titre', artists: ['Artiste']);
+        final resolved = await container
+            .read(streamResolverProvider)
+            .resolve(song);
+        expect(resolved, isA<Err<MediaStream, Failure>>());
+      },
+    );
   });
 
   // -------------------------------------------------------------------------

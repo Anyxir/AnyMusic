@@ -39,14 +39,8 @@ void main() {
   });
 
   test('les codes restent stables pour la télémétrie', () {
-    expect(
-      playbackFailureFromLibmpv('codec failure').code,
-      'playback_decode',
-    );
-    expect(
-      playbackFailureFromLibmpv('mystery').code,
-      'playback_unknown',
-    );
+    expect(playbackFailureFromLibmpv('codec failure').code, 'playback_decode');
+    expect(playbackFailureFromLibmpv('mystery').code, 'playback_unknown');
   });
 
   test('la casse n\'influence pas la classification', () {

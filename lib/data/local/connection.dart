@@ -20,15 +20,14 @@ import 'package:drift/native.dart';
 /// mais il est ré-affirmé pour qu'une base fraîche ou restaurée l'adopte.
 /// `busy_timeout` borne l'attente en cas d'accès concurrent.
 DatabaseSetup localSetup() => (raw) {
-      raw.execute('PRAGMA journal_mode = WAL;');
-      raw.execute('PRAGMA synchronous = FULL;');
-      raw.execute('PRAGMA foreign_keys = ON;');
-      raw.execute('PRAGMA busy_timeout = 5000;');
-    };
+  raw.execute('PRAGMA journal_mode = WAL;');
+  raw.execute('PRAGMA synchronous = FULL;');
+  raw.execute('PRAGMA foreign_keys = ON;');
+  raw.execute('PRAGMA busy_timeout = 5000;');
+};
 
 /// Base **mémoire réelle** : la base des tests de persistance.
-QueryExecutor memoryConnection() =>
-    NativeDatabase.memory(setup: localSetup());
+QueryExecutor memoryConnection() => NativeDatabase.memory(setup: localSetup());
 
 /// Base **fichier** : connexion native différée, mêmes pragmas.
 LazyDatabase fileConnection(File file) =>

@@ -11,12 +11,9 @@ import 'package:anymusic/core/errors/failures.dart';
 /// Message affichable pour un échec de téléchargement ou de gestion.
 String downloadErrorMessage(Object error) => switch (error) {
   DownloadFailure(:final reason) => switch (reason) {
-    DownloadFailureReason.storage =>
-      'Espace de stockage insuffisant ou dossier inaccessible. Réessayez après avoir libéré de la place.',
-    DownloadFailureReason.empty =>
-      'Le fichier téléchargé est vide. Réessayez.',
-    DownloadFailureReason.unknown =>
-      'Le téléchargement a échoué. Réessayez.',
+    DownloadFailureReason.storage => 'Espace de stockage insuffisant ou dossier inaccessible. Réessayez après avoir libéré de la place.',
+    DownloadFailureReason.empty => 'Le fichier téléchargé est vide. Réessayez.',
+    DownloadFailureReason.unknown => 'Le téléchargement a échoué. Réessayez.',
   },
   NoConnectionFailure() =>
     'Aucune connexion réseau. Vérifiez votre accès internet puis réessayez.',
@@ -29,13 +26,13 @@ String downloadErrorMessage(Object error) => switch (error) {
     StreamFailureReason.expired =>
       'Le lien de lecture a expiré. Réessayez pour en obtenir un nouveau.',
     StreamFailureReason.missing => 'Aucun flux lisible pour ce morceau.',
-    StreamFailureReason.unsupportedCodec =>
-      'Format audio non pris en charge.',
+    StreamFailureReason.unsupportedCodec => 'Format audio non pris en charge.',
     StreamFailureReason.network =>
       'Panne réseau pendant le téléchargement. Réessayez.',
   },
   InvalidJsonFailure() => 'Réponse illisible du serveur. Réessayez plus tard.',
-  IncompleteDataFailure() => 'Réponse incomplète du serveur. Réessayez plus tard.',
+  IncompleteDataFailure() =>
+    'Réponse incomplète du serveur. Réessayez plus tard.',
   NotFoundFailure() => 'Ce morceau est introuvable.',
   SearchCancelledFailure() => 'Opération annulée.',
   _ => 'Une erreur est survenue. Réessayez.',
@@ -53,5 +50,7 @@ String formatDownloadBytes(int bytes) {
 String _trimDecimal(double value) {
   final rounded = (value * 10).roundToDouble() / 10;
   final text = rounded.toStringAsFixed(1);
-  return text.endsWith('0') ? text.substring(0, text.length - 2) : text.replaceAll('.', ',');
+  return text.endsWith('0')
+      ? text.substring(0, text.length - 2)
+      : text.replaceAll('.', ',');
 }

@@ -22,7 +22,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 class DownloadButton extends ConsumerWidget {
   /// Le bouton de [song] ; [showRemove] ajoute l'affordance de suppression
   /// dans l'état « Téléchargé » (écran de gestion, cartes de bibliothèque).
-  const DownloadButton({super.key, required this.song, this.showRemove = false});
+  const DownloadButton({
+    super.key,
+    required this.song,
+    this.showRemove = false,
+  });
 
   /// Morceau ciblé — identifié par son [Song.id], jamais par le titre.
   final Song song;
@@ -42,81 +46,79 @@ class DownloadButton extends ConsumerWidget {
 
     return switch (status) {
       SongDownloadStatus.idle => _DownloadAction(
-          buttonKey: const Key('download-button'),
-          semanticsKey: const Key('download-button-semantics'),
-          label: 'Télécharger',
-          tooltip: 'Télécharger ${song.title}',
-          icon: Icons.download_outlined,
-          onPressed: () => ref
-              .read(downloadsControllerProvider.notifier)
-              .downloadSong(song),
-          tokens: tokens,
-        ),
+        buttonKey: const Key('download-button'),
+        semanticsKey: const Key('download-button-semantics'),
+        label: 'Télécharger',
+        tooltip: 'Télécharger ${song.title}',
+        icon: Icons.download_outlined,
+        onPressed: () =>
+            ref.read(downloadsControllerProvider.notifier).downloadSong(song),
+        tokens: tokens,
+      ),
       SongDownloadStatus.downloading => _DownloadAction(
-          buttonKey: const Key('download-button'),
-          semanticsKey: const Key('download-button-semantics'),
-          label: 'Téléchargement…',
-          tooltip: 'Téléchargement de ${song.title} en cours',
-          icon: Icons.downloading,
-          // Transfert en cours : la cible est neutralisée, jamais relancée
-          // par un second appui.
-          onPressed: null,
-          tokens: tokens,
-        ),
+        buttonKey: const Key('download-button'),
+        semanticsKey: const Key('download-button-semantics'),
+        label: 'Téléchargement…',
+        tooltip: 'Téléchargement de ${song.title} en cours',
+        icon: Icons.downloading,
+        // Transfert en cours : la cible est neutralisée, jamais relancée
+        // par un second appui.
+        onPressed: null,
+        tokens: tokens,
+      ),
       SongDownloadStatus.downloaded => Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Semantics(
+            container: true,
+            label: '${song.title} est téléchargé',
+            child: const _DownloadedBadge(key: Key('downloaded-badge')),
+          ),
+          if (showRemove) ...[
+            SizedBox(width: tokens.spaceSm),
             Semantics(
-              container: true,
-              label: '${song.title} est téléchargé',
-              child: const _DownloadedBadge(key: Key('downloaded-badge')),
+              button: true,
+              label: 'Supprimer le téléchargement de ${song.title}',
+              child: IconButton(
+                key: const Key('download-remove'),
+                tooltip: 'Supprimer le téléchargement',
+                style: IconButton.styleFrom(
+                  // Plancher ≥ 44 px sous Windows (densité compacte).
+                  minimumSize: const Size(44, 44),
+                  visualDensity: VisualDensity.standard,
+                ),
+                onPressed: () => ref
+                    .read(downloadsControllerProvider.notifier)
+                    .removeDownload(song.id),
+                icon: const Icon(Icons.delete_outline),
+              ),
             ),
-            if (showRemove) ...[
-              SizedBox(width: tokens.spaceSm),
-              Semantics(
-                button: true,
-                label: 'Supprimer le téléchargement de ${song.title}',
-                child: IconButton(
-                  key: const Key('download-remove'),
-                  tooltip: 'Supprimer le téléchargement',
-                  style: IconButton.styleFrom(
-                    // Plancher ≥ 44 px sous Windows (densité compacte).
-                    minimumSize: const Size(44, 44),
-                    visualDensity: VisualDensity.standard,
-                  ),
-                  onPressed: () => ref
-                      .read(downloadsControllerProvider.notifier)
-                      .removeDownload(song.id),
-                  icon: const Icon(Icons.delete_outline),
+          ],
+        ],
+      ),
+      SongDownloadStatus.failed => _DownloadAction(
+        buttonKey: const Key('download-button'),
+        semanticsKey: const Key('download-button-semantics'),
+        label: failure == null ? 'Réessayer' : 'Réessayer le téléchargement',
+        tooltip: 'Réessayer le téléchargement de ${song.title}',
+        icon: Icons.refresh,
+        onPressed: () =>
+            ref.read(downloadsControllerProvider.notifier).downloadSong(song),
+        tokens: tokens,
+        // Le message lisible accompagne toujours l'état « échec » : la
+        // couleur n'est jamais le seul porteur de la défaillance.
+        trailing: failure == null
+            ? null
+            : Padding(
+                padding: EdgeInsets.only(top: tokens.spaceXs),
+                child: Text(
+                  downloadErrorMessage(failure),
+                  key: const Key('download-error-message'),
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: tokens.errorColor),
                 ),
               ),
-            ],
-          ],
-        ),
-      SongDownloadStatus.failed => _DownloadAction(
-          buttonKey: const Key('download-button'),
-          semanticsKey: const Key('download-button-semantics'),
-          label: failure == null ? 'Réessayer' : 'Réessayer le téléchargement',
-          tooltip: 'Réessayer le téléchargement de ${song.title}',
-          icon: Icons.refresh,
-          onPressed: () => ref
-              .read(downloadsControllerProvider.notifier)
-              .downloadSong(song),
-          tokens: tokens,
-          // Le message lisible accompagne toujours l'état « échec » : la
-          // couleur n'est jamais le seul porteur de la défaillance.
-          trailing: failure == null
-              ? null
-              : Padding(
-                  padding: EdgeInsets.only(top: tokens.spaceXs),
-                  child: Text(
-                    downloadErrorMessage(failure),
-                    key: const Key('download-error-message'),
-                    textAlign: TextAlign.center,
-                    style: TextStyle(color: tokens.errorColor),
-                  ),
-                ),
-        ),
+      ),
     };
   }
 }

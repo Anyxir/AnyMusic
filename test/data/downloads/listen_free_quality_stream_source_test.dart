@@ -87,11 +87,8 @@ String codeOf(Result<List<MediaStream>, Failure> result) => result.when(
   err: (failure) => failure.code,
 );
 
-List<MediaStream> streamsOf(Result<List<MediaStream>, Failure> result) =>
-    result.when(
-      ok: (value) => value,
-      err: (f) => fail('Err inattendu: ${f.code}'),
-    );
+List<MediaStream> streamsOf(Result<List<MediaStream>, Failure> result) => result
+    .when(ok: (value) => value, err: (f) => fail('Err inattendu: ${f.code}'));
 
 void main() {
   group('ListenFreeQualityStreamSource', () {
@@ -108,21 +105,19 @@ void main() {
 
         final streams = streamsOf(result);
         expect(streams, isNotEmpty, reason: 'liste des qualités non vide');
-        expect(
-          streams.map((s) => s.bitrateKbps),
-          [320, 160, 96, 48, 12],
-          reason: 'tri décroissant, même si la réponse est croissante',
-        );
+        expect(streams.map((s) => s.bitrateKbps), [
+          320,
+          160,
+          96,
+          48,
+          12,
+        ], reason: 'tri décroissant, même si la réponse est croissante');
         expect(
           streams.first.url,
           endsWith('_320.mp4'),
           reason: 'le 320 d’abord : cible du téléchargement par défaut',
         );
-        expect(
-          calls.map((r) => r.method),
-          ['GET'],
-          reason: 'GET seul (C1)',
-        );
+        expect(calls.map((r) => r.method), ['GET'], reason: 'GET seul (C1)');
         expect(
           calls.single.url.path,
           endsWith('/songs/WQhKX4KX'),
@@ -155,24 +150,24 @@ void main() {
       );
     });
 
-    test('aucune entrée jouable → stream_missing, jamais une liste vide', () async {
-      final source = sourceWith(
-        (request) async => http.Response(detailBodyWith(const [{}]), 200),
-      );
+    test(
+      'aucune entrée jouable → stream_missing, jamais une liste vide',
+      () async {
+        final source = sourceWith(
+          (request) async => http.Response(detailBodyWith(const [{}]), 200),
+        );
 
-      final result = await source.streams(kSong);
+        final result = await source.streams(kSong);
 
-      expect(codeOf(result), 'stream_missing');
-    });
+        expect(codeOf(result), 'stream_missing');
+      },
+    );
 
     test('entrée relative (non absolue) écartée → stream_missing', () async {
       final source = sourceWith(
         (request) async => http.Response(
           detailBodyWith(const [
-            {
-              'quality': '320kbps',
-              'url': '/api/relative_320.mp4',
-            },
+            {'quality': '320kbps', 'url': '/api/relative_320.mp4'},
           ]),
           200,
         ),
@@ -187,33 +182,39 @@ void main() {
       );
     });
 
-    test('détail sans id/nom → incomplete_data (structure corrompue)', () async {
-      final source = sourceWith(
-        (request) async => http.Response(
-          jsonEncode({
-            'success': true,
-            'data': [
-              {'downloadUrl': kAscendingRange},
-            ],
-          }),
-          200,
-        ),
-      );
+    test(
+      'détail sans id/nom → incomplete_data (structure corrompue)',
+      () async {
+        final source = sourceWith(
+          (request) async => http.Response(
+            jsonEncode({
+              'success': true,
+              'data': [
+                {'downloadUrl': kAscendingRange},
+              ],
+            }),
+            200,
+          ),
+        );
 
-      final result = await source.streams(kSong);
+        final result = await source.streams(kSong);
 
-      expect(codeOf(result), 'incomplete_data');
-    });
+        expect(codeOf(result), 'incomplete_data');
+      },
+    );
 
-    test('404 → not_found, les autres bases ne changent pas le verdict', () async {
-      final source = sourceWith(
-        (request) async => http.Response('absent', 404),
-      );
+    test(
+      '404 → not_found, les autres bases ne changent pas le verdict',
+      () async {
+        final source = sourceWith(
+          (request) async => http.Response('absent', 404),
+        );
 
-      final result = await source.streams(kSong);
+        final result = await source.streams(kSong);
 
-      expect(codeOf(result), 'not_found');
-    });
+        expect(codeOf(result), 'not_found');
+      },
+    );
 
     test('coupure réseau → no_connection, jamais une exception', () async {
       final source = sourceWith(

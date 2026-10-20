@@ -60,10 +60,10 @@ enum SongDownloadStatus {
 class SongDownloadState {
   /// État de [id] au dernier événement.
   const SongDownloadState(this.status, [this.failure])
-      : assert(
-          status == SongDownloadStatus.failed || failure == null,
-          'SongDownloadState : un échec n’accompagne que le statut failed.',
-        );
+    : assert(
+        status == SongDownloadStatus.failed || failure == null,
+        'SongDownloadState : un échec n’accompagne que le statut failed.',
+      );
 
   /// Statut courant.
   final SongDownloadStatus status;
@@ -266,9 +266,7 @@ class DownloadsNotifier extends Notifier<DownloadsState> {
   /// Publie l'état de [id] ; le contrôleur ne vit que par le montage.
   void _setSong(String id, SongDownloadState songState) {
     if (!ref.mounted) return;
-    state = state.copyWith(
-      perSong: {...state._perSong, id: songState},
-    );
+    state = state.copyWith(perSong: {...state._perSong, id: songState});
   }
 
   /// Frontière : une exception du dépôt devient un échec typé, jamais une

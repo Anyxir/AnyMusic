@@ -11,25 +11,29 @@ import '../../helpers/app.dart';
 /// Jetons du thème standard : les composants ne lisent que par eux, le test
 /// confronte les mêmes valeurs à ce que le widget a réellement peint.
 AnymusicTokens tokensOfStandardTheme() =>
-    buildAnymusicTheme(AnymusicAppearance.standard).extension<AnymusicTokens>()!;
+    buildAnymusicTheme(AnymusicAppearance.standard)
+        .extension<AnymusicTokens>()!;
 
 void main() {
-  testWidgets('error: message non vide, onRetry invoqué une seule fois, cible >= 44px', (
-    t,
-  ) async {
-    var calls = 0;
-    await t.pumpWidget(app(StateView.error(message: 'No connection', onRetry: () => calls++)));
-    expect(find.text('No connection'), findsOneWidget);
-    final btn = find.byType(ElevatedButton);
-    final size = t.getSize(btn);
-    expect(size.height, greaterThanOrEqualTo(44));
-    await t.tap(btn);
-    expect(calls, 1);
-    // sémantique : le nœud du bouton est exposé, avec le rôle button.
-    final semantics = t.getSemantics(btn);
-    expect(semantics, isNotNull);
-    expect(semantics.flagsCollection.isButton, isTrue);
-  });
+  testWidgets(
+    'error: message non vide, onRetry invoqué une seule fois, cible >= 44px',
+    (t) async {
+      var calls = 0;
+      await t.pumpWidget(
+        app(StateView.error(message: 'No connection', onRetry: () => calls++)),
+      );
+      expect(find.text('No connection'), findsOneWidget);
+      final btn = find.byType(ElevatedButton);
+      final size = t.getSize(btn);
+      expect(size.height, greaterThanOrEqualTo(44));
+      await t.tap(btn);
+      expect(calls, 1);
+      // sémantique : le nœud du bouton est exposé, avec le rôle button.
+      final semantics = t.getSemantics(btn);
+      expect(semantics, isNotNull);
+      expect(semantics.flagsCollection.isButton, isTrue);
+    },
+  );
 
   testWidgets('empty: titre visible, action absente si non fournie', (t) async {
     await t.pumpWidget(app(const StateView.empty(title: 'No favorites yet')));
@@ -37,17 +41,30 @@ void main() {
     expect(find.byType(ElevatedButton), findsNothing);
   });
 
-  testWidgets('empty avec action: bouton >= 44 px et un seul tap attendu', (t) async {
+  testWidgets('empty avec action: bouton >= 44 px et un seul tap attendu', (
+    t,
+  ) async {
     var taps = 0;
     await t.pumpWidget(
-      app(StateView.empty(title: 'Empty', action: () => taps++, actionLabel: 'Refresh')),
+      app(
+        StateView.empty(
+          title: 'Empty',
+          action: () => taps++,
+          actionLabel: 'Refresh',
+        ),
+      ),
     );
     await t.tap(find.byType(ElevatedButton));
     expect(taps, 1);
-    expect(t.getSize(find.byType(ElevatedButton)).height, greaterThanOrEqualTo(44));
+    expect(
+      t.getSize(find.byType(ElevatedButton)).height,
+      greaterThanOrEqualTo(44),
+    );
   });
 
-  testWidgets('sous Windows : boutons du StateView >= 44 px (erreur et vide)', (t) async {
+  testWidgets('sous Windows : boutons du StateView >= 44 px (erreur et vide)', (
+    t,
+  ) async {
     // Fix-round T6 : `tapTargetSize: padded` seul ne tient pas le plancher
     // sous Windows — la densité compacte (−8 px) rabaisse le bouton à 40 px
     // mesurés, sous les 44 exigés (rouge mesuré, capture
@@ -66,7 +83,13 @@ void main() {
 
       // Purgé du fondu de l'AnimatedSwitcher : un seul bouton en arbre.
       await t.pumpWidget(
-        app(StateView.empty(title: 'Empty', action: () {}, actionLabel: 'Refresh')),
+        app(
+          StateView.empty(
+            title: 'Empty',
+            action: () {},
+            actionLabel: 'Refresh',
+          ),
+        ),
       );
       await t.pumpAndSettle();
       expect(
@@ -80,62 +103,79 @@ void main() {
     }
   });
 
-  testWidgets('loading: indicateur animé par défaut, anneau statique si disableAnimations', (
-    t,
-  ) async {
-    await t.pumpWidget(app(const StateView.loading(label: 'Loading…')));
-    expect(find.byType(CircularProgressIndicator), findsOneWidget);
-    expect(find.text('Loading…'), findsOneWidget);
+  testWidgets(
+    'loading: indicateur animé par défaut, anneau statique si disableAnimations',
+    (t) async {
+      await t.pumpWidget(app(const StateView.loading(label: 'Loading…')));
+      expect(find.byType(CircularProgressIndicator), findsOneWidget);
+      expect(find.text('Loading…'), findsOneWidget);
 
-    await t.pumpWidget(
-      app(
-        const MediaQuery(
-          data: MediaQueryData(disableAnimations: true),
-          child: Directionality(
-            textDirection: TextDirection.ltr,
-            child: StateView.loading(label: 'Loading…'),
+      await t.pumpWidget(
+        app(
+          const MediaQuery(
+            data: MediaQueryData(disableAnimations: true),
+            child: Directionality(
+              textDirection: TextDirection.ltr,
+              child: StateView.loading(label: 'Loading…'),
+            ),
           ),
         ),
-      ),
-    );
-    // aucune animation sous reduced-motion
-    expect(find.byType(CircularProgressIndicator), findsNothing);
-    expect(find.byKey(const Key('static-loading-indicator')), findsOneWidget);
-    expect(find.text('Loading…'), findsOneWidget);
-  });
+      );
+      // aucune animation sous reduced-motion
+      expect(find.byType(CircularProgressIndicator), findsNothing);
+      expect(find.byKey(const Key('static-loading-indicator')), findsOneWidget);
+      expect(find.text('Loading…'), findsOneWidget);
+    },
+  );
 
-  testWidgets('reduced motion: durationFast ramenée à 0 ms par disableAnimations', (t) async {
-    final fast = tokensOfStandardTheme().durationFast;
-    final switcher = find.descendant(
-      of: find.byType(StateView),
-      matching: find.byType(AnimatedSwitcher),
-    );
+  testWidgets(
+    'reduced motion: durationFast ramenée à 0 ms par disableAnimations',
+    (t) async {
+      final fast = tokensOfStandardTheme().durationFast;
+      final switcher = find.descendant(
+        of: find.byType(StateView),
+        matching: find.byType(AnimatedSwitcher),
+      );
 
-    await t.pumpWidget(app(const StateView.loading()));
-    expect(t.widget<AnimatedSwitcher>(switcher).duration, fast);
+      await t.pumpWidget(app(const StateView.loading()));
+      expect(t.widget<AnimatedSwitcher>(switcher).duration, fast);
 
-    await t.pumpWidget(
-      app(
-        const MediaQuery(
-          data: MediaQueryData(disableAnimations: true),
-          child: StateView.loading(),
+      await t.pumpWidget(
+        app(
+          const MediaQuery(
+            data: MediaQueryData(disableAnimations: true),
+            child: StateView.loading(),
+          ),
         ),
-      ),
-    );
-    expect(t.widget<AnimatedSwitcher>(switcher).duration, Duration.zero);
-  });
+      );
+      expect(t.widget<AnimatedSwitcher>(switcher).duration, Duration.zero);
+    },
+  );
 
-  testWidgets('changement d\'état en motion normale: fondu de durationFast', (t) async {
+  testWidgets('changement d\'état en motion normale: fondu de durationFast', (
+    t,
+  ) async {
     Widget tree({required bool disableAnimations, required Widget child}) =>
-        app(MediaQuery(data: MediaQueryData(disableAnimations: disableAnimations), child: child));
+        app(
+          MediaQuery(
+            data: MediaQueryData(disableAnimations: disableAnimations),
+            child: child,
+          ),
+        );
 
     await t.pumpWidget(
-      tree(disableAnimations: false, child: const StateView.loading(label: 'Loading…')),
+      tree(
+        disableAnimations: false,
+        child: const StateView.loading(label: 'Loading…'),
+      ),
     );
     expect(find.byType(CircularProgressIndicator), findsOneWidget);
 
     await t.pumpWidget(
-      tree(disableAnimations: false, child: const StateView.error(message: 'No connection')),
+      tree(
+        disableAnimations: false,
+        child: const StateView.error(message: 'No connection'),
+      ),
     );
     await t.pump(const Duration(milliseconds: 20));
     // Le fondu (durationFast = 150 ms) garde l'ancien état en vie : la
@@ -148,31 +188,47 @@ void main() {
     expect(find.text('No connection'), findsOneWidget);
   });
 
-  testWidgets('changement d\'état sous reduced motion: plus aucun résidu de transition', (
+  testWidgets(
+    'changement d\'état sous reduced motion: plus aucun résidu de transition',
+    (t) async {
+      Widget tree({required bool disableAnimations, required Widget child}) =>
+          app(
+            MediaQuery(
+              data: MediaQueryData(disableAnimations: disableAnimations),
+              child: child,
+            ),
+          );
+
+      await t.pumpWidget(
+        tree(
+          disableAnimations: true,
+          child: const StateView.loading(label: 'Loading…'),
+        ),
+      );
+      // Sous reduced-motion le chargement est déjà un anneau statique.
+      expect(find.byKey(const Key('static-loading-indicator')), findsOneWidget);
+      expect(find.byType(CircularProgressIndicator), findsNothing);
+
+      await t.pumpWidget(
+        tree(
+          disableAnimations: true,
+          child: const StateView.error(message: 'No connection'),
+        ),
+      );
+      await t.pump(const Duration(milliseconds: 20));
+      // Durée 0 ms : l'ancien état a disparu dans le même frame, sans fondu.
+      expect(find.byKey(const Key('static-loading-indicator')), findsNothing);
+      expect(find.text('Loading…'), findsNothing);
+      expect(find.text('No connection'), findsOneWidget);
+    },
+  );
+
+  testWidgets('GlassSurface: clip + bordure hairline, sans blur plein écran', (
     t,
   ) async {
-    Widget tree({required bool disableAnimations, required Widget child}) =>
-        app(MediaQuery(data: MediaQueryData(disableAnimations: disableAnimations), child: child));
-
     await t.pumpWidget(
-      tree(disableAnimations: true, child: const StateView.loading(label: 'Loading…')),
+      app(const GlassSurface(child: SizedBox(width: 40, height: 40))),
     );
-    // Sous reduced-motion le chargement est déjà un anneau statique.
-    expect(find.byKey(const Key('static-loading-indicator')), findsOneWidget);
-    expect(find.byType(CircularProgressIndicator), findsNothing);
-
-    await t.pumpWidget(
-      tree(disableAnimations: true, child: const StateView.error(message: 'No connection')),
-    );
-    await t.pump(const Duration(milliseconds: 20));
-    // Durée 0 ms : l'ancien état a disparu dans le même frame, sans fondu.
-    expect(find.byKey(const Key('static-loading-indicator')), findsNothing);
-    expect(find.text('Loading…'), findsNothing);
-    expect(find.text('No connection'), findsOneWidget);
-  });
-
-  testWidgets('GlassSurface: clip + bordure hairline, sans blur plein écran', (t) async {
-    await t.pumpWidget(app(const GlassSurface(child: SizedBox(width: 40, height: 40))));
 
     final clipFinder = find.byType(ClipRRect);
     expect(clipFinder, findsOneWidget);
@@ -194,11 +250,24 @@ void main() {
     expect(find.byType(BackdropFilter), findsNothing);
   });
 
-  testWidgets('GlassSurface blur: le flou est borné à la surface par le ClipRRect', (t) async {
-    await t.pumpWidget(app(const GlassSurface(blur: true, child: SizedBox(width: 40, height: 40))));
+  testWidgets(
+    'GlassSurface blur: le flou est borné à la surface par le ClipRRect',
+    (t) async {
+      await t.pumpWidget(
+        app(
+          const GlassSurface(
+            blur: true,
+            child: SizedBox(width: 40, height: 40),
+          ),
+        ),
+      );
 
-    final filterFinder = find.byType(BackdropFilter);
-    expect(filterFinder, findsOneWidget);
-    expect(find.descendant(of: find.byType(ClipRRect), matching: filterFinder), findsOneWidget);
-  });
+      final filterFinder = find.byType(BackdropFilter);
+      expect(filterFinder, findsOneWidget);
+      expect(
+        find.descendant(of: find.byType(ClipRRect), matching: filterFinder),
+        findsOneWidget,
+      );
+    },
+  );
 }

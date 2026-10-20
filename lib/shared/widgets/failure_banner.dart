@@ -19,11 +19,7 @@ import 'package:flutter/material.dart';
 
 /// Échec affiché au-dessus du contenu d'un écran, message lisible [message].
 class FailureBanner extends StatelessWidget {
-  const FailureBanner({
-    super.key,
-    required this.message,
-    this.messageKey,
-  });
+  const FailureBanner({super.key, required this.message, this.messageKey});
 
   /// Message lisible de l'échec (toujours issu de la table de la feature).
   final String message;

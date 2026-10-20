@@ -66,8 +66,9 @@ final shuffleRandomProvider = Provider<Random>((ref) => Random());
 
 /// Provider du contrôleur lecteur — non autoDispose : la lecture survit aux
 /// changements d'onglet (le son ne s'arrête pas en changeant de branche).
-final playerControllerProvider =
-    NotifierProvider<PlayerNotifier, PlayerState>(PlayerNotifier.new);
+final playerControllerProvider = NotifierProvider<PlayerNotifier, PlayerState>(
+  PlayerNotifier.new,
+);
 
 /// Contrôleur du lecteur : la seule machine à états de la lecture.
 class PlayerNotifier extends Notifier<PlayerState> {
@@ -297,7 +298,9 @@ class PlayerNotifier extends Notifier<PlayerState> {
     // une autre piste que [PlayerState.song] — violation de l'invariant du
     // modèle (`currentIndex` = index de `song` dans `queue`).
     final current = state.currentIndex;
-    final shiftedCurrent = (current != null && at <= current) ? current + 1 : current;
+    final shiftedCurrent = (current != null && at <= current)
+        ? current + 1
+        : current;
     state = state.copyWith(
       queue: List<Song>.unmodifiable(queue),
       currentIndex: shiftedCurrent,
@@ -389,11 +392,7 @@ class PlayerNotifier extends Notifier<PlayerState> {
   /// Saute à la piste [index] de la file et la joue.
   Future<void> playAt(int index) async {
     if (index < 0 || index >= state.queue.length) return;
-    await _play(
-      state.queue[index],
-      queue: state.queue,
-      currentIndex: index,
-    );
+    await _play(state.queue[index], queue: state.queue, currentIndex: index);
   }
 
   /// Piste suivante selon `repeatMode`/`shuffle` ; en fin de file avec
@@ -411,11 +410,7 @@ class PlayerNotifier extends Notifier<PlayerState> {
       }
       return;
     }
-    await _play(
-      state.queue[target],
-      queue: state.queue,
-      currentIndex: target,
-    );
+    await _play(state.queue[target], queue: state.queue, currentIndex: target);
   }
 
   /// Piste précédente : `one` relance la piste courante ; au-delà de 3 s,
@@ -582,11 +577,7 @@ class PlayerNotifier extends Notifier<PlayerState> {
     // Course avec une action utilisateur : l'événement a vieilli.
     if (generation != _generation) return;
     if (target < 0 || target >= state.queue.length) return;
-    await _play(
-      state.queue[target],
-      queue: state.queue,
-      currentIndex: target,
-    );
+    await _play(state.queue[target], queue: state.queue, currentIndex: target);
   }
 
   /// Index d'insertion de `playNext`, cohérent avec l'ordre mélangé.
@@ -697,8 +688,7 @@ class PlayerNotifier extends Notifier<PlayerState> {
 
   /// Une génération n'a le droit de publier ni d'agir que si elle est la
   /// courante et que le contrôleur est toujours monté.
-  bool _isCurrent(int generation) =>
-      ref.mounted && generation == _generation;
+  bool _isCurrent(int generation) => ref.mounted && generation == _generation;
 
   /// Les événements moteur ne s'appliquent que si la piste ouverte sur le
   /// moteur (`_openGeneration`) est bien celle de la génération courante :

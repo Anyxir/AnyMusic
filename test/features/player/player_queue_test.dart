@@ -58,79 +58,116 @@ void _confirmPlaying(FakePlaybackEngine engine) {
 
 void main() {
   // ------------------------------------------------------------------ setQueue
-  test('setQueue : la file remplace l’ancienne et démarre à startIndex', () async {
-    final h = _harness();
-    final notifier = h.container.read(playerControllerProvider.notifier);
+  test(
+    'setQueue : la file remplace l’ancienne et démarre à startIndex',
+    () async {
+      final h = _harness();
+      final notifier = h.container.read(playerControllerProvider.notifier);
 
-    await notifier.setQueue([_a, _b, _c], startIndex: 1);
-    await _settle();
-    _confirmPlaying(h.engine);
-    await _settle();
+      await notifier.setQueue([_a, _b, _c], startIndex: 1);
+      await _settle();
+      _confirmPlaying(h.engine);
+      await _settle();
 
-    final state = h.container.read(playerControllerProvider);
-    expect(state.queue, [_a, _b, _c], reason: 'la file publiée est la nouvelle');
-    expect(state.currentIndex, 1, reason: 'startIndex devient l’index courant');
-    expect(state.song, _b, reason: 'c’est la piste startIndex qui joue');
-    expect(h.resolver.resolved, [_b], reason: 'résolution de la piste demandée');
-    expect(h.engine.opened, [kFakeStream], reason: 'ouverture sur le moteur');
-    expect(state.status, PlayerStatus.playing);
-  });
+      final state = h.container.read(playerControllerProvider);
+      expect(state.queue, [
+        _a,
+        _b,
+        _c,
+      ], reason: 'la file publiée est la nouvelle');
+      expect(
+        state.currentIndex,
+        1,
+        reason: 'startIndex devient l’index courant',
+      );
+      expect(state.song, _b, reason: 'c’est la piste startIndex qui joue');
+      expect(h.resolver.resolved, [
+        _b,
+      ], reason: 'résolution de la piste demandée');
+      expect(h.engine.opened, [kFakeStream], reason: 'ouverture sur le moteur');
+      expect(state.status, PlayerStatus.playing);
+    },
+  );
 
-  test('setQueue avec startIndex hors bornes : index borné, jamais invalide', () async {
-    final h = _harness();
-    final notifier = h.container.read(playerControllerProvider.notifier);
+  test(
+    'setQueue avec startIndex hors bornes : index borné, jamais invalide',
+    () async {
+      final h = _harness();
+      final notifier = h.container.read(playerControllerProvider.notifier);
 
-    await notifier.setQueue([_a, _b, _c], startIndex: 99);
-    await _settle();
+      await notifier.setQueue([_a, _b, _c], startIndex: 99);
+      await _settle();
 
-    final state = h.container.read(playerControllerProvider);
-    expect(state.currentIndex, 2, reason: 'borné au dernier index');
-    expect(state.song, _c);
-    expect(h.resolver.resolved, [_c], reason: 'la piste bornée est bien résolue');
-  });
+      final state = h.container.read(playerControllerProvider);
+      expect(state.currentIndex, 2, reason: 'borné au dernier index');
+      expect(state.song, _c);
+      expect(h.resolver.resolved, [
+        _c,
+      ], reason: 'la piste bornée est bien résolue');
+    },
+  );
 
-  test('setQueue vide : file vidée, lecture en cours intacte, aucun appel moteur', () async {
-    final h = _harness();
-    final notifier = h.container.read(playerControllerProvider.notifier);
-    await notifier.setQueue([_a, _b]);
-    await _settle();
-    _confirmPlaying(h.engine);
-    await _settle();
-    final before = h.container.read(playerControllerProvider);
-    final opened = h.engine.opened.length;
-    final playCalls = h.engine.playCalls;
+  test(
+    'setQueue vide : file vidée, lecture en cours intacte, aucun appel moteur',
+    () async {
+      final h = _harness();
+      final notifier = h.container.read(playerControllerProvider.notifier);
+      await notifier.setQueue([_a, _b]);
+      await _settle();
+      _confirmPlaying(h.engine);
+      await _settle();
+      final before = h.container.read(playerControllerProvider);
+      final opened = h.engine.opened.length;
+      final playCalls = h.engine.playCalls;
 
-    await notifier.setQueue(const []);
-    await _settle();
+      await notifier.setQueue(const []);
+      await _settle();
 
-    final state = h.container.read(playerControllerProvider);
-    expect(state.queue, isEmpty, reason: 'la file est vidée');
-    expect(state.currentIndex, isNull, reason: 'aucun index sans file');
-    expect(state.song, _a, reason: 'aucun contenu inventé : la lecture continue');
-    expect(state.status, before.status, reason: 'statut inchangé');
-    expect(state.position, before.position, reason: 'position inchangée');
-    expect(h.engine.opened, hasLength(opened), reason: 'aucune ouverture');
-    expect(h.engine.playCalls, playCalls, reason: 'aucun appel de lecture');
-  });
+      final state = h.container.read(playerControllerProvider);
+      expect(state.queue, isEmpty, reason: 'la file est vidée');
+      expect(state.currentIndex, isNull, reason: 'aucun index sans file');
+      expect(
+        state.song,
+        _a,
+        reason: 'aucun contenu inventé : la lecture continue',
+      );
+      expect(state.status, before.status, reason: 'statut inchangé');
+      expect(state.position, before.position, reason: 'position inchangée');
+      expect(h.engine.opened, hasLength(opened), reason: 'aucune ouverture');
+      expect(h.engine.playCalls, playCalls, reason: 'aucun appel de lecture');
+    },
+  );
 
   // ----------------------------------------------------------------- playNext
-  test('playNext : insertion après le courant, index inchangé, aucune lecture', () async {
-    final h = _harness();
-    final notifier = h.container.read(playerControllerProvider.notifier);
-    await notifier.setQueue([_a, _b, _c], startIndex: 0);
-    await _settle();
-    final resolved = h.resolver.resolved.length;
+  test(
+    'playNext : insertion après le courant, index inchangé, aucune lecture',
+    () async {
+      final h = _harness();
+      final notifier = h.container.read(playerControllerProvider.notifier);
+      await notifier.setQueue([_a, _b, _c], startIndex: 0);
+      await _settle();
+      final resolved = h.resolver.resolved.length;
 
-    notifier.playNext(_d);
-    await _settle();
+      notifier.playNext(_d);
+      await _settle();
 
-    final state = h.container.read(playerControllerProvider);
-    expect(state.queue, [_a, _d, _b, _c], reason: 'insérée juste après le courant');
-    expect(state.currentIndex, 0, reason: 'le courant reste à son index');
-    expect(state.song, _a, reason: 'la lecture en cours n’est pas perturbée');
-    expect(h.resolver.resolved, hasLength(resolved), reason: 'aucune résolution');
-    expect(h.engine.opened, hasLength(1), reason: 'aucune ouverture');
-  });
+      final state = h.container.read(playerControllerProvider);
+      expect(state.queue, [
+        _a,
+        _d,
+        _b,
+        _c,
+      ], reason: 'insérée juste après le courant');
+      expect(state.currentIndex, 0, reason: 'le courant reste à son index');
+      expect(state.song, _a, reason: 'la lecture en cours n’est pas perturbée');
+      expect(
+        h.resolver.resolved,
+        hasLength(resolved),
+        reason: 'aucune résolution',
+      );
+      expect(h.engine.opened, hasLength(1), reason: 'aucune ouverture');
+    },
+  );
 
   test('playNext hors lecture : piste en file sans lecture, honnête', () async {
     final h = _harness();
@@ -141,33 +178,48 @@ void main() {
 
     final state = h.container.read(playerControllerProvider);
     expect(state.queue, [_d], reason: 'la piste est en file');
-    expect(state.currentIndex, isNull, reason: 'aucun morceau courant dans la file');
-    expect(state.song, isNull, reason: 'rien ne joue : playNext ne démarre pas la lecture');
+    expect(
+      state.currentIndex,
+      isNull,
+      reason: 'aucun morceau courant dans la file',
+    );
+    expect(
+      state.song,
+      isNull,
+      reason: 'rien ne joue : playNext ne démarre pas la lecture',
+    );
     expect(state.status, PlayerStatus.idle);
     expect(h.resolver.resolved, isEmpty, reason: 'aucune résolution');
     expect(h.engine.opened, isEmpty, reason: 'aucune ouverture');
   });
 
   // ----------------------------------------------------------- removeFromQueue
-  test('removeFromQueue avant le courant : index décrémenté, lecture intacte', () async {
-    final h = _harness();
-    final notifier = h.container.read(playerControllerProvider.notifier);
-    await notifier.setQueue([_a, _b, _c], startIndex: 1);
-    await _settle();
-    _confirmPlaying(h.engine);
-    await _settle();
-    final resolved = h.resolver.resolved.length;
+  test(
+    'removeFromQueue avant le courant : index décrémenté, lecture intacte',
+    () async {
+      final h = _harness();
+      final notifier = h.container.read(playerControllerProvider.notifier);
+      await notifier.setQueue([_a, _b, _c], startIndex: 1);
+      await _settle();
+      _confirmPlaying(h.engine);
+      await _settle();
+      final resolved = h.resolver.resolved.length;
 
-    await notifier.removeFromQueue(0);
-    await _settle();
+      await notifier.removeFromQueue(0);
+      await _settle();
 
-    final state = h.container.read(playerControllerProvider);
-    expect(state.queue, [_b, _c]);
-    expect(state.currentIndex, 0, reason: 'le courant a suivi le décalage');
-    expect(state.song, _b, reason: 'la piste courante continue');
-    expect(state.status, PlayerStatus.playing);
-    expect(h.resolver.resolved, hasLength(resolved), reason: 'aucune résolution');
-  });
+      final state = h.container.read(playerControllerProvider);
+      expect(state.queue, [_b, _c]);
+      expect(state.currentIndex, 0, reason: 'le courant a suivi le décalage');
+      expect(state.song, _b, reason: 'la piste courante continue');
+      expect(state.status, PlayerStatus.playing);
+      expect(
+        h.resolver.resolved,
+        hasLength(resolved),
+        reason: 'aucune résolution',
+      );
+    },
+  );
 
   test('removeFromQueue après le courant : aucun décalage', () async {
     final h = _harness();
@@ -184,26 +236,33 @@ void main() {
     expect(state.song, _a);
   });
 
-  test('removeFromQueue hors bornes : no-op total, état strictement identique', () async {
-    final h = _harness();
-    final notifier = h.container.read(playerControllerProvider.notifier);
-    await notifier.setQueue([_a, _b]);
-    await _settle();
-    _confirmPlaying(h.engine);
-    await _settle();
-    final before = h.container.read(playerControllerProvider);
+  test(
+    'removeFromQueue hors bornes : no-op total, état strictement identique',
+    () async {
+      final h = _harness();
+      final notifier = h.container.read(playerControllerProvider.notifier);
+      await notifier.setQueue([_a, _b]);
+      await _settle();
+      _confirmPlaying(h.engine);
+      await _settle();
+      final before = h.container.read(playerControllerProvider);
 
-    await notifier.removeFromQueue(5);
-    await notifier.removeFromQueue(-1);
-    await _settle();
+      await notifier.removeFromQueue(5);
+      await notifier.removeFromQueue(-1);
+      await _settle();
 
-    expect(
-      h.container.read(playerControllerProvider),
-      before,
-      reason: 'un index invalide ne corrompt ni file, ni piste, ni position',
-    );
-    expect(h.resolver.resolved, hasLength(1), reason: 'aucune résolution lancée');
-  });
+      expect(
+        h.container.read(playerControllerProvider),
+        before,
+        reason: 'un index invalide ne corrompt ni file, ni piste, ni position',
+      );
+      expect(
+        h.resolver.resolved,
+        hasLength(1),
+        reason: 'aucune résolution lancée',
+      );
+    },
+  );
 
   test('removeFromQueue de la piste courante (milieu) : avance sur celle qui la remplace', () async {
     final h = _harness();
@@ -224,35 +283,42 @@ void main() {
     expect(h.resolver.resolved, [_b, _c], reason: 'la remplaçante est résolue');
   });
 
-  test('removeFromQueue de l’unique piste : arrêt honnête, file vidée, état idle', () async {
-    final h = _harness();
-    final notifier = h.container.read(playerControllerProvider.notifier);
-    await notifier.setQueue([_a]);
-    await _settle();
-    _confirmPlaying(h.engine);
-    await _settle();
-    expect(h.engine.isAudible, isTrue, reason: 'précondition : A joue');
+  test(
+    'removeFromQueue de l’unique piste : arrêt honnête, file vidée, état idle',
+    () async {
+      final h = _harness();
+      final notifier = h.container.read(playerControllerProvider.notifier);
+      await notifier.setQueue([_a]);
+      await _settle();
+      _confirmPlaying(h.engine);
+      await _settle();
+      expect(h.engine.isAudible, isTrue, reason: 'précondition : A joue');
 
-    await notifier.removeFromQueue(0);
-    await _settle();
+      await notifier.removeFromQueue(0);
+      await _settle();
 
-    final state = h.container.read(playerControllerProvider);
-    expect(h.engine.isAudible, isFalse, reason: 'la piste retirée ne doit plus sonner');
-    expect(state.song, isNull, reason: 'aucun morceau retenu');
-    expect(state.queue, isEmpty);
-    expect(state.currentIndex, isNull);
-    expect(state.status, PlayerStatus.idle);
-    expect(state.position, Duration.zero);
+      final state = h.container.read(playerControllerProvider);
+      expect(
+        h.engine.isAudible,
+        isFalse,
+        reason: 'la piste retirée ne doit plus sonner',
+      );
+      expect(state.song, isNull, reason: 'aucun morceau retenu');
+      expect(state.queue, isEmpty);
+      expect(state.currentIndex, isNull);
+      expect(state.status, PlayerStatus.idle);
+      expect(state.position, Duration.zero);
 
-    // Événements tardifs de la piste retirée : aucun droit sur l’état.
-    h.engine.emitPosition(const Duration(seconds: 120));
-    await _settle();
-    expect(
-      h.container.read(playerControllerProvider).position,
-      Duration.zero,
-      reason: 'la piste supprimée ne publie plus rien',
-    );
-  });
+      // Événements tardifs de la piste retirée : aucun droit sur l’état.
+      h.engine.emitPosition(const Duration(seconds: 120));
+      await _settle();
+      expect(
+        h.container.read(playerControllerProvider).position,
+        Duration.zero,
+        reason: 'la piste supprimée ne publie plus rien',
+      );
+    },
+  );
 
   test('removeFromQueue de la dernière piste jouée (file conservée) : arrêt, file restante', () async {
     final h = _harness();
@@ -266,7 +332,11 @@ void main() {
     await _settle();
 
     final state = h.container.read(playerControllerProvider);
-    expect(state.song, isNull, reason: 'pas de piste suivante : on n’invente rien');
+    expect(
+      state.song,
+      isNull,
+      reason: 'pas de piste suivante : on n’invente rien',
+    );
     expect(state.queue, [_a], reason: 'les autres pistes restent en file');
     expect(state.currentIndex, isNull);
     expect(state.status, PlayerStatus.idle);
@@ -289,9 +359,16 @@ void main() {
     expect(state.song, _c);
     expect(state.currentIndex, 2);
     expect(state.queue, [_a, _b, _c], reason: 'la file n’est pas modifiée');
-    expect(h.resolver.resolved, [_a, _c], reason: 'chemin résolution→ouverture→lecture');
+    expect(h.resolver.resolved, [
+      _a,
+      _c,
+    ], reason: 'chemin résolution→ouverture→lecture');
     expect(h.engine.opened, hasLength(2));
-    expect(state.position, Duration.zero, reason: 'une nouvelle piste repart de zéro');
+    expect(
+      state.position,
+      Duration.zero,
+      reason: 'une nouvelle piste repart de zéro',
+    );
   });
 
   test('playAt hors bornes : no-op, état strictement identique', () async {
@@ -308,13 +385,19 @@ void main() {
     await _settle();
 
     expect(h.container.read(playerControllerProvider), before);
-    expect(h.resolver.resolved, hasLength(1), reason: 'aucune résolution lancée');
+    expect(
+      h.resolver.resolved,
+      hasLength(1),
+      reason: 'aucune résolution lancée',
+    );
   });
 
   test('playAt en échec de résolution : échec typé, file et index intacts, position zéro', () async {
     final h = _harness(
       resolve: (song) => song.id == _b.id
-          ? const Err<MediaStream, Failure>(StreamFailure(StreamFailureReason.expired))
+          ? const Err<MediaStream, Failure>(
+              StreamFailure(StreamFailureReason.expired),
+            )
           : const Ok<MediaStream, Failure>(kFakeStream),
     );
     final notifier = h.container.read(playerControllerProvider.notifier);
@@ -328,7 +411,11 @@ void main() {
     await _settle();
 
     final state = h.container.read(playerControllerProvider);
-    expect(state.status, PlayerStatus.failed, reason: 'échec typé, jamais propage');
+    expect(
+      state.status,
+      PlayerStatus.failed,
+      reason: 'échec typé, jamais propage',
+    );
     expect(
       state.failure,
       const StreamFailure(StreamFailureReason.expired),
@@ -337,7 +424,11 @@ void main() {
     expect(state.song, _b, reason: 'la piste visée reste identifiée');
     expect(state.queue, [_a, _b], reason: 'la file n’est pas corrompue');
     expect(state.currentIndex, 1, reason: 'l’index visé est cohérent');
-    expect(state.position, Duration.zero, reason: 'pas de position héritée de l’ancienne piste');
+    expect(
+      state.position,
+      Duration.zero,
+      reason: 'pas de position héritée de l’ancienne piste',
+    );
     expect(h.engine.isAudible, isFalse, reason: 'aucun média audible en échec');
   });
 
@@ -359,30 +450,53 @@ void main() {
     expect(h.resolver.resolved, [_a, _b]);
   });
 
-  test('next(), répétition off en fin de file : arrêt, pas de boucle', () async {
-    final h = _harness();
-    final notifier = h.container.read(playerControllerProvider.notifier);
-    await notifier.setQueue([_a, _b], startIndex: 1);
-    await _settle();
-    _confirmPlaying(h.engine);
-    await _settle();
-    final opened = h.engine.opened.length;
-    final resolved = h.resolver.resolved.length;
-    final pauseCalls = h.engine.pauseCalls;
+  test(
+    'next(), répétition off en fin de file : arrêt, pas de boucle',
+    () async {
+      final h = _harness();
+      final notifier = h.container.read(playerControllerProvider.notifier);
+      await notifier.setQueue([_a, _b], startIndex: 1);
+      await _settle();
+      _confirmPlaying(h.engine);
+      await _settle();
+      final opened = h.engine.opened.length;
+      final resolved = h.resolver.resolved.length;
+      final pauseCalls = h.engine.pauseCalls;
 
-    await notifier.next();
-    await _settle();
-    h.engine.emitPlaying(false);
-    await _settle();
+      await notifier.next();
+      await _settle();
+      h.engine.emitPlaying(false);
+      await _settle();
 
-    final state = h.container.read(playerControllerProvider);
-    expect(h.engine.opened, hasLength(opened), reason: 'aucune piste ouverte au-delà de la fin');
-    expect(h.resolver.resolved, hasLength(resolved), reason: 'aucune résolution');
-    expect(h.engine.pauseCalls, greaterThan(pauseCalls), reason: 'la lecture est arrêtée');
-    expect(state.song, _b, reason: 'la dernière piste reste identifiée');
-    expect(state.currentIndex, 1, reason: 'pas de wrap : l’index reste en bout de file');
-    expect(state.status, PlayerStatus.paused, reason: 'arrêt confirmé par le moteur');
-  });
+      final state = h.container.read(playerControllerProvider);
+      expect(
+        h.engine.opened,
+        hasLength(opened),
+        reason: 'aucune piste ouverte au-delà de la fin',
+      );
+      expect(
+        h.resolver.resolved,
+        hasLength(resolved),
+        reason: 'aucune résolution',
+      );
+      expect(
+        h.engine.pauseCalls,
+        greaterThan(pauseCalls),
+        reason: 'la lecture est arrêtée',
+      );
+      expect(state.song, _b, reason: 'la dernière piste reste identifiée');
+      expect(
+        state.currentIndex,
+        1,
+        reason: 'pas de wrap : l’index reste en bout de file',
+      );
+      expect(
+        state.status,
+        PlayerStatus.paused,
+        reason: 'arrêt confirmé par le moteur',
+      );
+    },
+  );
 
   test('next(), répétition off en fin de file, piste déjà terminée : état completed conservé', () async {
     final h = _harness();
@@ -393,34 +507,44 @@ void main() {
     h.engine.emitProcessingState(PlaybackProcessingState.completed);
     h.engine.emitPlaying(false);
     await _settle();
-    expect(h.container.read(playerControllerProvider).status, PlayerStatus.completed);
+    expect(
+      h.container.read(playerControllerProvider).status,
+      PlayerStatus.completed,
+    );
 
     await notifier.next();
     await _settle();
 
     final state = h.container.read(playerControllerProvider);
-    expect(state.status, PlayerStatus.completed, reason: 'completed/stopped : pas de rebouclage');
+    expect(
+      state.status,
+      PlayerStatus.completed,
+      reason: 'completed/stopped : pas de rebouclage',
+    );
     expect(state.song, _a);
     expect(h.resolver.resolved, hasLength(1));
   });
 
-  test('next(), répétition all en fin de file : boucle sur la première', () async {
-    final h = _harness();
-    final notifier = h.container.read(playerControllerProvider.notifier);
-    notifier.setRepeatMode(RepeatMode.all);
-    await notifier.setQueue([_a, _b], startIndex: 1);
-    await _settle();
-    _confirmPlaying(h.engine);
-    await _settle();
+  test(
+    'next(), répétition all en fin de file : boucle sur la première',
+    () async {
+      final h = _harness();
+      final notifier = h.container.read(playerControllerProvider.notifier);
+      notifier.setRepeatMode(RepeatMode.all);
+      await notifier.setQueue([_a, _b], startIndex: 1);
+      await _settle();
+      _confirmPlaying(h.engine);
+      await _settle();
 
-    await notifier.next();
-    await _settle();
+      await notifier.next();
+      await _settle();
 
-    final state = h.container.read(playerControllerProvider);
-    expect(state.song, _a, reason: 'wrap sur le début de la file');
-    expect(state.currentIndex, 0);
-    expect(h.resolver.resolved, [_b, _a]);
-  });
+      final state = h.container.read(playerControllerProvider);
+      expect(state.song, _a, reason: 'wrap sur le début de la file');
+      expect(state.currentIndex, 0);
+      expect(h.resolver.resolved, [_b, _a]);
+    },
+  );
 
   test('next(), répétition one : la piste se relance (réouverture)', () async {
     final h = _harness();
@@ -439,13 +563,16 @@ void main() {
     await _settle();
 
     final state = h.container.read(playerControllerProvider);
-    expect(state.song, _a, reason: 'la piste courante se répète, on n’avance pas');
-    expect(state.currentIndex, 0);
     expect(
-      h.resolver.resolved,
-      [_a, _a],
-      reason: 'relance par le chemin résolution→ouverture→lecture',
+      state.song,
+      _a,
+      reason: 'la piste courante se répète, on n’avance pas',
     );
+    expect(state.currentIndex, 0);
+    expect(h.resolver.resolved, [
+      _a,
+      _a,
+    ], reason: 'relance par le chemin résolution→ouverture→lecture');
     expect(state.position, Duration.zero, reason: 'relancée depuis le début');
     expect(state.status, PlayerStatus.playing);
   });
@@ -467,22 +594,25 @@ void main() {
     expect(state.currentIndex, 1);
   });
 
-  test('previous() au début, répétition all : boucle sur la dernière', () async {
-    final h = _harness();
-    final notifier = h.container.read(playerControllerProvider.notifier);
-    notifier.setRepeatMode(RepeatMode.all);
-    await notifier.setQueue([_a, _b]);
-    await _settle();
-    _confirmPlaying(h.engine);
-    await _settle();
+  test(
+    'previous() au début, répétition all : boucle sur la dernière',
+    () async {
+      final h = _harness();
+      final notifier = h.container.read(playerControllerProvider.notifier);
+      notifier.setRepeatMode(RepeatMode.all);
+      await notifier.setQueue([_a, _b]);
+      await _settle();
+      _confirmPlaying(h.engine);
+      await _settle();
 
-    await notifier.previous();
-    await _settle();
+      await notifier.previous();
+      await _settle();
 
-    final state = h.container.read(playerControllerProvider);
-    expect(state.song, _b, reason: 'wrap sur la fin de la file');
-    expect(state.currentIndex, 1);
-  });
+      final state = h.container.read(playerControllerProvider);
+      expect(state.song, _b, reason: 'wrap sur la fin de la file');
+      expect(state.currentIndex, 1);
+    },
+  );
 
   test('previous() au début, répétition off : relance la piste courante, sans réouverture', () async {
     final h = _harness();
@@ -500,13 +630,22 @@ void main() {
     expect(
       h.engine.seeks,
       [Duration.zero],
-      reason: 'retour au début de la piste courante (pas de wrap, pas d’invention)',
+      reason:
+          'retour au début de la piste courante (pas de wrap, pas d’invention)',
     );
-    expect(h.resolver.resolved, hasLength(1), reason: 'aucune nouvelle résolution');
+    expect(
+      h.resolver.resolved,
+      hasLength(1),
+      reason: 'aucune nouvelle résolution',
+    );
     expect(h.engine.opened, hasLength(1), reason: 'aucune réouverture');
     expect(state.song, _a);
     expect(state.currentIndex, 0);
-    expect(state.position, Duration.zero, reason: 'le moteur publie la position remise à zéro');
+    expect(
+      state.position,
+      Duration.zero,
+      reason: 'le moteur publie la position remise à zéro',
+    );
   });
 
   test('previous(), répétition one : la piste courante se relance', () async {
@@ -522,7 +661,11 @@ void main() {
     await _settle();
 
     final state = h.container.read(playerControllerProvider);
-    expect(state.song, _b, reason: 'one : la piste se répète dans les deux sens');
+    expect(
+      state.song,
+      _b,
+      reason: 'one : la piste se répète dans les deux sens',
+    );
     expect(state.currentIndex, 1);
     expect(h.resolver.resolved, [_b, _b]);
   });
@@ -536,32 +679,46 @@ void main() {
     await _settle();
 
     final state = h.container.read(playerControllerProvider);
-    expect(state.status, PlayerStatus.idle, reason: 'rien à faire, rien d’inventé');
+    expect(
+      state.status,
+      PlayerStatus.idle,
+      reason: 'rien à faire, rien d’inventé',
+    );
     expect(h.engine.opened, isEmpty);
     expect(h.resolver.resolved, isEmpty);
   });
 
   // -------------------------------------------------- avance automatique (fin)
-  test('avance automatique : completed en file → piste suivante ouverte et jouée', () async {
-    final h = _harness();
-    final notifier = h.container.read(playerControllerProvider.notifier);
-    await notifier.setQueue([_a, _b]);
-    await _settle();
-    _confirmPlaying(h.engine);
-    await _settle();
+  test(
+    'avance automatique : completed en file → piste suivante ouverte et jouée',
+    () async {
+      final h = _harness();
+      final notifier = h.container.read(playerControllerProvider.notifier);
+      await notifier.setQueue([_a, _b]);
+      await _settle();
+      _confirmPlaying(h.engine);
+      await _settle();
 
-    h.engine.emitProcessingState(PlaybackProcessingState.completed);
-    await _settle();
-    _confirmPlaying(h.engine);
-    await _settle();
+      h.engine.emitProcessingState(PlaybackProcessingState.completed);
+      await _settle();
+      _confirmPlaying(h.engine);
+      await _settle();
 
-    final state = h.container.read(playerControllerProvider);
-    expect(state.song, _b, reason: 'la piste suivante de la file prend le relais');
-    expect(state.currentIndex, 1);
-    expect(h.resolver.resolved, [_a, _b], reason: 'chemin résolution→ouverture→lecture');
-    expect(h.engine.opened, hasLength(2));
-    expect(state.status, PlayerStatus.playing);
-  });
+      final state = h.container.read(playerControllerProvider);
+      expect(
+        state.song,
+        _b,
+        reason: 'la piste suivante de la file prend le relais',
+      );
+      expect(state.currentIndex, 1);
+      expect(h.resolver.resolved, [
+        _a,
+        _b,
+      ], reason: 'chemin résolution→ouverture→lecture');
+      expect(h.engine.opened, hasLength(2));
+      expect(state.status, PlayerStatus.playing);
+    },
+  );
 
   test('avance automatique : completed en fin, répétition off → reste completed, rien d’inventé', () async {
     final h = _harness();
@@ -576,9 +733,17 @@ void main() {
     await _settle();
 
     final state = h.container.read(playerControllerProvider);
-    expect(state.status, PlayerStatus.completed, reason: 'fin de file assumée, sans rebouclage');
+    expect(
+      state.status,
+      PlayerStatus.completed,
+      reason: 'fin de file assumée, sans rebouclage',
+    );
     expect(state.song, _a, reason: 'aucune piste inventée');
-    expect(h.resolver.resolved, hasLength(1), reason: 'aucune nouvelle résolution');
+    expect(
+      h.resolver.resolved,
+      hasLength(1),
+      reason: 'aucune nouvelle résolution',
+    );
     expect(h.engine.opened, hasLength(1), reason: 'aucune nouvelle ouverture');
   });
 
@@ -602,55 +767,77 @@ void main() {
     expect(state.status, PlayerStatus.playing);
   });
 
-  test('avance automatique : completed, répétition one → la même piste relancée', () async {
-    final h = _harness();
-    final notifier = h.container.read(playerControllerProvider.notifier);
-    notifier.setRepeatMode(RepeatMode.one);
-    await notifier.setQueue([_a, _b]);
-    await _settle();
-    _confirmPlaying(h.engine);
-    await _settle();
+  test(
+    'avance automatique : completed, répétition one → la même piste relancée',
+    () async {
+      final h = _harness();
+      final notifier = h.container.read(playerControllerProvider.notifier);
+      notifier.setRepeatMode(RepeatMode.one);
+      await notifier.setQueue([_a, _b]);
+      await _settle();
+      _confirmPlaying(h.engine);
+      await _settle();
 
-    h.engine.emitProcessingState(PlaybackProcessingState.completed);
-    await _settle();
-    _confirmPlaying(h.engine);
-    await _settle();
+      h.engine.emitProcessingState(PlaybackProcessingState.completed);
+      await _settle();
+      _confirmPlaying(h.engine);
+      await _settle();
 
-    final state = h.container.read(playerControllerProvider);
-    expect(state.song, _a, reason: 'one : boucle sur la piste courante');
-    expect(state.currentIndex, 0);
-    expect(h.resolver.resolved, [_a, _a]);
-    expect(state.status, PlayerStatus.playing);
-  });
+      final state = h.container.read(playerControllerProvider);
+      expect(state.song, _a, reason: 'one : boucle sur la piste courante');
+      expect(state.currentIndex, 0);
+      expect(h.resolver.resolved, [_a, _a]);
+      expect(state.status, PlayerStatus.playing);
+    },
+  );
 
   // ------------------------------------------------------------------ aléatoire
-  test('shuffle déterministe sous graine : deux harnais identiques → même ordre', () async {
-    Future<List<String>> sequence() async {
-      final h = _harness(random: Random(42));
-      final notifier = h.container.read(playerControllerProvider.notifier);
-      await notifier.setQueue([_a, _b, _c, _d]);
-      await _settle();
-      notifier.setShuffle(true);
-      final seen = <String>[
-        h.container.read(playerControllerProvider).song!.id,
-      ];
-      for (var i = 0; i < 3; i++) {
-        await notifier.next();
+  test(
+    'shuffle déterministe sous graine : deux harnais identiques → même ordre',
+    () async {
+      Future<List<String>> sequence() async {
+        final h = _harness(random: Random(42));
+        final notifier = h.container.read(playerControllerProvider.notifier);
+        await notifier.setQueue([_a, _b, _c, _d]);
         await _settle();
-        final song = h.container.read(playerControllerProvider).song;
-        expect(song, isNotNull, reason: 'la file n’est pas épuisée avant la fin');
-        seen.add(song!.id);
+        notifier.setShuffle(true);
+        final seen = <String>[
+          h.container.read(playerControllerProvider).song!.id,
+        ];
+        for (var i = 0; i < 3; i++) {
+          await notifier.next();
+          await _settle();
+          final song = h.container.read(playerControllerProvider).song;
+          expect(
+            song,
+            isNotNull,
+            reason: 'la file n’est pas épuisée avant la fin',
+          );
+          seen.add(song!.id);
+        }
+        return seen;
       }
-      return seen;
-    }
 
-    final first = await sequence();
-    final second = await sequence();
+      final first = await sequence();
+      final second = await sequence();
 
-    expect(first, second, reason: 'même graine → même parcours, reproductible');
-    expect(first.toSet(), hasLength(4), reason: 'permutation : 4 pistes distinctes en 4 pas');
-    expect(first, isNot(['AAA', 'BBB', 'CCC', 'DDD']), reason: 'l’ordre est mélangé');
-  });
+      expect(
+        first,
+        second,
+        reason: 'même graine → même parcours, reproductible',
+      );
+      expect(
+        first.toSet(),
+        hasLength(4),
+        reason: 'permutation : 4 pistes distinctes en 4 pas',
+      );
+      expect(
+        first,
+        isNot(['AAA', 'BBB', 'CCC', 'DDD']),
+        reason: 'l’ordre est mélangé',
+      );
+    },
+  );
 
   test('shuffle : next puis previous retrace la piste atteinte', () async {
     final h = _harness(random: Random(7));
@@ -674,58 +861,86 @@ void main() {
     );
   });
 
-  test('shuffle off après activation : next revient à l’ordre naturel', () async {
-    final h = _harness(random: Random(7));
-    final notifier = h.container.read(playerControllerProvider.notifier);
-    await notifier.setQueue([_a, _b, _c, _d]);
-    await _settle();
-    notifier.setShuffle(true);
-    await notifier.next();
-    await _settle();
-    notifier.setShuffle(false);
-    await notifier.next();
-    await _settle();
+  test(
+    'shuffle off après activation : next revient à l’ordre naturel',
+    () async {
+      final h = _harness(random: Random(7));
+      final notifier = h.container.read(playerControllerProvider.notifier);
+      await notifier.setQueue([_a, _b, _c, _d]);
+      await _settle();
+      notifier.setShuffle(true);
+      await notifier.next();
+      await _settle();
+      notifier.setShuffle(false);
+      await notifier.next();
+      await _settle();
 
-    final state = h.container.read(playerControllerProvider);
-    expect(
-      state.currentIndex,
-      2,
-      reason: 'sans aléatoire, next avance d’un index depuis la piste courante',
-    );
-  });
+      final state = h.container.read(playerControllerProvider);
+      expect(
+        state.currentIndex,
+        2,
+        reason:
+            'sans aléatoire, next avance d’un index depuis la piste courante',
+      );
+    },
+  );
 
-  test('shuffle en fin de file, répétition off : arrêt, pas de rebouclage', () async {
-    final h = _harness(random: Random(7));
-    final notifier = h.container.read(playerControllerProvider.notifier);
-    await notifier.setQueue([_a, _b]);
-    await _settle();
-    notifier.setShuffle(true);
-    await notifier.next(); // la deuxième (et dernière) piste de l’ordre mélangé
-    await _settle();
-    final before = h.container.read(playerControllerProvider);
-    final opened = h.engine.opened.length;
+  test(
+    'shuffle en fin de file, répétition off : arrêt, pas de rebouclage',
+    () async {
+      final h = _harness(random: Random(7));
+      final notifier = h.container.read(playerControllerProvider.notifier);
+      await notifier.setQueue([_a, _b]);
+      await _settle();
+      notifier.setShuffle(true);
+      await notifier
+          .next(); // la deuxième (et dernière) piste de l’ordre mélangé
+      await _settle();
+      final before = h.container.read(playerControllerProvider);
+      final opened = h.engine.opened.length;
 
-    await notifier.next();
-    await _settle();
+      await notifier.next();
+      await _settle();
 
-    final state = h.container.read(playerControllerProvider);
-    expect(h.engine.opened, hasLength(opened), reason: 'fin de file : aucune ouverture');
-    expect(state.currentIndex, before.currentIndex, reason: 'index de fin conservé');
-    expect(state.song, before.song);
-  });
+      final state = h.container.read(playerControllerProvider);
+      expect(
+        h.engine.opened,
+        hasLength(opened),
+        reason: 'fin de file : aucune ouverture',
+      );
+      expect(
+        state.currentIndex,
+        before.currentIndex,
+        reason: 'index de fin conservé',
+      );
+      expect(state.song, before.song);
+    },
+  );
 
   // ---------------------------------------------------- mutations de réglages
   test('cycleRepeatMode : off → all → one → off', () {
     final h = _harness();
     final notifier = h.container.read(playerControllerProvider.notifier);
 
-    expect(h.container.read(playerControllerProvider).repeatMode, RepeatMode.off);
+    expect(
+      h.container.read(playerControllerProvider).repeatMode,
+      RepeatMode.off,
+    );
     notifier.cycleRepeatMode();
-    expect(h.container.read(playerControllerProvider).repeatMode, RepeatMode.all);
+    expect(
+      h.container.read(playerControllerProvider).repeatMode,
+      RepeatMode.all,
+    );
     notifier.cycleRepeatMode();
-    expect(h.container.read(playerControllerProvider).repeatMode, RepeatMode.one);
+    expect(
+      h.container.read(playerControllerProvider).repeatMode,
+      RepeatMode.one,
+    );
     notifier.cycleRepeatMode();
-    expect(h.container.read(playerControllerProvider).repeatMode, RepeatMode.off);
+    expect(
+      h.container.read(playerControllerProvider).repeatMode,
+      RepeatMode.off,
+    );
   });
 
   test('playSong sans file préalable : la piste devient la file, réglages conservés', () async {
@@ -745,25 +960,39 @@ void main() {
   });
 
   // ------------------------------------------------------------ modèle d'état
-  test('PlayerState : égalité de valeur sur file, index, répétition et aléatoire', () {
-    const base = PlayerState(queue: [_a, _b], currentIndex: 0);
-    expect(base, const PlayerState(queue: [_a, _b], currentIndex: 0));
-    expect(base.hashCode, const PlayerState(queue: [_a, _b], currentIndex: 0).hashCode);
-    expect(
-      base,
-      isNot(const PlayerState(queue: [_a, _b], currentIndex: 1)),
-      reason: 'un index différent rend les états distincts',
-    );
-    expect(base, isNot(const PlayerState(queue: [_b, _a], currentIndex: 0)));
-    expect(
-      base,
-      isNot(const PlayerState(queue: [_a, _b], currentIndex: 0, repeatMode: RepeatMode.all)),
-    );
-    expect(
-      base,
-      isNot(const PlayerState(queue: [_a, _b], currentIndex: 0, shuffle: true)),
-    );
-  });
+  test(
+    'PlayerState : égalité de valeur sur file, index, répétition et aléatoire',
+    () {
+      const base = PlayerState(queue: [_a, _b], currentIndex: 0);
+      expect(base, const PlayerState(queue: [_a, _b], currentIndex: 0));
+      expect(
+        base.hashCode,
+        const PlayerState(queue: [_a, _b], currentIndex: 0).hashCode,
+      );
+      expect(
+        base,
+        isNot(const PlayerState(queue: [_a, _b], currentIndex: 1)),
+        reason: 'un index différent rend les états distincts',
+      );
+      expect(base, isNot(const PlayerState(queue: [_b, _a], currentIndex: 0)));
+      expect(
+        base,
+        isNot(
+          const PlayerState(
+            queue: [_a, _b],
+            currentIndex: 0,
+            repeatMode: RepeatMode.all,
+          ),
+        ),
+      );
+      expect(
+        base,
+        isNot(
+          const PlayerState(queue: [_a, _b], currentIndex: 0, shuffle: true),
+        ),
+      );
+    },
+  );
 
   // --------------------------------------------------------- playNext / addToQueue
   test('playNext sous shuffle : l’invariant currentIndex == index de song tient', () async {
@@ -803,26 +1032,29 @@ void main() {
     expect(current, isNotNull);
   });
 
-  test('addToQueue : la piste va en fin de file, en mode shuffle comme sans', () async {
-    final h = _harness(random: Random(7));
-    final notifier = h.container.read(playerControllerProvider.notifier);
-    await notifier.setQueue([_a, _b]);
-    await _settle();
-    notifier.setShuffle(true);
+  test(
+    'addToQueue : la piste va en fin de file, en mode shuffle comme sans',
+    () async {
+      final h = _harness(random: Random(7));
+      final notifier = h.container.read(playerControllerProvider.notifier);
+      await notifier.setQueue([_a, _b]);
+      await _settle();
+      notifier.setShuffle(true);
 
-    notifier.addToQueue(_c);
-    await _settle();
+      notifier.addToQueue(_c);
+      await _settle();
 
-    final state = h.container.read(playerControllerProvider);
-    expect(
-      state.queue.last,
-      _c,
-      reason: 'addToQueue signifie « en fin de file », pas « juste après la courante »',
-    );
-    expect(
-      state.currentIndex,
-      state.queue.indexOf(state.song!),
-      reason: 'invariant currentIndex conservé après append',
-    );
-  });
+      final state = h.container.read(playerControllerProvider);
+      expect(
+        state.queue.last,
+        _c,
+        reason: 'addToQueue signifie « en fin de file », pas « juste après la courante »',
+      );
+      expect(
+        state.currentIndex,
+        state.queue.indexOf(state.song!),
+        reason: 'invariant currentIndex conservé après append',
+      );
+    },
+  );
 }

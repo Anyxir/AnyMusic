@@ -53,7 +53,10 @@ class GlassSurface extends StatelessWidget {
       // sigma issu des jetons (borné à 12 par le thème) : flou de matière,
       // pas de la fenêtre entière.
       surface = BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: tokens.blurSigma, sigmaY: tokens.blurSigma),
+        filter: ImageFilter.blur(
+          sigmaX: tokens.blurSigma,
+          sigmaY: tokens.blurSigma,
+        ),
         child: surface,
       );
     }
