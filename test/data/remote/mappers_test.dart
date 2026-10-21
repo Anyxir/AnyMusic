@@ -316,6 +316,71 @@ void main() {
         );
       },
     );
+
+    // T3 — métadonnées : année + identifiants d'artistes portés depuis la
+    // forme réelle de l'audit §3.1 (`year` en chaîne, artists.primary[].id).
+    test('year et artistIds sont portés depuis la forme réelle', () {
+      final body = jsonDecode(_searchResponseJson) as Map<String, dynamic>;
+      final song = mapSearchSongsPage(body).songs.single;
+
+      expect(song.year, '2012');
+      expect(song.artistIds, [
+        '610905',
+      ], reason: 'les ids de artists.primary[] suivent les artistes');
+      expect(song.artistIdAt(0), '610905');
+    });
+
+    test(
+      'entrée primary sans id → aucun identifiant inventé, ordre conservé',
+      () {
+        final song = mapSong(<String, dynamic>{
+          'id': 'a',
+          'name': 'A',
+          'artists': <String, dynamic>{
+            'primary': <dynamic>[
+              <String, dynamic>{'name': 'X'},
+              <String, dynamic>{'id': 5, 'name': 'Y'},
+              <String, dynamic>{'name': 'Z', 'id': <int>[]},
+            ],
+          },
+        });
+
+        expect(song.artists, ['X', 'Y', 'Z']);
+        expect(
+          song.artistIds,
+          ['', '5', ''],
+          reason:
+              'emplacement vide pour l’artiste sans id exploitable (absent '
+              'ou d’un type inutilisable), jamais d’id inventé ; un num '
+              'convertible suit la politique dtoString (`5` → `5`)',
+        );
+        expect(song.artistIdAt(0), isNull);
+        expect(song.artistIdAt(1), '5');
+        expect(song.artistIdAt(2), isNull);
+      },
+    );
+
+    test('artistes en chaîne (primaryArtists / singers) → artistIds vide', () {
+      final primary = mapSong(<String, dynamic>{
+        'id': 'a',
+        'name': 'A',
+        'primaryArtists': 'X, Y',
+      });
+      expect(primary.artists, ['X', 'Y'], reason: 'les noms restent décodés');
+      expect(
+        primary.artistIds,
+        isEmpty,
+        reason: 'un nom sans identifiant n’est jamais cliquable ni inventé',
+      );
+
+      final singers = mapSong(<String, dynamic>{
+        'id': 'a',
+        'name': 'A',
+        'singers': 'X',
+      });
+      expect(singers.artists, ['X']);
+      expect(singers.artistIds, isEmpty);
+    });
   });
 }
 

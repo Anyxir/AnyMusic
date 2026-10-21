@@ -59,6 +59,8 @@ class Song {
     this.albumName,
     this.durationSeconds,
     this.coverUrl,
+    this.year,
+    this.artistIds = const [],
     this.resolvedStream,
   });
 
@@ -80,11 +82,30 @@ class Song {
   /// URL de la pochette, si connue.
   final String? coverUrl;
 
+  /// Année de sortie, si fournie par la source.
+  final String? year;
+
+  /// Identifiants source des artistes crédités, **alignés par index** sur
+  /// [artists] (extras de `artists.primary[].id`). Un artiste sans
+  /// identifiant occupe un emplacement vide (`''`) — jamais un id inventé ;
+  /// liste vide quand la source ne les fournit pas (variantes en chaîne).
+  final List<String> artistIds;
+
   /// Flux résolu et rattaché ; `null` tant que la résolution n'a pas eu lieu.
   final MediaStream? resolvedStream;
 
   /// `true` uniquement si un flux a été résolu et rattaché.
   bool get hasPlayableStream => resolvedStream != null;
+
+  /// Identifiant source de l'artiste d'index [index], ou `null` s'il n'y a
+  /// pas d'identifiant exploitable : hors bornes, au-delà de la liste, ou
+  /// emplacement vide (`''`). Le consommateur (lien artiste cliquable) n'a
+  /// jamais à traiter une chaîne vide, donc jamais à inventer un lien.
+  String? artistIdAt(int index) {
+    if (index < 0 || index >= artistIds.length) return null;
+    final id = artistIds[index];
+    return id.isEmpty ? null : id;
+  }
 
   @override
   bool operator ==(Object other) =>
@@ -96,6 +117,8 @@ class Song {
       other.albumName == albumName &&
       other.durationSeconds == durationSeconds &&
       other.coverUrl == coverUrl &&
+      other.year == year &&
+      _listEquals(other.artistIds, artistIds) &&
       other.resolvedStream == resolvedStream;
 
   @override
@@ -106,6 +129,8 @@ class Song {
     albumName,
     durationSeconds,
     coverUrl,
+    year,
+    Object.hashAll(artistIds),
     resolvedStream,
   );
 }

@@ -100,6 +100,7 @@ final class SongDto {
     this.url,
     this.albumName,
     this.artistNames = const [],
+    this.artistIds = const [],
     this.imageUrl,
     this.downloadUrl,
   });
@@ -110,7 +111,7 @@ final class SongDto {
   /// absentes et aux variantes observées (`album` objet ou chaîne,
   /// `duration` chaîne ou nombre, `artists.primary` ou `primaryArtists`).
   factory SongDto.fromJson(Map<String, dynamic> json) {
-    final artistNames = _primaryArtistNames(json);
+    final (artistNames, artistIds) = _primaryArtists(json);
     return SongDto(
       id: dtoRequiredString(json, 'id', 'morceau'),
       name: dtoRequiredString(json, 'name', 'morceau'),
@@ -120,6 +121,7 @@ final class SongDto {
       url: dtoString(json['url']),
       albumName: _albumName(json['album']),
       artistNames: artistNames,
+      artistIds: artistIds,
       imageUrl: dtoImageUrl(json['image']),
       downloadUrl: _downloadUrls(json['downloadUrl']),
     );
@@ -149,6 +151,13 @@ final class SongDto {
   /// Artistes crédités, dans l'ordre (vide si absents).
   final List<String> artistNames;
 
+  /// Identifiants source des artistes (extraits de `artists.primary[].id`),
+  /// **alignés par index** sur [artistNames] : un artiste sans identifiant
+  /// (ou non chaîne) occupe un emplacement vide (`''`) — jamais un id
+  /// inventé. Liste vide pour les variantes en chaîne (`primaryArtists` /
+  /// `singers`), qui ne portent aucun identifiant.
+  final List<String> artistIds;
+
   /// URL de la pochette retenue, si présente.
   final String? imageUrl;
 
@@ -163,30 +172,41 @@ String? _albumName(Object? album) {
   return null;
 }
 
-List<String> _primaryArtistNames(Map<String, dynamic> json) {
+(List<String>, List<String>) _primaryArtists(Map<String, dynamic> json) {
   final names = <String>[];
+  final ids = <String>[];
   final artists = json['artists'];
   if (artists is Map) {
     final primary = dtoJsonMap(artists, 'artists')['primary'];
     if (primary is List) {
       for (final item in primary) {
         if (item is! Map) continue;
-        final name = dtoString(dtoJsonMap(item, 'artists.primary[]')['name']);
-        if (name != null && name.isNotEmpty) names.add(name);
+        final map = dtoJsonMap(item, 'artists.primary[]');
+        final name = dtoString(map['name']);
+        if (name == null || name.isEmpty) continue;
+        names.add(name);
+        // Identifiant extrait de la MÊME entrée (audit §3.1) : chaîne (ou
+        // num convertible) seulement, emplacement vide sinon — l'alignement
+        // d'index avec [names] est conservé sans jamais inventer d'id.
+        final id = dtoString(map['id']);
+        ids.add((id == null || id.isEmpty) ? '' : id);
       }
     }
   } else if (artists is String) {
+    // Un nom en chaîne ne porte jamais d'identifiant : liste vide.
     names.addAll(_splitNames(artists));
   }
-  if (names.isNotEmpty) return names;
+  if (names.isNotEmpty) return (names, ids);
 
   // Variantes observées sur la recherche globale : `primaryArtists` /
   // `singers` en chaîne.
   for (final key in ['primaryArtists', 'singers']) {
     final value = dtoString(json[key]);
-    if (value != null && value.isNotEmpty) return _splitNames(value);
+    if (value != null && value.isNotEmpty) {
+      return (_splitNames(value), const []);
+    }
   }
-  return const [];
+  return (const [], const []);
 }
 
 List<String> _splitNames(String value) => value

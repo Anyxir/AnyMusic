@@ -285,6 +285,8 @@ class LocalDownloadRepository implements DownloadRepository {
         qualityLabel: stream.qualityLabel,
         bitrateKbps: stream.bitrateKbps,
         bytes: file.lengthSync(),
+        year: song.year,
+        artistIds: List<String>.unmodifiable(song.artistIds),
       );
       final index = _readIndex()..removeWhere((e) => e['id'] == song.id);
       index.add(_trackToJson(track));
@@ -535,9 +537,15 @@ class LocalDownloadRepository implements DownloadRepository {
     'qualityLabel': track.qualityLabel,
     'bitrateKbps': track.bitrateKbps,
     'bytes': track.bytes,
+    'year': track.year,
+    'artistIds': track.artistIds,
   };
 
   /// Entrée d'index → piste, ou `null` si la forme est inexploitable.
+  ///
+  /// Les clés `year` / `artistIds` sont tolérantes : absentes ou d'un type
+  /// inattendu (index ancien) → `null` / liste vide, entrée lisible quand
+  /// même.
   DownloadedTrack? _trackFromJson(Map<String, dynamic> entry) {
     final id = entry['id'];
     final title = entry['title'];
@@ -571,6 +579,13 @@ class LocalDownloadRepository implements DownloadRepository {
           ? entry['bitrateKbps'] as int
           : null,
       bytes: 0,
+      year: entry['year'] is String ? entry['year'] as String : null,
+      artistIds: entry['artistIds'] is List
+          ? List<String>.unmodifiable([
+              for (final id in entry['artistIds'] as List)
+                if (id is String) id,
+            ])
+          : const [],
     );
   }
 
@@ -586,5 +601,7 @@ class LocalDownloadRepository implements DownloadRepository {
         qualityLabel: track.qualityLabel,
         bitrateKbps: track.bitrateKbps,
         bytes: bytes,
+        year: track.year,
+        artistIds: track.artistIds,
       );
 }

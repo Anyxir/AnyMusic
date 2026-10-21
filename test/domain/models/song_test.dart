@@ -8,6 +8,7 @@ import 'dart:io';
 import 'package:anymusic/core/errors/failures.dart';
 import 'package:anymusic/core/errors/result.dart';
 import 'package:anymusic/domain/models/song.dart';
+import 'package:anymusic/domain/repositories/download_repository.dart';
 import 'package:anymusic/domain/repositories/library_repository.dart';
 import 'package:anymusic/domain/repositories/music_catalog_repository.dart';
 import 'package:anymusic/domain/repositories/stream_resolver.dart';
@@ -83,6 +84,118 @@ void main() {
   test('contrat: StreamResolver et LibraryRepository sont implémentables', () {
     expect(_FakeStreamResolver(), isA<StreamResolver>());
     expect(_FakeLibrary(), isA<LibraryRepository>());
+  });
+
+  // T3 — métadonnées de domaine : année et identifiants d'artistes.
+  // `artistIds` est aligné par index sur `artists` ; une entrée sans
+  // identifiant est un emplacement vide (`''`), jamais un id inventé.
+  group('Song — year et artistIds', () {
+    test('champs absents → year null, artistIds vide par défaut', () {
+      const s = Song(id: 's', title: 'T', artists: ['Adele']);
+      expect(s.year, isNull);
+      expect(s.artistIds, isEmpty);
+    });
+
+    test('égalité et hash inclusifs sur year et artistIds', () {
+      const a = Song(
+        id: 's',
+        title: 'T',
+        artists: ['Adele'],
+        year: '2024',
+        artistIds: ['a1'],
+      );
+      const b = Song(
+        id: 's',
+        title: 'T',
+        artists: ['Adele'],
+        year: '2024',
+        artistIds: ['a1'],
+      );
+      expect(a, b);
+      expect(a.hashCode, b.hashCode);
+      expect(
+        a ==
+            const Song(
+              id: 's',
+              title: 'T',
+              artists: ['Adele'],
+              year: '2025',
+              artistIds: ['a1'],
+            ),
+        isFalse,
+        reason: 'une année différente est discriminante',
+      );
+      expect(
+        a ==
+            const Song(
+              id: 's',
+              title: 'T',
+              artists: ['Adele'],
+              year: '2024',
+              artistIds: ['a2'],
+            ),
+        isFalse,
+        reason: 'un identifiant différent est discriminant',
+      );
+    });
+
+    test("artistIdAt renvoie l'id aligné, null hors bornes ou vide", () {
+      const s = Song(
+        id: 's',
+        title: 'T',
+        artists: ['X', 'Y'],
+        artistIds: ['', 'a2'],
+      );
+      expect(s.artistIdAt(-1), isNull, reason: 'sous la borne');
+      expect(s.artistIdAt(0), isNull, reason: 'emplacement vide : pas de lien');
+      expect(s.artistIdAt(1), 'a2');
+      expect(s.artistIdAt(2), isNull, reason: 'au-delà de la liste');
+    });
+  });
+
+  group('DownloadedTrack — year et artistIds', () {
+    const base = DownloadedTrack(
+      id: 's',
+      title: 'T',
+      artists: ['Adele'],
+      localPath: '/tmp/s.mp4',
+      qualityLabel: '320kbps',
+      bytes: 1,
+      year: '2024',
+      artistIds: ['a1'],
+    );
+
+    test('champs absents → year null, artistIds vide par défaut', () {
+      const t = DownloadedTrack(
+        id: 's',
+        title: 'T',
+        artists: ['Adele'],
+        localPath: '/tmp/s.mp4',
+        qualityLabel: '320kbps',
+        bytes: 1,
+      );
+      expect(t.year, isNull);
+      expect(t.artistIds, isEmpty);
+    });
+
+    test('égalité et hash inclusifs sur year et artistIds', () {
+      expect(base, base.copyWith());
+      expect(base.hashCode, base.copyWith().hashCode);
+      expect(base == base.copyWith(year: '2025'), isFalse);
+      expect(base == base.copyWith(artistIds: ['a2']), isFalse);
+    });
+
+    test('copyWith conserve les autres champs', () {
+      final modified = base.copyWith(year: '1999');
+      expect(modified.id, base.id);
+      expect(modified.title, base.title);
+      expect(modified.artists, base.artists);
+      expect(modified.localPath, base.localPath);
+      expect(modified.qualityLabel, base.qualityLabel);
+      expect(modified.bytes, base.bytes);
+      expect(modified.year, '1999');
+      expect(modified.artistIds, base.artistIds);
+    });
   });
 }
 

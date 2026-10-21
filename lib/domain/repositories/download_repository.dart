@@ -58,6 +58,8 @@ class DownloadedTrack {
     this.durationSeconds,
     this.coverUrl,
     this.bitrateKbps,
+    this.year,
+    this.artistIds = const [],
   });
 
   /// Identifiant stable côté source (le même que [Song.id]).
@@ -90,6 +92,15 @@ class DownloadedTrack {
   /// Taille réelle du fichier sur le disque, en octets.
   final int bytes;
 
+  /// Année de sortie portée depuis la [Song] téléchargée, `null` quand un
+  /// index ancien (ou la source) ne la fournit pas.
+  final String? year;
+
+  /// Identifiants source des artistes, alignés par index sur [artists],
+  /// portés depuis la [Song] téléchargée ; vide quand la source ne les
+  /// fournit pas (index ancien lu tel quel).
+  final List<String> artistIds;
+
   @override
   bool operator ==(Object other) =>
       other is DownloadedTrack &&
@@ -103,7 +114,9 @@ class DownloadedTrack {
       other.localPath == localPath &&
       other.qualityLabel == qualityLabel &&
       other.bitrateKbps == bitrateKbps &&
-      other.bytes == bytes;
+      other.bytes == bytes &&
+      other.year == year &&
+      _listEquals(other.artistIds, artistIds);
 
   @override
   int get hashCode => Object.hash(
@@ -117,6 +130,8 @@ class DownloadedTrack {
     qualityLabel,
     bitrateKbps,
     bytes,
+    year,
+    Object.hashAll(artistIds),
   );
 
   DownloadedTrack copyWith({
@@ -130,6 +145,8 @@ class DownloadedTrack {
     int? durationSeconds,
     String? coverUrl,
     int? bitrateKbps,
+    String? year,
+    List<String>? artistIds,
   }) {
     return DownloadedTrack(
       id: id ?? this.id,
@@ -142,6 +159,8 @@ class DownloadedTrack {
       durationSeconds: durationSeconds ?? this.durationSeconds,
       coverUrl: coverUrl ?? this.coverUrl,
       bitrateKbps: bitrateKbps ?? this.bitrateKbps,
+      year: year ?? this.year,
+      artistIds: artistIds ?? this.artistIds,
     );
   }
 }

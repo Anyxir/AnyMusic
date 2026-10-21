@@ -185,6 +185,8 @@ Song _songFromDto(SongDto dto) => Song(
   albumName: dto.albumName,
   durationSeconds: dto.duration,
   coverUrl: dto.imageUrl,
+  year: dto.year,
+  artistIds: dto.artistIds,
   // Résolution différée (contrat Phase A) : aucun flux rattaché au mapping
   // de catalogue, sous peine de court-circuiter StreamResolver.resolve sur
   // des URLs CDN déjà expirées.

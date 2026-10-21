@@ -6,6 +6,7 @@
 // résolveur et la source de qualités : aucun réseau réel, aucun fichier hors
 // du dossier temporaire du test.
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:anymusic/core/errors/failures.dart';
@@ -781,6 +782,70 @@ void main() {
         expect(dir.listSync(), isEmpty);
       },
     );
+  });
+
+  // T3 — métadonnées : year et artistIds portés dans downloads.json, avec
+  // relecture tolérante des index anciens (champs absents → repli).
+  group('LocalDownloadRepository — métadonnées (year, artistIds)', () {
+    const songWithMeta = Song(
+      id: 'WQhKX4KX',
+      title: 'Skyfall',
+      artists: ['Adele'],
+      durationSeconds: 286,
+      year: '2012',
+      artistIds: ['610905'],
+      resolvedStream: kStream320,
+    );
+
+    test('le téléchargement inscrit year et artistIds dans l’index', () async {
+      final repo = repository(client: clientServing320(requests: <String>[]));
+
+      final track = _valueOf(await repo.download(songWithMeta));
+
+      expect(track.year, '2012', reason: 'la piste porte l’année de la Song');
+      expect(track.artistIds, ['610905']);
+
+      final entries = _valueOf(await repo.list());
+      expect(entries.single.year, '2012');
+      expect(entries.single.artistIds, ['610905']);
+
+      final index =
+          jsonDecode(File(repo.indexFilePath).readAsStringSync()) as List;
+      final entry = index.single as Map<String, dynamic>;
+      expect(
+        entry['year'],
+        '2012',
+        reason: 'l’index brut contient les nouvelles clés',
+      );
+      expect(entry['artistIds'], ['610905']);
+    });
+
+    test('index ancien sans year/artistIds → relecture avec repli', () async {
+      final repo = repository(
+        client: MockClient((_) async => http.Response('', 404)),
+      );
+      // Fichier réel présent, entrée d'index à l'ancienne forme (sans les
+      // nouvelles clés).
+      File(repo.pathFor('WQhKX4KX')).writeAsBytesSync(kBody320);
+      File(repo.indexFilePath).writeAsStringSync(
+        '[{"id":"WQhKX4KX","title":"Skyfall","artists":["Adele"],'
+        '"qualityLabel":"320kbps","bytes":1024}]',
+      );
+
+      final entries = _valueOf(await repo.list());
+
+      expect(entries, hasLength(1), reason: 'un index ancien reste lisible');
+      expect(entries.single.year, isNull, reason: 'champ absent → repli null');
+      expect(
+        entries.single.artistIds,
+        isEmpty,
+        reason: 'champ absent → repli vide',
+      );
+      expect(entries.single.title, 'Skyfall');
+      expect(entries.single.artists, ['Adele']);
+      expect(entries.single.qualityLabel, '320kbps');
+      expect(entries.single.id, 'WQhKX4KX');
+    });
   });
 }
 
