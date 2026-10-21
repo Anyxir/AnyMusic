@@ -1,12 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Modify this file to customize your launch splash screen -->
+<!-- Splash de lancement AnyMusic (tâche 2, plan refonte Liquid Glass) :
+     même contenu que drawable/launch_background.xml — ce dossier v21 prime
+     sur drawable/ pour TOUT API ≥ 21, sans lui la splash resterait blanche
+     sur tous les appareils réels. Fond #101114, logo centré. -->
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
-    <item android:drawable="?android:colorBackground" />
-
-    <!-- You can insert your own image assets here -->
-    <!-- <item>
+    <item android:drawable="@color/splash_background" />
+    <item>
         <bitmap
             android:gravity="center"
-            android:src="@mipmap/launch_image" />
-    </item> -->
+            android:src="@drawable/launch_logo" />
+    </item>
 </layer-list>

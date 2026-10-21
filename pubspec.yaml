@@ -97,6 +97,12 @@ flutter:
   # An image asset can refer to one or more resolution-specific "variants", see
   # https://flutter.dev/to/resolution-aware-images
 
+  # Logo AnyMusic (tâche 2, plan refonte 2026-10-20) : source unique
+  # 1254×1254, coins transparents — les icônes/splash natifs en sont des
+  # dérivés générés (tool/generate_app_icons.ps1), pas des assets séparés.
+  assets:
+    - assets/images/logo.png
+
   # For details regarding adding assets from package dependencies, see
   # https://flutter.dev/to/asset-from-package
 

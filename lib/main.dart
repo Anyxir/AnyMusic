@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:anymusic/app/composition.dart';
 import 'package:anymusic/app/router.dart';
+import 'package:anymusic/app/splash_gate.dart';
 import 'package:anymusic/core/theme/anymusic_theme.dart';
 import 'package:anymusic/data/audio/media_kit_playback_engine.dart';
 import 'package:anymusic/data/local/app_database.dart';
@@ -106,7 +107,7 @@ Future<void> main() async {
             return engine;
           }),
         ],
-        child: const SyncInitializer(child: AnymusicApp()),
+        child: const SyncInitializer(child: AnymusicApp(showSplash: true)),
       ),
     ),
   );
@@ -135,12 +136,22 @@ Directory productionStorageDirectory() {
 
 /// Application AnyMusic — un seul routeur ([AnymusicRouter.create]) derrière
 /// `MaterialApp.router`, thème sombre/doré posé une fois pour toutes.
+///
+/// [showSplash] porte le SplashGate **production only** : `main()` le passe
+/// à `true`, le harnais de test ne le fait jamais (les tests doivent rester
+/// déterministes — pas de Timer de 600 ms dans les tests d'app complète ;
+/// la porte est montée dans le `builder` de `MaterialApp`, contexte sous
+/// `AnimatedTheme` (framework garantit Theme.of) avec le `MediaQuery` de la
+/// `View` au-dessus — donc jetons et reduced-motion y sont lisibles).
 class AnymusicApp extends StatefulWidget {
-  const AnymusicApp({super.key, this.initialLocation});
+  const AnymusicApp({super.key, this.initialLocation, this.showSplash = false});
 
   /// Chemin de départ du routeur ; `'/'` = accueil. Sert surtout aux tests
   /// (deep link direct).
   final String? initialLocation;
+
+  /// Splash in-app au premier démarrage — production seulement.
+  final bool showSplash;
 
   @override
   State<AnymusicApp> createState() => _AnymusicAppState();
@@ -169,9 +180,13 @@ class _AnymusicAppState extends State<AnymusicApp> {
       // Exigence de `liquid_glass_widgets` sous MaterialApp : l'app doit
       // fournir un `Material(type: transparency)` — un `Scaffold` opaque
       // ferait planter le rendu du verre au-dessus du fond. Ce Material
-      // n'est interposé qu'ici (aucun écran n'y touche).
-      builder: (context, child) =>
-          Material(type: MaterialType.transparency, child: child!),
+      // n'est interposé qu'ici (aucun écran n'y touche). En production
+      // (`showSplash`), le SplashGate prend place au-dessus du contenu
+      // routé : jetons + MediaQuery y lisibles (cf. doc de classe).
+      builder: (context, child) => Material(
+        type: MaterialType.transparency,
+        child: widget.showSplash ? SplashGate(child: child!) : child,
+      ),
     );
   }
 }
