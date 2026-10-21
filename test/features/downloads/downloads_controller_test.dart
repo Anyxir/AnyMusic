@@ -1,8 +1,13 @@
 // Tests du contrôleur de la feature téléchargements (Phase D, tâche 4) :
 // un seul Notifier, une seule valeur immuable, échecs typés.
 //
+// T4 (refonte 2026-10-20) : progression (throttle), annulation, file
+// séquentielle (downloadAll), garde « un seul transfert par id ».
+//
 // Montage headless (ProviderContainer) sur un dépôt factice `implements
 // DownloadRepository` : ni fichier réel, ni réseau, ni Flutter material.
+import 'dart:async';
+
 import 'package:anymusic/core/errors/failures.dart';
 import 'package:anymusic/core/errors/result.dart';
 import 'package:anymusic/domain/models/song.dart';
@@ -20,6 +25,12 @@ const Song kSong = Song(
 
 const Song kSongB = Song(id: 'B17E5CDE', title: 'Set Fire', artists: ['Adele']);
 
+const Song kSongC = Song(
+  id: 'C1F4E9A0',
+  title: 'Rolling Deep',
+  artists: ['Adele'],
+);
+
 const DownloadedTrack kTrack = DownloadedTrack(
   id: 'WQhKX4KX',
   title: 'Skyfall',
@@ -29,6 +40,15 @@ const DownloadedTrack kTrack = DownloadedTrack(
   bytes: 4096,
   bitrateKbps: 320,
   durationSeconds: 286,
+);
+
+const DownloadedTrack kTrackB = DownloadedTrack(
+  id: 'B17E5CDE',
+  title: 'Set Fire',
+  artists: ['Adele'],
+  localPath: '/tmp/B17E5CDE.mp4',
+  qualityLabel: '320kbps',
+  bytes: 2048,
 );
 
 /// Dépôt factice : chaque opération répond via [handler] et enregistre ses
@@ -47,8 +67,15 @@ class FakeDownloadRepository implements DownloadRepository {
   Result<int, Failure> Function()? onBytesUsed;
 
   /// Variante asynchrone de [onDownload] (transfert « en vol » piloté par le
-  /// test) — prioritaire sur [onDownload] quand elle est fournie.
-  Future<Result<DownloadedTrack, Failure>> Function(Song song)? onDownloadAsync;
+  /// test) — prioritaire sur [onDownload] quand elle est fournie. Le T4 lui
+  /// transmet aussi le jeton d'annulation et le callback de progression
+  /// reçus du contrôleur (le fake peut simuler un flux streamé).
+  Future<Result<DownloadedTrack, Failure>> Function(
+    Song song, {
+    DownloadCancelToken? cancelToken,
+    void Function(DownloadProgress)? onProgress,
+  })?
+  onDownloadAsync;
 
   final downloads = <Song>[];
   final removes = <String>[];
@@ -61,11 +88,17 @@ class FakeDownloadRepository implements DownloadRepository {
   Future<Result<DownloadedTrack, Failure>> download(
     Song song, {
     DownloadQuality quality = DownloadQuality.best,
+    DownloadCancelToken? cancelToken,
+    void Function(DownloadProgress)? onProgress,
   }) async {
     downloads.add(song);
     final asyncHandler = onDownloadAsync;
     if (asyncHandler != null) {
-      final result = await asyncHandler(song);
+      final result = await asyncHandler(
+        song,
+        cancelToken: cancelToken,
+        onProgress: onProgress,
+      );
       if (result case Ok(value: final track)) {
         tracks = [...tracks, track];
       }
@@ -313,5 +346,392 @@ void main() {
       SongDownloadStatus.idle,
       reason: 'l’autre morceau n’est pas affecté',
     );
+  });
+
+  // -------------------------------------------------------------------------
+  // T4 (refonte 2026-10-20) — progression, annulation, file.
+  // -------------------------------------------------------------------------
+  group('DownloadsNotifier — progression (T4)', () {
+    const kB = 262144; // 256 Ko — seuil de publication
+    const kTotal = kB * 2; // 512 Ko — le dernier événement atteint 100 %
+
+    test('downloading porte received/total/fraction ; publication au seuil seulement', () async {
+      final h = _harness();
+      h.repository.onDownloadAsync = (song, {cancelToken, onProgress}) async {
+        void report(int received) => onProgress?.call(
+          DownloadProgress(receivedBytes: received, totalBytes: kTotal),
+        );
+        report(0);
+        report(kB); // +256 Ko, 50 % → publié (delta au seuil)
+        report(kB + 1024); // +1 Ko, même pourcent → pas publié
+        report(kB * 2); // +256 Ko → publié
+        await pumpEventQueue();
+        return const Ok<DownloadedTrack, Failure>(kTrack);
+      };
+      final notifier = h.container.read(downloadsControllerProvider.notifier);
+      final progressions = <DownloadProgress>[];
+      final sub = h.container.listen(
+        downloadsControllerProvider.select((s) => s.progressOf(kSong.id)),
+        (previous, next) {
+          if (next != null) progressions.add(next);
+        },
+      );
+      addTearDown(sub.close);
+
+      await notifier.downloadSong(kSong);
+      await pumpEventQueue();
+
+      expect(
+        progressions.map((p) => p.receivedBytes),
+        [0, kB, kB * 2],
+        reason:
+            'publication seulement au changement de pourcent ≥ 1 '
+            'ou delta ≥ 256 Ko',
+      );
+      final last = progressions.last;
+      expect(last.totalBytes, kTotal);
+      expect(last.fraction, closeTo(1.0, 0.0001));
+      final state = h.container.read(downloadsControllerProvider);
+      expect(state.statusOf(kSong.id), SongDownloadStatus.downloaded);
+    });
+
+    test('le dernier état publié de progression porte 100 %', () async {
+      final h = _harness();
+      h.repository.onDownloadAsync = (song, {cancelToken, onProgress}) async {
+        for (var i = 1; i <= 4; i++) {
+          onProgress?.call(
+            DownloadProgress(receivedBytes: kB * i, totalBytes: kTotal),
+          );
+        }
+        return Ok(kTrack);
+      };
+      final notifier = h.container.read(downloadsControllerProvider.notifier);
+
+      await notifier.downloadSong(kSong);
+      await pumpEventQueue();
+
+      final state = h.container.read(downloadsControllerProvider);
+      expect(
+        state.progressOf(kSong.id),
+        isNull,
+        reason: 'au succès, l’état téléchargé remplace la progression',
+      );
+    });
+
+    test('garde : un seul téléchargement par id à la fois', () async {
+      final h = _harness();
+      final gate = Completer<void>();
+      final started = <String>[];
+      h.repository.onDownloadAsync = (song, {cancelToken, onProgress}) async {
+        started.add(song.id);
+        await gate.future;
+        return Ok(kTrack);
+      };
+      final notifier = h.container.read(downloadsControllerProvider.notifier);
+
+      final first = notifier.downloadSong(kSong);
+      await pumpEventQueue();
+      await notifier.downloadSong(kSong);
+      await pumpEventQueue();
+
+      gate.complete();
+      await first;
+      await pumpEventQueue();
+
+      expect(started, [
+        kSong.id,
+      ], reason: 'le second appel sur le même id est ignoré (garde)');
+      expect(h.repository.downloads, [kSong]);
+    });
+  });
+
+  group('DownloadsNotifier — annulation (T4)', () {
+    test(
+      'cancelDownload : annule le transfert courant, remise à idle sans échec',
+      () async {
+        final h = _harness();
+        final transferGate = Completer<void>();
+        final cancelSeen = Completer<void>();
+        h.repository.onDownloadAsync = (song, {cancelToken, onProgress}) async {
+          expect(
+            cancelToken,
+            isNotNull,
+            reason: 'le contrôleur fournit un jeton d’annulation',
+          );
+          // Le transfert se termine seulement une fois l'annulation vue.
+          while (cancelToken?.isCancelled != true) {
+            await pumpEventQueue();
+          }
+          cancelSeen.complete();
+          await transferGate.future;
+          return const Err<DownloadedTrack, Failure>(
+            DownloadFailure(DownloadFailureReason.cancelled),
+          );
+        };
+        final notifier = h.container.read(downloadsControllerProvider.notifier);
+
+        final running = notifier.downloadSong(kSong);
+        await pumpEventQueue();
+        final stateDuring = h.container.read(downloadsControllerProvider);
+        expect(
+          stateDuring.statusOf(kSong.id),
+          SongDownloadStatus.downloading,
+          reason: 'transfert en vol',
+        );
+
+        notifier.cancelDownload(kSong.id);
+        await cancelSeen.future;
+        transferGate.complete();
+        await running;
+        await pumpEventQueue();
+
+        final state = h.container.read(downloadsControllerProvider);
+        expect(
+          state.statusOf(kSong.id),
+          SongDownloadStatus.idle,
+          reason: 'une annulation remet à idle, jamais failed',
+        );
+        expect(
+          state.errorOf(kSong.id),
+          isNull,
+          reason: 'aucun échec publié pour une annulation volontaire',
+        );
+      },
+    );
+
+    test(
+      'cancelDownload sur un id sans transfert : muet, sans exception',
+      () async {
+        final h = _harness();
+        final notifier = h.container.read(downloadsControllerProvider.notifier);
+
+        notifier.cancelDownload('absent');
+        await pumpEventQueue();
+
+        final state = h.container.read(downloadsControllerProvider);
+        expect(state.statusOf('absent'), SongDownloadStatus.idle);
+        expect(state.failure, isNull);
+      },
+    );
+  });
+
+  group('DownloadsNotifier — file (downloadAll, T4)', () {
+    DownloadedTrack trackOf(String id) => DownloadedTrack(
+      id: id,
+      title: 'Titre $id',
+      artists: const ['Adele'],
+      localPath: '/tmp/$id.mp4',
+      qualityLabel: '320kbps',
+      bytes: 1024,
+    );
+
+    test('downloadAll : file séquentielle, états queued → downloading, compteur done/total', () async {
+      final h = _harness();
+      final gates = {kSong.id: Completer<void>(), kSongB.id: Completer<void>()};
+      final order = <String>[];
+      var concurrent = 0;
+      var maxConcurrent = 0;
+      h.repository.onDownloadAsync = (song, {cancelToken, onProgress}) async {
+        expect(
+          concurrent,
+          0,
+          reason: 'un seul transfert à la fois — jamais deux',
+        );
+        concurrent += 1;
+        maxConcurrent = concurrent > maxConcurrent ? concurrent : maxConcurrent;
+        order.add(song.id);
+        await gates[song.id]!.future;
+        concurrent -= 1;
+        return Ok(trackOf(song.id));
+      };
+      final notifier = h.container.read(downloadsControllerProvider.notifier);
+      final queues = <DownloadQueueState?>[];
+      final sub = h.container.listen(
+        downloadsControllerProvider.select((s) => s.queue),
+        (previous, next) => queues.add(next),
+      );
+      addTearDown(sub.close);
+
+      final running = notifier.downloadAll([kSong, kSongB]);
+      await pumpEventQueue();
+
+      expect(
+        h.container.read(downloadsControllerProvider).statusOf(kSong.id),
+        SongDownloadStatus.downloading,
+        reason: 'le premier morceau est en téléchargement',
+      );
+      expect(
+        h.container.read(downloadsControllerProvider).statusOf(kSongB.id),
+        SongDownloadStatus.queued,
+        reason: 'le second attend dans la file',
+      );
+      final queueStart = h.container.read(downloadsControllerProvider).queue;
+      expect(queueStart, isNotNull);
+      expect(queueStart!.done, 0);
+      expect(queueStart.total, 2);
+      expect(queueStart.currentId, kSong.id);
+
+      gates[kSong.id]!.complete();
+      await pumpEventQueue();
+
+      var queueMid = h.container.read(downloadsControllerProvider).queue;
+      expect(queueMid!.done, 1, reason: 'un terminé');
+      expect(queueMid.currentId, kSongB.id);
+
+      gates[kSongB.id]!.complete();
+      await running;
+      await pumpEventQueue();
+
+      final state = h.container.read(downloadsControllerProvider);
+      expect(state.statusOf(kSong.id), SongDownloadStatus.downloaded);
+      expect(state.statusOf(kSongB.id), SongDownloadStatus.downloaded);
+      expect(state.queue, isNull, reason: 'file terminée : plus d’indicateur');
+      expect(maxConcurrent, 1, reason: 'jamais deux transferts en vol');
+      expect(order, [kSong.id, kSongB.id]);
+      expect(
+        queues.whereType<DownloadQueueState>().map((q) => q.total),
+        everyElement(2),
+        reason: 'une seule file, compteur stable',
+      );
+    });
+
+    test('downloadAll : les morceaux déjà téléchargés sont ignorés', () async {
+      final h = _harness();
+      h.repository.tracks = const [kTrack]; // kSong déjà présent
+      // kSongB est le seul transfert réel de la file : il doit ressortir
+      // `downloaded` (le défaut du fake ne produit que des kTrack = kSong).
+      h.repository.onDownload = (song) {
+        if (song.id == kSongB.id) {
+          return const Ok<DownloadedTrack, Failure>(kTrackB);
+        }
+        return const Err<DownloadedTrack, Failure>(kFailure);
+      };
+      final notifier = h.container.read(downloadsControllerProvider.notifier);
+      await notifier.load();
+
+      await notifier.downloadAll([kSong, kSongB]);
+      await pumpEventQueue();
+
+      final state = h.container.read(downloadsControllerProvider);
+      expect(h.repository.downloads.map((s) => s.id), [
+        kSongB.id,
+      ], reason: 'kSong est déjà téléchargé : pas de transfert');
+      expect(state.statusOf(kSong.id), SongDownloadStatus.downloaded);
+      expect(state.statusOf(kSongB.id), SongDownloadStatus.downloaded);
+    });
+
+    test(
+      'échec d’un morceau de la file : l’échec est typé et la file continue',
+      () async {
+        final h = _harness();
+        final gates = {
+          kSong.id: Completer<void>(),
+          kSongB.id: Completer<void>(),
+        };
+        h.repository.onDownloadAsync = (song, {cancelToken, onProgress}) async {
+          await gates[song.id]!.future;
+          if (song.id == kSong.id) {
+            return const Err<DownloadedTrack, Failure>(kNetworkFailure);
+          }
+          return Ok(trackOf(song.id));
+        };
+        final notifier = h.container.read(downloadsControllerProvider.notifier);
+
+        final running = notifier.downloadAll([kSong, kSongB]);
+        await pumpEventQueue();
+        gates[kSong.id]!.complete();
+        await pumpEventQueue();
+        gates[kSongB.id]!.complete();
+        await running;
+        await pumpEventQueue();
+
+        final state = h.container.read(downloadsControllerProvider);
+        expect(state.statusOf(kSong.id), SongDownloadStatus.failed);
+        expect(state.errorOf(kSong.id), kNetworkFailure);
+        expect(state.statusOf(kSongB.id), SongDownloadStatus.downloaded);
+      },
+    );
+
+    test(
+      'cancelQueue : annule le transfert courant, restants de queued à idle',
+      () async {
+        final h = _harness();
+        final gates = {
+          kSong.id: Completer<void>(),
+          kSongB.id: Completer<void>(),
+        };
+        final cancelSeen = Completer<void>();
+        h.repository.onDownloadAsync = (song, {cancelToken, onProgress}) async {
+          expect(cancelToken, isNotNull);
+          while (cancelToken?.isCancelled != true) {
+            await pumpEventQueue();
+          }
+          cancelSeen.complete();
+          await gates[song.id]!.future;
+          return const Err<DownloadedTrack, Failure>(
+            DownloadFailure(DownloadFailureReason.cancelled),
+          );
+        };
+        final notifier = h.container.read(downloadsControllerProvider.notifier);
+
+        final running = notifier.downloadAll([kSong, kSongB]);
+        await pumpEventQueue();
+
+        notifier.cancelQueue();
+        await cancelSeen.future;
+        gates[kSong.id]!.complete();
+        await running;
+        await pumpEventQueue();
+
+        final state = h.container.read(downloadsControllerProvider);
+        expect(
+          state.statusOf(kSong.id),
+          SongDownloadStatus.idle,
+          reason: 'le transfert courant annulé revient à idle',
+        );
+        expect(
+          state.statusOf(kSongB.id),
+          SongDownloadStatus.idle,
+          reason: 'le restant quitte queued pour idle',
+        );
+        expect(state.queue, isNull, reason: 'file annulée : indicateur retiré');
+        expect(h.repository.downloads.map((s) => s.id), [
+          kSong.id,
+        ], reason: 'le restant n’est jamais soumis au dépôt');
+      },
+    );
+
+    test('downloadAll pendant une file en cours : ignoré (un seul transfert à la fois)', () async {
+      final h = _harness();
+      final gates = {
+        kSong.id: Completer<void>(),
+        kSongB.id: Completer<void>(),
+        kSongC.id: Completer<void>(),
+      };
+      final order = <String>[];
+      h.repository.onDownloadAsync = (song, {cancelToken, onProgress}) async {
+        order.add(song.id);
+        await gates[song.id]!.future;
+        return Ok(trackOf(song.id));
+      };
+      final notifier = h.container.read(downloadsControllerProvider.notifier);
+
+      final first = notifier.downloadAll([kSong, kSongB]);
+      await pumpEventQueue();
+      notifier.downloadAll([kSongC]);
+      await pumpEventQueue();
+
+      gates[kSong.id]!.complete();
+      await pumpEventQueue();
+      gates[kSongB.id]!.complete();
+      await first;
+      await pumpEventQueue();
+
+      expect(order, [
+        kSong.id,
+        kSongB.id,
+      ], reason: 'la seconde file est ignorée pendant la première');
+      expect(h.repository.downloads.map((s) => s.id), hasLength(2));
+    });
   });
 }

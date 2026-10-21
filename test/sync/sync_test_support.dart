@@ -38,6 +38,8 @@ class FakeDownloadRepository implements DownloadRepository {
   Future<Result<DownloadedTrack, Failure>> download(
     Song song, {
     DownloadQuality quality = DownloadQuality.best,
+    DownloadCancelToken? cancelToken,
+    void Function(DownloadProgress)? onProgress,
   }) async {
     _ids.add(song.id);
     return Ok(_track(song.id));

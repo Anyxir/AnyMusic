@@ -847,6 +847,222 @@ void main() {
       expect(entries.single.id, 'WQhKX4KX');
     });
   });
+
+  // T4 (refonte 2026-10-20, §6) — progression streamée et annulation propre :
+  // un GET unique, écriture par chunks, test d'annulation ENTRE chunks, et
+  // publication atomique inchangée (le fichier final et l'index ne sont
+  // jamais touchés par une annulation).
+  group('LocalDownloadRepository — progression et annulation (T4)', () {
+    test(
+      'progression croissante : total depuis Content-Length, fraction fiable',
+      () async {
+        Stream<List<int>> body() async* {
+          yield kBody320.sublist(0, 1024);
+          yield kBody320.sublist(1024, 2048);
+          yield kBody320.sublist(2048);
+        }
+
+        final repo = repository(
+          client: MockClient.streaming(
+            (request, bodyStream) async => http.StreamedResponse(
+              body(),
+              200,
+              contentLength: kBody320.length,
+            ),
+          ),
+        );
+        final progressions = <DownloadProgress>[];
+
+        final track = _valueOf(
+          await repo.download(kResolvedSong, onProgress: progressions.add),
+        );
+
+        expect(
+          track.bytes,
+          kBody320.length,
+          reason: 'transfert complet réussi',
+        );
+        expect(
+          progressions,
+          isNotEmpty,
+          reason: 'la progression est publiée (au moins à chaque chunk)',
+        );
+        var previous = 0;
+        for (final progress in progressions) {
+          expect(
+            progress.receivedBytes,
+            greaterThan(previous),
+            reason: 'receivedBytes croissant, un point par chunk',
+          );
+          previous = progress.receivedBytes;
+        }
+        final last = progressions.last;
+        expect(last.receivedBytes, kBody320.length);
+        expect(last.totalBytes, kBody320.length, reason: 'Content-Length lu');
+        expect(last.fraction, closeTo(1.0, 0.0001), reason: 'fraction = 1');
+      },
+    );
+
+    test(
+      'sans Content-Length : totalBytes et fraction à null, octets croissants',
+      () async {
+        Stream<List<int>> body() async* {
+          yield kBody320.sublist(0, 1024);
+          yield kBody320.sublist(1024);
+        }
+
+        final repo = repository(
+          client: MockClient.streaming(
+            (request, bodyStream) async =>
+                http.StreamedResponse(body(), 200, contentLength: null),
+          ),
+        );
+        final progressions = <DownloadProgress>[];
+
+        await repo.download(kResolvedSong, onProgress: progressions.add);
+
+        final last = progressions.last;
+        expect(last.receivedBytes, kBody320.length);
+        expect(
+          last.totalBytes,
+          isNull,
+          reason: 'total inconnu : null, jamais inventé',
+        );
+        expect(
+          last.fraction,
+          isNull,
+          reason: 'fraction incalculable sans total',
+        );
+      },
+    );
+
+    test('annulation entre chunks → download_cancelled, .part supprimé, '
+        'fichier final et index intacts', () async {
+      final token = DownloadCancelToken();
+      Stream<List<int>> body() async* {
+        yield kBody320.sublist(0, 1024);
+        // Le flux n'en finit jamais : l'annulation demandée dans le callback
+        // de progression doit mourir ENTRE les chunks, pas après la fin.
+        await Completer<void>().future;
+      }
+
+      final progressions = <DownloadProgress>[];
+      final repo = repository(
+        client: MockClient.streaming(
+          (request, bodyStream) async =>
+              http.StreamedResponse(body(), 200, contentLength: 4096),
+        ),
+      );
+
+      // Index de référence : un autre morceau déjà téléchargé.
+      final keeper = repository(
+        client: MockClient((_) async => http.Response.bytes(kBody320, 200)),
+      );
+      const keeperSong = Song(
+        id: 'KEEP001',
+        title: 'Keeper',
+        artists: ['Adele'],
+        resolvedStream: kStream320,
+      );
+      expect(
+        _valueOf(await keeper.download(keeperSong)).bytes,
+        kBody320.length,
+      );
+
+      final result = await repo.download(
+        const Song(
+          id: 'CANCEL01',
+          title: 'Canceled',
+          artists: ['Adele'],
+          resolvedStream: kStream320,
+        ),
+        cancelToken: token,
+        onProgress: (progress) {
+          progressions.add(progress);
+          token.cancel();
+        },
+      );
+
+      expect(
+        _codeOf(result),
+        'download_cancelled',
+        reason: 'échec typé d’annulation, jamais une exception',
+      );
+      expect(
+        progressions,
+        isNotEmpty,
+        reason: 'l’annulation ne supprime pas la progression reçue',
+      );
+      final entries =
+          dir
+              .listSync()
+              .whereType<File>()
+              .map((entity) => basenameOf(entity.path))
+              .toList()
+            ..sort();
+      expect(
+        entries,
+        ['KEEP001.mp4', 'downloads.json'],
+        reason:
+            'ni .part ni fichier du morceau annulé, l’index et les autres '
+            'téléchargements intacts',
+      );
+      expect(_valueOf(await repo.list()).map((t) => t.id), [
+        keeperSong.id,
+      ], reason: 'l’index reste celui d’avant l’annulation');
+    });
+
+    test(
+      'annulation avant tout chunk → download_cancelled, aucun fichier',
+      () async {
+        final token = DownloadCancelToken()..cancel();
+        final repo = repository(
+          client: MockClient.streaming(
+            (request, bodyStream) async => http.StreamedResponse(
+              Stream<List<int>>.value(kBody320),
+              200,
+              contentLength: kBody320.length,
+            ),
+          ),
+        );
+
+        final result = await repo.download(kResolvedSong, cancelToken: token);
+
+        expect(_codeOf(result), 'download_cancelled');
+        expect(dir.listSync(), isEmpty, reason: 'rien d’écrit sans annulation');
+        expect(_valueOf(await repo.list()), isEmpty);
+      },
+    );
+
+    test('échec après publication partielle de progression : rien n’est '
+        'publié (index et fichier intacts)', () async {
+      Stream<List<int>> brokenBody() async* {
+        yield kBody320.sublist(0, 1024);
+        throw const SocketException('lien rompu après un chunk');
+      }
+
+      final repo = repository(
+        client: MockClient.streaming(
+          (request, bodyStream) async =>
+              http.StreamedResponse(brokenBody(), 200),
+        ),
+      );
+      final received = <DownloadProgress>[];
+      final result = await repo.download(
+        kResolvedSong,
+        onProgress: received.add,
+      );
+
+      expect(
+        received,
+        isNotEmpty,
+        reason: 'un premier chunk au moins a été reçu avant la coupure',
+      );
+      expect(_codeOf(result), 'no_connection');
+      expect(dir.listSync(), isEmpty, reason: 'ni fichier ni .part');
+      expect(_valueOf(await repo.list()), isEmpty);
+    });
+  });
 }
 
 /// Nom de fichier seul, sans dépendance à `package:path`.

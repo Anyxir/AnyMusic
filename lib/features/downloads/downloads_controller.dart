@@ -41,13 +41,16 @@ final downloadsControllerProvider =
 
 /// État affichable d'un morceau vis-à-vis de son téléchargement.
 ///
-/// Quatre positions explicites — l'UI n'invente jamais un état intermédiaire.
+/// Cinq positions explicites — l'UI n'invente jamais un état intermédiaire.
 enum SongDownloadStatus {
   /// Non téléchargé (ou retrait effectué) — bouton « Télécharger » armé.
   idle,
 
   /// Transfert en cours — bouton neutralisé, progression affichée.
   downloading,
+
+  /// Dans la file ([DownloadsNotifier.downloadAll]) — « En attente ».
+  queued,
 
   /// Présent sur le disque — mention « Téléchargé » + suppression.
   downloaded,
@@ -56,10 +59,11 @@ enum SongDownloadStatus {
   failed,
 }
 
-/// État d'un morceau : statut et échec typé associé (seulement en `failed`).
+/// État d'un morceau : statut, échec typé associé (seulement en `failed`) et
+/// progression du transfert (seulement en `downloading`).
 class SongDownloadState {
   /// État de [id] au dernier événement.
-  const SongDownloadState(this.status, [this.failure])
+  const SongDownloadState(this.status, [this.failure, this.progress])
     : assert(
         status == SongDownloadStatus.failed || failure == null,
         'SongDownloadState : un échec n’accompagne que le statut failed.',
@@ -71,20 +75,55 @@ class SongDownloadState {
   /// Échec typé du dernier essai, en `failed` uniquement.
   final Failure? failure;
 
+  /// Progression du transfert en cours, en `downloading` uniquement ;
+  /// `totalBytes` peut rester `null` (source sans `Content-Length`).
+  final DownloadProgress? progress;
+
   @override
   bool operator ==(Object other) =>
       other is SongDownloadState &&
-      runtimeType == other.runtimeType &&
       other.status == status &&
-      other.failure == failure;
+      other.failure == failure &&
+      other.progress == progress;
 
   @override
-  int get hashCode => Object.hash(status, failure);
+  int get hashCode => Object.hash(status, failure, progress);
+}
+
+/// Avancement de la file ([DownloadsNotifier.downloadAll]) : compteurs et
+/// morceau en cours — un seul transfert à la fois.
+class DownloadQueueState {
+  /// File : [done] morceaux traités sur [total] demandés.
+  const DownloadQueueState({
+    required this.done,
+    required this.total,
+    this.currentId,
+  });
+
+  /// Morceaux déjà traités (succès, échec ou annulation).
+  final int done;
+
+  /// Morceaux en file au départ (les déjà téléchargés n'y figurent pas).
+  final int total;
+
+  /// Identifiant du morceau en cours de transfert, `null` quand la file
+  /// vient d'être levée ou achevée.
+  final String? currentId;
+
+  @override
+  bool operator ==(Object other) =>
+      other is DownloadQueueState &&
+      other.done == done &&
+      other.total == total &&
+      other.currentId == currentId;
+
+  @override
+  int get hashCode => Object.hash(done, total, currentId);
 }
 
 /// Valeur immuable de la feature : liste, espace, échec global, états par
-/// morceau. Égalité de valeur complète — un rebuild ne se produit que sur un
-/// réel changement.
+/// morceau et état de la file. Égalité de valeur complète — un rebuild ne se
+/// produit que sur un réel changement.
 class DownloadsState {
   /// État consolidé du dépôt.
   const DownloadsState({
@@ -92,6 +131,7 @@ class DownloadsState {
     this.bytesUsed,
     this.isLoading = false,
     this.failure,
+    this.queue,
     Map<String, SongDownloadState> songStates = const {},
   }) : _perSong = songStates;
 
@@ -108,19 +148,27 @@ class DownloadsState {
   /// Échec global de gestion (lecture, suppression) ; `null` sinon.
   final Failure? failure;
 
+  /// File en cours ([DownloadsNotifier.downloadAll]) ; `null` quand aucune
+  /// file n'est active — jamais un indicateur résiduel.
+  final DownloadQueueState? queue;
+
   /// États par morceau, indexés par `Song.id`.
   final Map<String, SongDownloadState> _perSong;
 
-  /// Statut de [id] ; hors essai en cours ou échec mémorisé, **le disque
-  /// fait foi** : présent dans [tracks] → `downloaded`, sinon `idle` —
-  /// jamais inventé, jamais obsolète après un rechargement, et jamais
-  /// honoré sur la seule parole du contrôleur (un succès dont le rafraîchissement
-  /// du dépôt a échoué reste `idle` tant que le morceau n'est pas listé).
+  /// Statut de [id] ; hors essai en cours, file ou échec mémorisé, **le
+  /// disque fait foi** : présent dans [tracks] → `downloaded`, sinon
+  /// `idle` — jamais inventé, jamais obsolète après un rechargement, et
+  /// jamais honoré sur la seule parole du contrôleur (un succès dont le
+  /// rafraîchissement du dépôt a échoué reste `idle` tant que le morceau
+  /// n'est pas listé).
   SongDownloadStatus statusOf(String id) {
     final explicit = _perSong[id];
-    if (explicit != null &&
-        (explicit.status == SongDownloadStatus.downloading ||
-            explicit.status == SongDownloadStatus.failed)) {
+    const inFlight = {
+      SongDownloadStatus.downloading,
+      SongDownloadStatus.queued,
+      SongDownloadStatus.failed,
+    };
+    if (explicit != null && inFlight.contains(explicit.status)) {
       return explicit.status;
     }
     for (final track in tracks) {
@@ -135,6 +183,10 @@ class DownloadsState {
   /// Échec typé du dernier essai de [id] ; `null` hors `failed`.
   Failure? errorOf(String id) => _perSong[id]?.failure;
 
+  /// Progression du transfert en cours de [id] ; `null` hors `downloading`
+  /// (et, en `downloading`, tant qu'aucun chunk n'a été reçu).
+  DownloadProgress? progressOf(String id) => _perSong[id]?.progress;
+
   /// Copie immuable ; les champs omis sont conservés.
   DownloadsState copyWith({
     List<DownloadedTrack>? tracks,
@@ -143,6 +195,8 @@ class DownloadsState {
     bool isLoading = false,
     Failure? failure,
     bool clearFailure = false,
+    DownloadQueueState? queue,
+    bool clearQueue = false,
     Map<String, SongDownloadState>? perSong,
   }) {
     return DownloadsState(
@@ -150,6 +204,7 @@ class DownloadsState {
       bytesUsed: clearBytesUsed ? null : (bytesUsed ?? this.bytesUsed),
       isLoading: isLoading,
       failure: clearFailure ? null : (failure ?? this.failure),
+      queue: clearQueue ? null : (queue ?? this.queue),
       songStates: perSong ?? _perSong,
     );
   }
@@ -157,11 +212,11 @@ class DownloadsState {
   @override
   bool operator ==(Object other) =>
       other is DownloadsState &&
-      runtimeType == other.runtimeType &&
       _listEquals(other.tracks, tracks) &&
       other.bytesUsed == bytesUsed &&
       other.isLoading == isLoading &&
       other.failure == failure &&
+      other.queue == queue &&
       _mapEquals(other._perSong, _perSong);
 
   @override
@@ -170,12 +225,35 @@ class DownloadsState {
     bytesUsed,
     isLoading,
     failure,
+    queue,
     Object.hashAll(_perSong.entries),
   );
 }
 
 /// Contrôleur téléchargements : la seule machine à états de la feature.
 class DownloadsNotifier extends Notifier<DownloadsState> {
+  /// Transferts en vol, indexés par `Song.id` — garde « un seul download
+  /// par id », à la demande directe comme dans la file.
+  final Set<String> _activeIds = <String>{};
+
+  /// Jeton d'annulation du transfert courant de chaque id.
+  final Map<String, DownloadCancelToken> _tokens =
+      <String, DownloadCancelToken>{};
+
+  /// Dernière progression **publiée** de chaque id (dédoublonnage fin de
+  /// transfert, publication au seuil — jamais de rebuild en rafale).
+  final Map<String, DownloadProgress> _lastPublished =
+      <String, DownloadProgress>{};
+
+  /// File en cours : restants, dans l'ordre — [downloadAll] seul l'écrit.
+  List<Song> _queueRemaining = const <Song>[];
+
+  /// Une seule file à la fois.
+  bool _queueRunning = false;
+
+  /// Annulation demandée sur la file courante (transfert courant + restants).
+  bool _queueCancelled = false;
+
   @override
   DownloadsState build() => const DownloadsState();
 
@@ -205,14 +283,40 @@ class DownloadsNotifier extends Notifier<DownloadsState> {
   /// Télécharge [song] (qualité par défaut 320 kbps, repli borné géré par
   /// le dépôt). L'état du morceau suit `downloading → downloaded | failed` ;
   /// un succès rafraîchit la liste et l'espace affichés.
-  Future<void> downloadSong(Song song) async {
+  Future<void> downloadSong(Song song) => _runSongDownload(song);
+
+  /// Annule le transfert en cours de [id] : le dépôt abandonne le transfert
+  /// (jeton) et le retour remet l'état à `idle` — sans exception, sans
+  /// échec publié. Aucun effet sur un id sans transfert.
+  void cancelDownload(String id) {
+    _tokens[id]?.cancel();
+  }
+
+  /// Chemin unique d'un téléchargement (demande directe ou via file) :
+  /// garde par id, jeton, progression au seuil, et remise d'état au retour
+  /// (`downloaded` | `failed` typé | `idle` en cas d'annulation).
+  Future<void> _runSongDownload(Song song) async {
+    if (_activeIds.contains(song.id)) return;
+    _activeIds.add(song.id);
+    final token = DownloadCancelToken();
+    _tokens[song.id] = token;
+    _lastPublished.remove(song.id);
     _setSong(song.id, const SongDownloadState(SongDownloadStatus.downloading));
     final repository = ref.read(downloadsRepositoryProvider);
 
-    final result = await _guard(() => repository.download(song));
+    final result = await _guard(
+      () => repository.download(
+        song,
+        cancelToken: token,
+        onProgress: (progress) => _onProgress(song.id, progress),
+      ),
+    );
+    _activeIds.remove(song.id);
+    _tokens.remove(song.id);
+    _lastPublished.remove(song.id);
     switch (result) {
       case Ok():
-        // La liste affichée et l'espace doivent reflérer le disque : la
+        // La liste affichée et l'espace doivent refléter le disque : la
         // nouvelle entrée est relue depuis le dépôt, jamais concaténée à la
         // main. Le rafraîchissement précède la publication du succès pour
         // ne jamais publier un `downloaded` que `tracks` démentirait (le
@@ -223,11 +327,128 @@ class DownloadsNotifier extends Notifier<DownloadsState> {
           const SongDownloadState(SongDownloadStatus.downloaded),
         );
       case Err(:final failure):
+        // Annulation volontaire : retour à `idle`, jamais un échec publié.
+        final cancelled =
+            failure is DownloadFailure &&
+            failure.reason == DownloadFailureReason.cancelled;
         _setSong(
           song.id,
-          SongDownloadState(SongDownloadStatus.failed, failure),
+          cancelled
+              ? const SongDownloadState(SongDownloadStatus.idle)
+              : SongDownloadState(SongDownloadStatus.failed, failure),
         );
     }
+  }
+
+  /// Progression d'un transfert : publiée seulement au changement de
+  /// pourcent ≥ 1 **ou** d'un delta ≥ 256 Ko — la progression finale (100 %)
+  /// est toujours publiée. Sans total connu, le seuil d'octets fait foi.
+  void _onProgress(String id, DownloadProgress progress) {
+    final last = _lastPublished[id];
+    if (!_shouldRepublish(last, progress)) return;
+    _lastPublished[id] = progress;
+    _setSong(
+      id,
+      SongDownloadState(SongDownloadStatus.downloading, null, progress),
+    );
+  }
+
+  /// Décision de publication (throttle) : premier état, finale (fraction
+  /// ≥ 1), ou franchissement des seuils du contrat refonte (§6).
+  bool _shouldRepublish(DownloadProgress? last, DownloadProgress progress) {
+    if (last == null) return true;
+    if (progress.receivedBytes == last.receivedBytes) return false;
+    final fraction = progress.fraction;
+    if (fraction != null && fraction >= 1) return true;
+    final lastFraction = last.fraction;
+    if (lastFraction != null && fraction != null) {
+      final lastPercent = (lastFraction * 100).floor();
+      final percent = (fraction * 100).floor();
+      if (lastPercent != percent) return true;
+    }
+    return progress.receivedBytes - last.receivedBytes >=
+        kProgressPublishBytesThreshold;
+  }
+
+  /// Publie l'avancement de la file.
+  void _publishQueue({
+    required int done,
+    required int total,
+    String? currentId,
+  }) {
+    if (!ref.mounted) return;
+    state = state.copyWith(
+      queue: DownloadQueueState(done: done, total: total, currentId: currentId),
+    );
+  }
+
+  /// File séquentielle d'[songs] : un seul transfert à la fois, dans
+  /// l'ordre, en sautant les morceaux déjà téléchargés. Chaque échec est
+  /// publié typé pour son morceau et la file passe au suivant — un incident
+  /// réseau n'abandonne jamais la file entière. Une seconde file demandée
+  /// pendant que la première tourne est ignorée ; [cancelQueue] annule le
+  /// transfert courant et vide la suite (les restants passent de `queued`
+  /// à `idle`).
+  Future<void> downloadAll(List<Song> songs) async {
+    if (_queueRunning) return;
+    final pending = List<Song>.unmodifiable([
+      for (final song in songs)
+        if (!_activeIds.contains(song.id) &&
+            state.statusOf(song.id) != SongDownloadStatus.downloaded)
+          song,
+    ]);
+    if (pending.isEmpty) return;
+
+    _queueRunning = true;
+    _queueCancelled = false;
+    _queueRemaining = pending.sublist(1);
+    _publishQueue(done: 0, total: pending.length, currentId: pending.first.id);
+    for (final rest in pending.sublist(1)) {
+      _setSong(rest.id, const SongDownloadState(SongDownloadStatus.queued));
+    }
+    try {
+      for (var i = 0; i < pending.length; i++) {
+        final song = pending[i];
+        _queueRemaining = pending.sublist(i + 1);
+        if (_queueCancelled) {
+          // Les restants passent de `queued` à `idle` ; les statuts déjà
+          // réels (`downloaded` du disque, échec publié) ne sont pas
+          // réécrits.
+          if (state.statusOf(song.id) == SongDownloadStatus.queued) {
+            _setSong(song.id, const SongDownloadState(SongDownloadStatus.idle));
+          }
+          continue;
+        }
+        await _runSongDownload(song);
+        final nextId = i + 1 < pending.length ? pending[i + 1].id : null;
+        _publishQueue(done: i + 1, total: pending.length, currentId: nextId);
+      }
+    } finally {
+      _queueRunning = false;
+      _queueCancelled = false;
+      _queueRemaining = const <Song>[];
+      if (ref.mounted) {
+        state = state.copyWith(clearQueue: true);
+      }
+    }
+  }
+
+  /// Annule la file : le transfert courant (jeton) et tous les restants
+  /// (`queued` → `idle`). Aucun fichier n'est supprimé ; les
+  /// téléchargements déjà achevés de la file restent en place.
+  void cancelQueue() {
+    if (!_queueRunning) return;
+    _queueCancelled = true;
+    final currentId = state.queue?.currentId;
+    if (currentId != null) {
+      _tokens[currentId]?.cancel();
+    }
+    for (final song in _queueRemaining) {
+      if (state.statusOf(song.id) == SongDownloadStatus.queued) {
+        _setSong(song.id, const SongDownloadState(SongDownloadStatus.idle));
+      }
+    }
+    _queueRemaining = const <Song>[];
   }
 
   /// Supprime le téléchargement de [id] (fichier + entrée). Un retrait

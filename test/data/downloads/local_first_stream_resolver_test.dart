@@ -103,7 +103,14 @@ class _CountingRepository implements DownloadRepository {
   Future<Result<DownloadedTrack, Failure>> download(
     Song song, {
     DownloadQuality quality = DownloadQuality.best,
-  }) => inner.download(song, quality: quality);
+    DownloadCancelToken? cancelToken,
+    void Function(DownloadProgress)? onProgress,
+  }) => inner.download(
+    song,
+    quality: quality,
+    cancelToken: cancelToken,
+    onProgress: onProgress,
+  );
 
   @override
   Future<Result<bool, Failure>> remove(String id) => inner.remove(id);

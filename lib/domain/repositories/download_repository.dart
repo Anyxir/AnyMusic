@@ -22,6 +22,66 @@ import 'package:anymusic/domain/models/song.dart';
 /// partagent le **même** littéral — jamais recopié.
 const int kDownloadTargetBitrateKbps = 320;
 
+/// Pas de publication obsolète : un delta de progression sous ce seuil
+/// (quand le pourcent n'a pas changé) ne mérite pas un rebuild.
+const int kProgressPublishBytesThreshold = 256 * 1024;
+
+/// Progression d'un transfert de téléchargement.
+///
+/// Valeur **pure** : [totalBytes] vaut `null` quand la source ne publie pas
+/// de `Content-Length` — `[fraction]` vaut alors `null` aussi (jamais de
+/// total ni de pourcent inventés).
+class DownloadProgress {
+  /// Progression à un instant du transfert.
+  const DownloadProgress({required this.receivedBytes, this.totalBytes});
+
+  /// Octets déjà reçus depuis le début du transfert.
+  final int receivedBytes;
+
+  /// Octets attendus au total, `null` si la source ne le dit pas.
+  final int? totalBytes;
+
+  /// Fraction reçue, entre 0 et 1 — `null` sans [totalBytes] exploitable
+  /// (total absent, nul ou inférieur à la somme déjà reçue).
+  double? get fraction {
+    final total = totalBytes;
+    if (total == null || total <= 0 || receivedBytes < 0) return null;
+    final value = receivedBytes / total;
+    if (value < 0) return null;
+    return value > 1 ? 1.0 : value;
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      other is DownloadProgress &&
+      other.receivedBytes == receivedBytes &&
+      other.totalBytes == totalBytes;
+
+  @override
+  int get hashCode => Object.hash(receivedBytes, totalBytes);
+
+  @override
+  String toString() => 'DownloadProgress($receivedBytes/$totalBytes)';
+}
+
+/// Jeton d'annulation d'un transfert de téléchargement.
+///
+/// Valeur **mutable et non const** : [cancel] pose le drapeau, le dépôt
+/// teste `[isCancelled]` entre chaque chunk — l'annulation n'est pas une
+/// exception, c'est une lecture du drapeau.
+class DownloadCancelToken {
+  /// Un jeton encore actif.
+  DownloadCancelToken();
+
+  bool _cancelled = false;
+
+  /// `true` dès que [cancel] a été appelé (jusqu'à la fin du transfert).
+  bool get isCancelled => _cancelled;
+
+  /// Demande l'arrêt du transfert porté par ce jeton (idempotent).
+  void cancel() => _cancelled = true;
+}
+
 /// Qualité demandée à [DownloadRepository.download].
 ///
 /// Le choix manuel de la qualité par l'utilisateur est hors périmètre v0
@@ -177,9 +237,18 @@ abstract interface class DownloadRepository {
   /// de façon bornée sur la qualité offerte la plus basse ; [quality] vise
   /// directement cette plus basse. Écriture atomique : un téléchargement
   /// interrompu ne laisse aucun fichier partiel.
+  ///
+  /// Refonte 2026-10-20 (§6) : [cancelToken] rend le transfert annulable
+  /// (testé **entre** les chunks, en un seul GET streamé), [onProgress]
+  /// publie la progression réelle à chaque chunk ([DownloadProgress] portant
+  /// `receivedBytes` / `totalBytes` / `fraction`). Une annulation aboutit à
+  /// `DownloadFailure(DownloadFailureReason.cancelled)` ; les paramètres
+  /// omis gardent l'ancien comportement — aucun appel existant ne casse.
   Future<Result<DownloadedTrack, Failure>> download(
     Song song, {
     DownloadQuality quality = DownloadQuality.best,
+    DownloadCancelToken? cancelToken,
+    void Function(DownloadProgress)? onProgress,
   });
 
   /// Liste les morceaux réellement présents sur le disque ; dossier vide →

@@ -236,6 +236,10 @@ enum DownloadFailureReason {
   /// Corps transféré vide : aucun fichier n'est publié.
   empty,
 
+  /// Annulation volontaire entre deux chunks (jeton [DownloadCancelToken]).
+  /// Aucun fichier partiel, le fichier final et l'index restent intacts.
+  cancelled,
+
   /// Échec non classé (défense en profondeur, jamais un crash silencieux).
   unknown,
 }
@@ -251,6 +255,7 @@ final class DownloadFailure extends Failure {
   String get code => switch (reason) {
     DownloadFailureReason.storage => 'download_storage',
     DownloadFailureReason.empty => 'download_empty',
+    DownloadFailureReason.cancelled => 'download_cancelled',
     DownloadFailureReason.unknown => 'download_unknown',
   };
 

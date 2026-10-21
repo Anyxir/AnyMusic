@@ -14,6 +14,7 @@ String downloadErrorMessage(Object error) => switch (error) {
     DownloadFailureReason.storage => 'Espace de stockage insuffisant ou dossier inaccessible. Réessayez après avoir libéré de la place.',
     DownloadFailureReason.empty => 'Le fichier téléchargé est vide. Réessayez.',
     DownloadFailureReason.unknown => 'Le téléchargement a échoué. Réessayez.',
+    DownloadFailureReason.cancelled => 'Téléchargement annulé.',
   },
   NoConnectionFailure() =>
     'Aucune connexion réseau. Vérifiez votre accès internet puis réessayez.',

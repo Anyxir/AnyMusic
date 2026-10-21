@@ -40,6 +40,7 @@ String playlistErrorMessage(Object error) => switch (error) {
       'Écriture impossible sur le disque local. Réessayez.',
     DownloadFailureReason.empty => 'Fichier local vide. Réessayez.',
     DownloadFailureReason.unknown => 'Une erreur est survenue. Réessayez.',
+    DownloadFailureReason.cancelled => 'Téléchargement annulé.',
   },
   SearchCancelledFailure() => 'Opération annulée.',
   _ => 'Une erreur est survenue. Réessayez.',

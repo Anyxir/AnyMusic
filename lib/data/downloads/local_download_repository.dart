@@ -67,6 +67,8 @@ class LocalDownloadRepository implements DownloadRepository {
   Future<Result<DownloadedTrack, Failure>> download(
     Song song, {
     DownloadQuality quality = DownloadQuality.best,
+    DownloadCancelToken? cancelToken,
+    void Function(DownloadProgress)? onProgress,
   }) async {
     // 0. Index lisible : un index corrompu **refuse** le téléchargement
     //    (échec typé) plutôt que d'être reparsé à vide — sinon les autres
@@ -121,7 +123,9 @@ class LocalDownloadRepository implements DownloadRepository {
       sourceConsulted = true;
     }
 
-    // 3. Tentatives bornées, dans l'ordre de la politique (au plus 2).
+    // 3. Tentatives bornées, dans l'ordre de la politique (au plus 2). Une
+    //    annulation est **définitive** : le repli de qualité ne relance pas
+    //    un transfert que l'utilisateur vient d'arrêter.
     final attempts = _attemptsFor(candidates, quality);
     if (attempts.isEmpty) {
       return const Err<DownloadedTrack, Failure>(
@@ -131,9 +135,15 @@ class LocalDownloadRepository implements DownloadRepository {
     Failure? firstFailure;
     for (var i = 0; i < attempts.length; i++) {
       final stream = attempts[i];
-      final attempt = await _transfer(song, stream);
+      final attempt = await _transfer(
+        song,
+        stream,
+        cancelToken: cancelToken,
+        onProgress: onProgress,
+      );
       final attemptFailure = attempt.when(ok: (_) => null, err: (f) => f);
       if (attemptFailure == null) return attempt;
+      if (_isCancelled(attemptFailure, cancelToken)) return attempt;
       firstFailure ??= attemptFailure;
 
       // Repli tardif : la cible 320 a raté et la gamme n'était pas connue →
@@ -218,16 +228,73 @@ class LocalDownloadRepository implements DownloadRepository {
       ? error
       : const DownloadFailure(DownloadFailureReason.unknown);
 
+  /// Une demande d'annulation fait foi : le drapeau du jeton prime sur
+  /// l'échec renvoyé (même après un repli de qualité entamé).
+  /// Corps du transfert interrompu dès la demande d'annulation — **même
+  /// pendant l'attente** d'un chunk qui n'en finit pas d'arriver (pulse de
+  /// 50 ms) : le `await for` seul ne verrait une annulation qu'au prochain
+  /// chunk, ce qui laisserait le transfert bloqué indéfiniment. Après
+  /// interruption, le `.part` est nettoyé par le `finally` de [_transfer].
+  Stream<List<int>> _interruptible(
+    Stream<List<int>> source,
+    DownloadCancelToken? cancelToken,
+  ) {
+    if (cancelToken == null) return source.timeout(timeout);
+    late StreamController<List<int>> controller;
+    late StreamSubscription<List<int>> sourceSub;
+    Timer? pulse;
+    controller = StreamController<List<int>>(
+      onListen: () {
+        sourceSub = source
+            .timeout(timeout)
+            .listen(
+              controller.add,
+              onError: controller.addError,
+              onDone: controller.close,
+            );
+        pulse = Timer.periodic(const Duration(milliseconds: 50), (_) {
+          if (cancelToken.isCancelled) {
+            pulse?.cancel();
+            // Clôture du flux : le `await for` de [_transfer] s'achève sans
+            // chunk supplémentaire, l'annulation est ensuite traitée là.
+            controller.close();
+          }
+        });
+      },
+      // Fin du transfert (fait ou abandon du `await for`) : le pulse et le
+      // sous-abonnement source sont libérés entièrement.
+      onCancel: () {
+        pulse?.cancel();
+        // Abandon de la source sans attendre la fin de son propre abandon :
+        // un flux sans fin (découpe réseau morte) n'a pas de complétion
+        // d'annulation à attendre — le nettoyage du `.part` du `finally` de
+        // [_transfer] n'en dépend pas.
+        sourceSub.cancel();
+      },
+    );
+    return controller.stream;
+  }
+
+  bool _isCancelled(Failure failure, DownloadCancelToken? cancelToken) =>
+      (cancelToken?.isCancelled ?? false) ||
+      (failure is DownloadFailure &&
+          failure.reason == DownloadFailureReason.cancelled);
+
   /// Transfert **unique** de [stream] vers le fichier de [song] : un GET
-  /// borné, écriture dans `.part`, publication par renommage, index à jour.
+  /// streamé borné, écriture dans `.part` par chunks, progression réelle
+  /// (`Content-Length` quand la source la publie), publication par
+  /// renommage, index à jour.
   ///
   /// Aucun fichier n'existe à l'entrée : le fichier final n'apparaît qu'après
   /// un transfert complet (écriture atomique), et tout échec repart sans
-  /// laisser de partiel.
+  /// laisser de partiel. L'annulation est testée **entre** les chunks —
+  /// le dernier chunk écrit n'est jamais le début d'une publication.
   Future<Result<DownloadedTrack, Failure>> _transfer(
     Song song,
-    MediaStream stream,
-  ) async {
+    MediaStream stream, {
+    DownloadCancelToken? cancelToken,
+    void Function(DownloadProgress)? onProgress,
+  }) async {
     final finalPath = pathFor(song.id);
     final partFile = File('$finalPath.part');
     IOSink? sink;
@@ -245,19 +312,63 @@ class LocalDownloadRepository implements DownloadRepository {
       final response = await client
           .send(http.Request('GET', uri))
           .timeout(timeout);
+      if (cancelToken?.isCancelled ?? false) {
+        await _discardQuietly(response);
+        return const Err<DownloadedTrack, Failure>(
+          DownloadFailure(DownloadFailureReason.cancelled),
+        );
+      }
       if (response.statusCode < 200 || response.statusCode > 299) {
         await _discardQuietly(response);
         return Err<DownloadedTrack, Failure>(HttpFailure(response.statusCode));
       }
+
+      // Total fiable : `Content-Length` quand la source le publie. Sans
+      // total, la progression porte les octets seuls (`totalBytes: null`).
+      final totalBytes =
+          response.contentLength ??
+          _intHeader(response.headers['content-length']);
 
       if (!directory.existsSync()) {
         directory.createSync(recursive: true);
       }
 
       // Écriture dans `.part` : ni le fichier final ni l'index ne sont
-      // touchés tant que le corps n'est pas intégralement reçu.
+      // touchés tant que le corps n'est pas intégralement reçu. Chaque
+      // chunk est écrit puis publié en progression, et l'annulation est
+      // testée **entre** deux chunks — un chunk reçu n'est jamais coupé.
       sink = partFile.openWrite();
-      await sink.addStream(response.stream.timeout(timeout));
+      var received = 0;
+      var lastReported = -1;
+      await for (final chunk in _interruptible(response.stream, cancelToken)) {
+        if (cancelToken?.isCancelled ?? false) {
+          return const Err<DownloadedTrack, Failure>(
+            DownloadFailure(DownloadFailureReason.cancelled),
+          );
+        }
+        sink.add(chunk);
+        received += chunk.length;
+        if (onProgress != null && received > 0 && received != lastReported) {
+          lastReported = received;
+          onProgress(
+            DownloadProgress(receivedBytes: received, totalBytes: totalBytes),
+          );
+        }
+      }
+      // Dernier état de progression : certifié complet (100 % quand un
+      // total était connu) — publié une seule fois, sans doublon d'octets.
+      if (cancelToken?.isCancelled ?? false) {
+        // Annulation intervenue pendant l'attente : le flux a été clôturé
+        // par [_interruptible] — rien n'est publié, jamais un partiel.
+        return const Err<DownloadedTrack, Failure>(
+          DownloadFailure(DownloadFailureReason.cancelled),
+        );
+      }
+      if (onProgress != null && received != lastReported) {
+        onProgress(
+          DownloadProgress(receivedBytes: received, totalBytes: totalBytes),
+        );
+      }
       await sink.flush();
       await sink.close();
       sink = null;
@@ -480,6 +591,12 @@ class LocalDownloadRepository implements DownloadRepository {
     } catch (_) {
       // Corps lui-même défaillant : l'échec HTTP retenu fait foi.
     }
+  }
+
+  /// `Content-Length` transporté en en-tête texte → entier, ou `null`.
+  int? _intHeader(String? raw) {
+    if (raw == null) return null;
+    return int.tryParse(raw.trim());
   }
 
   /// Suppression best-effort (nettoyage déjà en cours d'un échec).

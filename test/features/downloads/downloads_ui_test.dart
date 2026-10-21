@@ -75,7 +75,7 @@ void main() {
         // test contrôle la libération.
         var release = false;
         final repository = FakeDownloadRepository()
-          ..onDownloadAsync = (song) async {
+          ..onDownloadAsync = (song, {cancelToken, onProgress}) async {
             while (!release) {
               await Future<void>.delayed(Duration.zero);
             }

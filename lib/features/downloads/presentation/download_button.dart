@@ -66,6 +66,17 @@ class DownloadButton extends ConsumerWidget {
         onPressed: null,
         tokens: tokens,
       ),
+      SongDownloadStatus.queued => _DownloadAction(
+        buttonKey: const Key('download-button'),
+        semanticsKey: const Key('download-button-semantics'),
+        label: 'En attente…',
+        tooltip: 'Téléchargement de ${song.title} en file d\'attente',
+        icon: Icons.schedule,
+        // En attente dans la file : la cible est neutralisée, la file
+        // séquentielle déclenchera seule le transfert.
+        onPressed: null,
+        tokens: tokens,
+      ),
       SongDownloadStatus.downloaded => Row(
         mainAxisSize: MainAxisSize.min,
         children: [

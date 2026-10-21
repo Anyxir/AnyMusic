@@ -10,6 +10,7 @@ import 'package:anymusic/data/local/connection.dart';
 import 'package:anymusic/data/remote/listenfree_api_client.dart';
 import 'package:anymusic/data/repositories/music_catalog_repository_impl.dart';
 import 'package:anymusic/data/repositories/stream_resolver_impl.dart';
+import 'package:anymusic/features/downloads/lifecycle/auto_download_listener.dart';
 import 'package:anymusic/features/player/player_controller.dart';
 import 'package:anymusic/features/search/search_controller.dart';
 import 'package:anymusic/core/theme/glass_theme.dart';
@@ -19,6 +20,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:http/http.dart' as http;
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
+import 'package:path_provider/path_provider.dart';
 
 /// Point d'entrée : composition des dépendances + scope de providers +
 /// routeur unique + thème Liquid Glass.
@@ -70,7 +72,7 @@ Future<void> main() async {
   ensureMediaKitInitialized();
   final httpClient = http.Client();
   final apiClient = ListenFreeApiClient(client: httpClient);
-  final storageDirectory = productionStorageDirectory();
+  final storageDirectory = await productionStorageDirectory();
   final downloads = buildDownloadWiring(
     apiClient: apiClient,
     networkResolver: ListenFreeStreamResolver(apiClient),
@@ -107,7 +109,9 @@ Future<void> main() async {
             return engine;
           }),
         ],
-        child: const SyncInitializer(child: AnymusicApp(showSplash: true)),
+        child: AutoDownloadListener(
+          child: const SyncInitializer(child: AnymusicApp(showSplash: true)),
+        ),
       ),
     ),
   );
@@ -115,22 +119,28 @@ Future<void> main() async {
 
 /// Dossier de stockage de l'application : fichiers téléchargés
 /// (`downloads.json` + `.mp4`) et base SQLite (`anymusic.db`), au même
-/// endroit pour un seul dossier à sauvegarder.
+/// endroit pour un seul dossier à sauvegarder — **espace privé de
+/// l'application** (refonte 2026-10-20, §6) : jamais le stockage public,
+/// jamais MediaStore.
 ///
-/// Sans dépendance supplémentaire (tâche 7 : « aucune dépendance nouvelle »)
-/// et sans toucher `lib/data/` : `%LOCALAPPDATA%\AnyMusic` sous Windows —
-/// emplacement par utilisateur conçu pour les données d'application — avec
-/// repli sur le répertoire courant sur les autres plateformes (perimètre v0
-/// Windows ; Android est reporté). Créé ici, au montage, de façon
-/// idempotente : `fileConnection` et le dépôt de téléchargements l'attendent
-/// ouvert.
-Directory productionStorageDirectory() {
-  final localAppData = Platform.environment['LOCALAPPDATA'];
-  final base = (localAppData == null || localAppData.isEmpty)
-      ? Directory.current
-      : Directory(localAppData);
-  final directory = Directory('${base.path}${Platform.pathSeparator}AnyMusic');
-  directory.createSync(recursive: true);
+/// endroits possibles selon l'hôte, via `path_provider` :
+/// - Android → `/data/user/0/<package>/files/AnyMusic` (app-privé, invisible
+///   du gestionnaire de fichiers et des autres apps, aucune permission de
+///   stockage) ;
+/// - Windows → dossier de support de l'application (`%APPDATA%`), sous-dossier
+///   `AnyMusic` ;
+/// - repli (tests, hôte sans plugin) : `%LOCALAPPDATA%\AnyMusic`, puis le
+///   répertoire courant.
+///
+/// Créé au montage, de façon idempotente : `fileConnection` et le dépôt de
+/// téléchargements l'attendent ouvert. Les tests n'appellent **pas** cette
+/// fonction : ils injectent un dossier temporaire (inchangé).
+Future<Directory> productionStorageDirectory() async {
+  final support = await getApplicationSupportDirectory();
+  final directory = Directory(
+    '${support.path}${Platform.pathSeparator}AnyMusic',
+  );
+  if (!directory.existsSync()) directory.createSync(recursive: true);
   return directory;
 }
 
