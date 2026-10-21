@@ -1,0 +1,122 @@
+/// Tuile morceau commune (spec refonte §5, tâche 5) — LE composant de
+/// ligne de toutes les listes l'application (recherche, playlists, fiche
+/// d'artiste, bibliothèque, téléchargements), réutilisé par le lecteur.
+///
+/// Réglages imposés :
+/// - ligne **opaque** : le verre est réservé au chrome et aux surfaces de
+///   section (spec §4) — aucun verrier ici, jamais de backdrop blur ;
+/// - pochette [SongCover] (56 px jeton), titre sur une ligne — ellipsis
+///   autorisé UNIQUEMENT sur le titre —, [SongMetadataLine], durée à
+///   droite (omise si la source ne la donne pas) ;
+/// - [onTap] = lecture : [InkWell] sous `Material(type: transparency)`,
+///   cible ≥ 44 px (jeton), sémantique « Lire X de Y » ;
+/// - [showDownload] → un [DownloadButton] compact dans la zone d'actions ;
+///   [trailing] reprend la tuile telle quelle (cœur, menu, …).
+///
+/// Aucun Scaffold, aucune couleur ou taille en dur : uniquement les
+/// jetons [AnymusicTokens] et le thème texte.
+library;
+
+import 'package:anymusic/core/theme/app_tokens.dart';
+import 'package:anymusic/domain/models/song.dart';
+import 'package:anymusic/features/downloads/presentation/download_button.dart';
+import 'package:anymusic/shared/widgets/song_cover.dart';
+import 'package:anymusic/shared/widgets/song_metadata_line.dart';
+import 'package:flutter/material.dart';
+
+/// Ligne de lecture commune aux listes et au lecteur.
+class SongTile extends StatelessWidget {
+  const SongTile({
+    super.key,
+    required this.song,
+    this.onPlay,
+    this.trailing,
+    this.showDownload = false,
+  });
+
+  /// Le morceau affiché et téléchargé (aspect du disque dans le bouton).
+  final Song song;
+
+  /// Lecture déclanchée à l'appui de la ligne ; `null` → cible inerte
+  /// (depuis un dépôt vide par ex., un état désactivé reste explicite).
+  final VoidCallback? onPlay;
+
+  /// Zone d'actions optionnelle, rendue après le bouton de téléchargement.
+  final Widget? trailing;
+
+  /// Intègre le [DownloadButton] compact dans la zone d'actions.
+  final bool showDownload;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = AnymusicTokens.of(context);
+    final textTheme = Theme.of(context).textTheme;
+    // « Lire X de Y » — Y existant seulement si l'artiste est connu : le
+    // libellé profitable reflète la donnée, jamais une invention.
+    final playLabel = song.artists.isEmpty
+        ? 'Lire ${song.title}'
+        : 'Lire ${song.title} de ${song.artists.join(', ')}';
+
+    return Semantics(
+      key: const Key('song-tile-semantics'),
+      button: true,
+      label: playLabel,
+      child: ConstrainedBox(
+        constraints: BoxConstraints(minHeight: tokens.size44),
+        child: Material(
+          type: MaterialType.transparency,
+          child: InkWell(
+            key: const Key('song-tile'),
+            onTap: onPlay,
+            child: Padding(
+              padding: EdgeInsets.symmetric(vertical: tokens.spaceXs),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children: [
+                  SongCover(url: song.coverUrl),
+                  SizedBox(width: tokens.spaceSm),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          song.title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          // Seule ellipsis autorisée du kit : le titre, à
+                          // lui seul, au moins une ligne au complet.
+                          style: textTheme.titleMedium?.copyWith(
+                            color: tokens.textPrimary,
+                          ),
+                        ),
+                        SongMetadataLine(song: song, showDuration: false),
+                      ],
+                    ),
+                  ),
+                  if (song.durationSeconds != null) ...[
+                    SizedBox(width: tokens.spaceXs),
+                    Text(
+                      formatSongDuration(song.durationSeconds!),
+                      style: textTheme.bodyMedium?.copyWith(
+                        color: tokens.textSecondary,
+                      ),
+                    ),
+                  ],
+                  if (showDownload) ...[
+                    SizedBox(width: tokens.spaceXs),
+                    DownloadButton(song: song, compact: true),
+                  ],
+                  if (trailing != null) ...[
+                    SizedBox(width: tokens.spaceXs),
+                    trailing!,
+                  ],
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}

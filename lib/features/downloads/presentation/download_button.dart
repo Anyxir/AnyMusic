@@ -1,14 +1,19 @@
-/// Bouton de téléchargement par morceau (Phase D, tâche 4 — décision
-/// commanditaire : « un bouton Télécharger par morceau »).
+/// Bouton de téléchargement par morceau (tâche 5 — refonte 2026-10-20, §6
+/// UI). Cinq états explicites pilotés par [downloadsControllerProvider] :
 ///
-/// Consomme [downloadsControllerProvider] : les quatre états explicites
-/// (idle / téléchargement / succès / échec) pilotent quatre rendus
-/// distincts — jamais d'invention intermédiaire, jamais la couleur comme
-/// seul signal (chaque état porte un texte **et** une icône distincte).
+/// - `idle` → « Télécharger » (armé) ;
+/// - `queued` → « En attente » (file downloadAll, cible neutralisée) ;
+/// - `downloading` → barre de progression + pourcentage « 42 % » + annulation
+///   44 px (« Annuler le téléchargement de X ») — progression lue via
+///   `select` (jamais de rebuild global à chaque chunk, spec §10) ;
+/// - `downloaded` → « Téléchargé » + suppression optionnelle ([showRemove]) ;
+/// - `failed` → message lisible ([downloadErrorMessage]) + réessayer.
 ///
-/// Sémantique et cibles : rôle `button` avec libellé « action + morceau »,
-/// cible ≥ 44 px mesurée par les tests widget à 360, 800 et 1440 px. Aucune
-/// animation ajoutée : sous `disableAnimations` le rendu est identique.
+/// Jamais la couleur seule : chaque état porte un texte **et** une icône
+/// distincts. Jamais de verre (lignes de listes interdites de verre, §4).
+/// Densité standard + `minimumSize` : sous Windows la densité compacte
+/// rabaisserait un plancher 44 px à 36 px mesurés (mesuré en rouge) — le
+/// même pattern que toutes les cibles desktop de l'app.
 library;
 
 import 'package:anymusic/core/theme/app_tokens.dart';
@@ -20,12 +25,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 /// Bouton de téléchargement du morceau [song].
 class DownloadButton extends ConsumerWidget {
-  /// Le bouton de [song] ; [showRemove] ajoute l'affordance de suppression
-  /// dans l'état « Téléchargé » (écran de gestion, cartes de bibliothèque).
   const DownloadButton({
     super.key,
     required this.song,
     this.showRemove = false,
+    this.compact = false,
   });
 
   /// Morceau ciblé — identifié par son [Song.id], jamais par le titre.
@@ -33,6 +37,12 @@ class DownloadButton extends ConsumerWidget {
 
   /// Affiche le bouton de suppression dans l'état téléchargé.
   final bool showRemove;
+
+  /// Rendu compact : libellés et cible inchangés (texte + icône à chaque
+  /// état, plancher ≥ 44 px), remplissage interne réduit seulement — la
+  /// tuile [SongTile] héberge des actions plus denses que l'écran de
+  /// gestion.
+  final bool compact;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -44,38 +54,35 @@ class DownloadButton extends ConsumerWidget {
       downloadsControllerProvider.select((s) => s.errorOf(song.id)),
     );
 
+    final action = (
+      buttonKey: const Key('download-button'),
+      semanticsKey: const Key('download-button-semantics'),
+    );
+
     return switch (status) {
       SongDownloadStatus.idle => _DownloadAction(
-        buttonKey: const Key('download-button'),
-        semanticsKey: const Key('download-button-semantics'),
+        buttonKey: action.buttonKey,
+        semanticsKey: action.semanticsKey,
         label: 'Télécharger',
         tooltip: 'Télécharger ${song.title}',
         icon: Icons.download_outlined,
         onPressed: () =>
             ref.read(downloadsControllerProvider.notifier).downloadSong(song),
         tokens: tokens,
+        compact: compact,
       ),
-      SongDownloadStatus.downloading => _DownloadAction(
-        buttonKey: const Key('download-button'),
-        semanticsKey: const Key('download-button-semantics'),
-        label: 'Téléchargement…',
-        tooltip: 'Téléchargement de ${song.title} en cours',
-        icon: Icons.downloading,
-        // Transfert en cours : la cible est neutralisée, jamais relancée
-        // par un second appui.
-        onPressed: null,
-        tokens: tokens,
-      ),
+      SongDownloadStatus.downloading => _DownloadingArea(song: song),
       SongDownloadStatus.queued => _DownloadAction(
-        buttonKey: const Key('download-button'),
-        semanticsKey: const Key('download-button-semantics'),
-        label: 'En attente…',
+        buttonKey: action.buttonKey,
+        semanticsKey: action.semanticsKey,
+        label: 'En attente',
         tooltip: 'Téléchargement de ${song.title} en file d\'attente',
         icon: Icons.schedule,
         // En attente dans la file : la cible est neutralisée, la file
         // séquentielle déclenchera seule le transfert.
         onPressed: null,
         tokens: tokens,
+        compact: compact,
       ),
       SongDownloadStatus.downloaded => Row(
         mainAxisSize: MainAxisSize.min,
@@ -95,7 +102,7 @@ class DownloadButton extends ConsumerWidget {
                 tooltip: 'Supprimer le téléchargement',
                 style: IconButton.styleFrom(
                   // Plancher ≥ 44 px sous Windows (densité compacte).
-                  minimumSize: const Size(44, 44),
+                  minimumSize: Size.square(tokens.size44),
                   visualDensity: VisualDensity.standard,
                 ),
                 onPressed: () => ref
@@ -108,14 +115,15 @@ class DownloadButton extends ConsumerWidget {
         ],
       ),
       SongDownloadStatus.failed => _DownloadAction(
-        buttonKey: const Key('download-button'),
-        semanticsKey: const Key('download-button-semantics'),
+        buttonKey: action.buttonKey,
+        semanticsKey: action.semanticsKey,
         label: failure == null ? 'Réessayer' : 'Réessayer le téléchargement',
         tooltip: 'Réessayer le téléchargement de ${song.title}',
         icon: Icons.refresh,
         onPressed: () =>
             ref.read(downloadsControllerProvider.notifier).downloadSong(song),
         tokens: tokens,
+        compact: compact,
         // Le message lisible accompagne toujours l'état « échec » : la
         // couleur n'est jamais le seul porteur de la défaillance.
         trailing: failure == null
@@ -134,6 +142,72 @@ class DownloadButton extends ConsumerWidget {
   }
 }
 
+/// Zone `downloading` : barre de progression + pourcentage + annulation.
+///
+/// La progression est lue par `select` sur le contrôleur : un rebuild se
+/// produit seulement quand la progression **de ce morceau** change (au
+/// changement de pourcent ou par delta ≥ 256 Ko) — jamais à chaque chunk.
+/// Sans `Content-Length`, la barre est indéterminée (jamais de pourcentage
+/// inventé) et les octets publiés restent la seule vérité.
+class _DownloadingArea extends ConsumerWidget {
+  const _DownloadingArea({required this.song});
+
+  final Song song;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final tokens = AnymusicTokens.of(context);
+    final progress = ref.watch(
+      downloadsControllerProvider.select((s) => s.progressOf(song.id)),
+    );
+    final fraction = progress?.fraction;
+    final percent = fraction == null ? null : (fraction * 100).floor();
+
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        SizedBox(
+          // Largeur dérivée de la cible (3 cibles de suite) : calibrée au
+          // jeton, jamais une constante locale de ce fichier.
+          width: tokens.size44 * 3,
+          child: LinearProgressIndicator(
+            key: const Key('download-progress-bar'),
+            value: fraction,
+            minHeight: 6,
+          ),
+        ),
+        if (percent != null) ...[
+          SizedBox(width: tokens.spaceXs),
+          Text(
+            '$percent %',
+            key: const Key('download-progress-percent'),
+            style: Theme.of(context).textTheme.bodyMedium
+                ?.copyWith(color: tokens.textSecondary),
+          ),
+        ],
+        SizedBox(width: tokens.spaceXs),
+        Semantics(
+          key: const Key('download-cancel-semantics'),
+          button: true,
+          label: 'Annuler le téléchargement de ${song.title}',
+          child: IconButton(
+            key: const Key('download-cancel'),
+            tooltip: 'Annuler le téléchargement',
+            style: IconButton.styleFrom(
+              minimumSize: Size.square(tokens.size44),
+              visualDensity: VisualDensity.standard,
+            ),
+            onPressed: () => ref
+                .read(downloadsControllerProvider.notifier)
+                .cancelDownload(song.id),
+            icon: const Icon(Icons.close_outlined),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
 /// Cible interactive commune aux états armés : rôle `button` explicite,
 /// libellé non réduit à une icône, plancher de cible ≥ 44 px par
 /// `minimumSize`.
@@ -146,6 +220,7 @@ class _DownloadAction extends StatelessWidget {
     required this.icon,
     required this.onPressed,
     required this.tokens,
+    this.compact = false,
     this.trailing,
   });
 
@@ -157,6 +232,7 @@ class _DownloadAction extends StatelessWidget {
   final IconData icon;
   final VoidCallback? onPressed;
   final AnymusicTokens tokens;
+  final bool compact;
   final Widget? trailing;
 
   @override
@@ -174,13 +250,19 @@ class _DownloadAction extends StatelessWidget {
               key: buttonKey,
               onPressed: onPressed,
               style: TextButton.styleFrom(
-                minimumSize: const Size(44, 44),
+                minimumSize: Size(tokens.size44, tokens.size44),
                 // Plancher de cible : sous Windows la densité compacte
                 // (−8 px) rabaisserait un simple `minimumSize` à 36 px
                 // (mesuré en rouge, relecture T5) — la densité standard
                 // accompagne donc le plancher, comme en playlists.
                 visualDensity: VisualDensity.standard,
                 foregroundColor: tokens.goldAccent,
+                // Compact : même libellé et même plancher de cible, moins
+                // de remplissage — la tuile morceau héberge des actions
+                // plus denses que l'écran de gestion.
+                padding: compact
+                    ? EdgeInsets.symmetric(horizontal: tokens.spaceXs)
+                    : EdgeInsets.all(tokens.spaceSm),
               ),
               child: Row(
                 mainAxisSize: MainAxisSize.min,

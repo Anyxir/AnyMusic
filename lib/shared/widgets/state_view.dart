@@ -19,7 +19,8 @@ class StateView extends StatelessWidget {
       title = null,
       message = null,
       action = null,
-      actionLabel = null;
+      actionLabel = null,
+      artwork = null;
 
   /// État vide : titre, message optionnel, action optionnelle.
   const StateView.empty({
@@ -28,6 +29,7 @@ class StateView extends StatelessWidget {
     this.message,
     this.action,
     this.actionLabel,
+    this.artwork,
   }) : assert(
          action == null || actionLabel != null,
          'StateView.empty : actionLabel est requis dès que action est fourni.',
@@ -41,6 +43,7 @@ class StateView extends StatelessWidget {
     super.key,
     required this.message,
     VoidCallback? onRetry,
+    this.artwork,
   }) : _kind = _StateViewKind.error,
        label = null,
        title = null,
@@ -61,6 +64,11 @@ class StateView extends StatelessWidget {
 
   /// Libellé de [action] ; obligatoire avec une action dans l'état vide.
   final String? actionLabel;
+
+  /// Artwork au-dessus du titre (vide/erreur) — logo discret des états
+  /// vides (spec §9). `null` → aucun changement de comportement par
+  /// défaut, ordre de rendu inchangé.
+  final Widget? artwork;
 
   /// Seule copie écrite en dur du composant : libellé de repli du bouton de
   /// nouvelle tentative, en français comme le reste de l'app (« Réessayer »,
@@ -139,6 +147,7 @@ class StateView extends StatelessWidget {
       key: const ValueKey<_StateViewKind>(_StateViewKind.empty),
       mainAxisSize: MainAxisSize.min,
       children: [
+        if (artwork != null) ...[artwork!, SizedBox(height: tokens.spaceLg)],
         Text(
           title!,
           style: textTheme.titleLarge?.copyWith(color: tokens.textPrimary),
@@ -163,6 +172,7 @@ class StateView extends StatelessWidget {
       key: const ValueKey<_StateViewKind>(_StateViewKind.error),
       mainAxisSize: MainAxisSize.min,
       children: [
+        if (artwork != null) ...[artwork!, SizedBox(height: tokens.spaceLg)],
         Text(
           message!,
           style: textTheme.bodyLarge?.copyWith(color: tokens.errorColor),

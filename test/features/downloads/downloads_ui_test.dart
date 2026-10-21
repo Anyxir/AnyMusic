@@ -1,12 +1,15 @@
-// Tests widget de la feature téléchargements (Phase D, tâche 4 — exigence 6) :
-// bouton par morceau (états idle / téléchargement / succès / échec, cible
-// ≥ 44 px, sémantique) et écran de gestion (liste, suppression, espace
-// utilisé, état vide explicite). Largeurs 360 / 800 / 1440 px sans
-// débordement, `disableAnimations` honoré, jetons du design system seule
-// source de style.
+// Tests widget de la feature téléchargements (Phase D, tâche 4 + T5 refonte
+// 2026-10-20) : bouton par morceau (cinq états : idle / téléchargement avec
+// barre + pourcentage + annulation / file queued / succès avec suppression /
+// échec avec message lisible, cible ≥ 44 px, sémantique) et écran de gestion
+// (liste, suppression, espace utilisé, état vide explicite). Largeurs
+// 360 / 800 / 1440 px sans débordement, `disableAnimations` honoré, jetons du
+// design system seule source de style.
 //
 // Montage = production : vrai thème AnyMusic, dépôt surchargé par un faux
 // (aucun fichier réel, aucun réseau).
+import 'dart:async';
+
 import 'package:anymusic/core/errors/failures.dart';
 import 'package:anymusic/core/errors/result.dart';
 import 'package:anymusic/domain/models/song.dart';
@@ -21,7 +24,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import '../../helpers/app.dart';
 import '../downloads/downloads_controller_test.dart'
-    show FakeDownloadRepository, kTrack;
+    show FakeDownloadRepository, kSongB, kTrack;
 
 const Song kSong = Song(
   id: 'WQhKX4KX',
@@ -69,7 +72,7 @@ void main() {
     );
 
     testWidgets(
-      'tap : téléchargement lancé, état downloading affiché puis succès',
+      'tap : état downloading explicite (barre + annulation), puis succès',
       (t) async {
         // Dépôt dont le téléchargement ne se termine jamais tout seul : le
         // test contrôle la libération.
@@ -88,18 +91,31 @@ void main() {
         await t.tap(find.byKey(const Key('download-button')));
         await t.pump();
 
+        // Aucun Content-Length publié : barre indéterminée + annulation, et
+        // l'ancien bouton a disparu — jamais deux cibles superposées.
         expect(
-          find.text('Téléchargement…'),
+          find.byKey(const Key('download-progress-bar')),
           findsOneWidget,
-          reason: 'état downloading explicite',
-        );
-        final button = t.widget<TextButton>(
-          find.byKey(const Key('download-button')),
+          reason: 'barre de progression de l’état downloading',
         );
         expect(
-          button.onPressed,
-          isNull,
-          reason: 'bouton neutralisé pendant le transfert',
+          find.byKey(const Key('download-cancel')),
+          findsOneWidget,
+          reason: 'annulation toujours disponible pendant le transfert',
+        );
+        expect(
+          find.byKey(const Key('download-button')),
+          findsNothing,
+          reason: 'l’ancienne cible « Télécharger » n’est plus affichée',
+        );
+        final cancelSemantics = t.getSemantics(
+          find.byKey(const Key('download-cancel-semantics')),
+        );
+        expect(cancelSemantics.flagsCollection.isButton, isTrue);
+        expect(
+          cancelSemantics.label,
+          'Annuler le téléchargement de Skyfall',
+          reason: 'libellé = action + morceau (jamais la couleur seule)',
         );
 
         release = true;
@@ -115,6 +131,119 @@ void main() {
         expect(t.takeException(), isNull);
       },
     );
+
+    testWidgets(
+      'progression réelle : « 42 % » et barre calée sur la fraction',
+      (t) async {
+        final gate = Completer<void>();
+        final repository = FakeDownloadRepository()
+          ..onDownloadAsync = (song, {cancelToken, onProgress}) async {
+            // Progression lue via select : la publication passe par le
+            // contrôleur (throttle), l'UI n'invente jamais un pourcentage.
+            onProgress?.call(
+              const DownloadProgress(receivedBytes: 420, totalBytes: 1000),
+            );
+            await gate.future;
+            return const Ok<DownloadedTrack, Failure>(kTrack);
+          };
+        await t.pumpWidget(
+          _harness(repository, const DownloadButton(song: kSong)),
+        );
+
+        await t.tap(find.byKey(const Key('download-button')));
+        await t.pump();
+
+        expect(
+          find.text('42 %'),
+          findsOneWidget,
+          reason: 'pourcentage affiché (au changement de pourcent)',
+        );
+        expect(
+          t
+              .widget<LinearProgressIndicator>(
+                find.byKey(const Key('download-progress-bar')),
+              )
+              .value,
+          closeTo(0.42, 0.001),
+          reason: 'barre calée sur fraction reçue/total',
+        );
+
+        gate.complete();
+        await t.pumpAndSettle();
+        expect(find.text('Téléchargé'), findsOneWidget);
+        expect(t.takeException(), isNull);
+      },
+    );
+
+    testWidgets(
+      'annulation : appelle cancelDownload, retour à idle, jamais failed',
+      (t) async {
+        final repository = FakeDownloadRepository()
+          ..onDownloadAsync = (song, {cancelToken, onProgress}) async {
+            while (cancelToken?.isCancelled != true) {
+              await Future<void>.delayed(Duration.zero);
+            }
+            return const Err<DownloadedTrack, Failure>(
+              DownloadFailure(DownloadFailureReason.cancelled),
+            );
+          };
+        await t.pumpWidget(
+          _harness(repository, const DownloadButton(song: kSong)),
+        );
+
+        await t.tap(find.byKey(const Key('download-button')));
+        await t.pump();
+        expect(find.byKey(const Key('download-cancel')), findsOneWidget);
+
+        await t.tap(find.byKey(const Key('download-cancel')));
+        await t.pumpAndSettle();
+
+        expect(
+          find.text('Télécharger'),
+          findsOneWidget,
+          reason: 'une annulation remet à idle',
+        );
+        expect(
+          find.textContaining('annulé'),
+          findsNothing,
+          reason: 'aucun échec publié pour une annulation volontaire',
+        );
+        expect(repository.downloads, [kSong]);
+        expect(t.takeException(), isNull);
+      },
+    );
+
+    testWidgets('file : le morceau en queue affiche « En attente »', (t) async {
+      final gate = Completer<void>();
+      final repository = FakeDownloadRepository()
+        ..onDownloadAsync = (song, {cancelToken, onProgress}) async {
+          await gate.future;
+          return const Ok<DownloadedTrack, Failure>(kTrack);
+        };
+      await t.pumpWidget(
+        _harness(repository, const DownloadButton(song: kSongB)),
+      );
+      final container = ProviderScope.containerOf(
+        t.element(find.byType(DownloadButton)),
+      );
+
+      // File à deux morceaux : kSong transfert courrant, kSongB en queue.
+      // File à deux morceaux : kSong transfert courant, kSongB en queue.
+      container.read(downloadsControllerProvider.notifier).downloadAll([
+        kSong,
+        kSongB,
+      ]);
+      await t.pump();
+
+      expect(
+        find.text('En attente'),
+        findsOneWidget,
+        reason: 'état queued explicite',
+      );
+
+      gate.complete();
+      await t.pumpAndSettle();
+    });
 
     testWidgets('état downloaded : mention + suppression possible', (t) async {
       final repository = FakeDownloadRepository()..tracks = const [kTrack];
@@ -227,6 +356,43 @@ void main() {
           t.getSize(find.byKey(const Key('download-remove'))).shortestSide,
           greaterThanOrEqualTo(44),
           reason: 'suppression ≥ 44 px sous Windows',
+        );
+        expect(t.takeException(), isNull);
+      } finally {
+        debugDefaultTargetPlatformOverride = null;
+      }
+    });
+
+    testWidgets('sous Windows : annulation de l\'état downloading ≥ 44 px', (
+      t,
+    ) async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+      try {
+        final gated = FakeDownloadRepository()
+          ..onDownloadAsync = (song, {cancelToken, onProgress}) async {
+            while (cancelToken?.isCancelled != true) {
+              await Future<void>.delayed(Duration.zero);
+            }
+            return const Err<DownloadedTrack, Failure>(
+              DownloadFailure(DownloadFailureReason.cancelled),
+            );
+          };
+        await t.pumpWidget(_harness(gated, const DownloadButton(song: kSong)));
+        await t.tap(find.byKey(const Key('download-button')));
+        await t.pump();
+        expect(
+          t.getSize(find.byKey(const Key('download-cancel'))).shortestSide,
+          greaterThanOrEqualTo(44),
+          reason: 'annulation ≥ 44 px sous Windows (densité compacte)',
+        );
+
+        // Achève le transfert (annulation) : aucun timer ni future résiduel.
+        await t.tap(find.byKey(const Key('download-cancel')));
+        await t.pumpAndSettle();
+        expect(
+          find.text('Télécharger'),
+          findsOneWidget,
+          reason: 'annulation effective : retour à idle',
         );
         expect(t.takeException(), isNull);
       } finally {

@@ -29,6 +29,8 @@ class AnymusicTokens extends ThemeExtension<AnymusicTokens> {
     required this.spaceMd,
     required this.spaceLg,
     required this.spaceXl,
+    required this.size44,
+    required this.size56,
     required this.durationFast,
     required this.durationBase,
   });
@@ -56,6 +58,8 @@ class AnymusicTokens extends ThemeExtension<AnymusicTokens> {
     spaceMd: 16,
     spaceLg: 24,
     spaceXl: 32,
+    size44: 44,
+    size56: 56,
     durationFast: const Duration(milliseconds: 150),
     durationBase: const Duration(milliseconds: 250),
   );
@@ -127,6 +131,12 @@ class AnymusicTokens extends ThemeExtension<AnymusicTokens> {
   /// Espacement de page / respiration externe.
   final double spaceXl;
 
+  /// 44 px logiques — cible interactive minimale (spec §10 : cibles ≥ 44 px).
+  final double size44;
+
+  /// 56 px logiques — pochette d'une tuile morceau (spec §5 : pochette 56).
+  final double size56;
+
   /// Micro-interactions : pression, hover, bascule d'état (150 ms).
   final Duration durationFast;
 
@@ -153,6 +163,8 @@ class AnymusicTokens extends ThemeExtension<AnymusicTokens> {
     double? spaceMd,
     double? spaceLg,
     double? spaceXl,
+    double? size44,
+    double? size56,
     Duration? durationFast,
     Duration? durationBase,
   }) {
@@ -175,6 +187,8 @@ class AnymusicTokens extends ThemeExtension<AnymusicTokens> {
       spaceMd: spaceMd ?? this.spaceMd,
       spaceLg: spaceLg ?? this.spaceLg,
       spaceXl: spaceXl ?? this.spaceXl,
+      size44: size44 ?? this.size44,
+      size56: size56 ?? this.size56,
       durationFast: durationFast ?? this.durationFast,
       durationBase: durationBase ?? this.durationBase,
     );
@@ -206,6 +220,8 @@ class AnymusicTokens extends ThemeExtension<AnymusicTokens> {
       spaceMd: lerpDouble(spaceMd, other.spaceMd, t)!,
       spaceLg: lerpDouble(spaceLg, other.spaceLg, t)!,
       spaceXl: lerpDouble(spaceXl, other.spaceXl, t)!,
+      size44: lerpDouble(size44, other.size44, t)!,
+      size56: lerpDouble(size56, other.size56, t)!,
       // Pas de Duration.lerp en Dart : interpolation linéaire explicite.
       durationFast: durationFast + (other.durationFast - durationFast) * t,
       durationBase: durationBase + (other.durationBase - durationBase) * t,
@@ -235,11 +251,13 @@ class AnymusicTokens extends ThemeExtension<AnymusicTokens> {
           spaceMd == other.spaceMd &&
           spaceLg == other.spaceLg &&
           spaceXl == other.spaceXl &&
+          size44 == other.size44 &&
+          size56 == other.size56 &&
           durationFast == other.durationFast &&
           durationBase == other.durationBase;
 
   @override
-  int get hashCode => Object.hash(
+  int get hashCode => Object.hashAll(<Object>[
     backgroundDeep,
     surfaceGlass,
     surfaceSmoked,
@@ -258,7 +276,9 @@ class AnymusicTokens extends ThemeExtension<AnymusicTokens> {
     spaceMd,
     spaceLg,
     spaceXl,
+    size44,
+    size56,
     durationFast,
     durationBase,
-  );
+  ]);
 }
