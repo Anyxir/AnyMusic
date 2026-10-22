@@ -18,6 +18,7 @@ import 'package:anymusic/domain/repositories/download_repository.dart';
 import 'package:anymusic/features/downloads/downloads_controller.dart';
 import 'package:anymusic/features/downloads/presentation/download_button.dart';
 import 'package:anymusic/features/downloads/presentation/downloads_screen.dart';
+import 'package:anymusic/shared/widgets/song_tile.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -25,7 +26,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import '../../helpers/app.dart';
 import '../downloads/downloads_controller_test.dart'
-    show FakeDownloadRepository, kSongB, kTrack;
+    show FakeDownloadRepository, kSongB, kTrack, kTrackB;
 
 const Song kSong = Song(
   id: 'WQhKX4KX',
@@ -598,5 +599,148 @@ void main() {
         expect(t.takeException(), isNull, reason: 'aucun débordement');
       });
     }
+  });
+
+  group('file et honnêteté de l écran (refonte T8, étape D)', () {
+    /// Dépôt dont le premier transfert peut être **retenu** par le test —
+    /// la file est visible de façon déterministe (le reste du parcours est
+    /// fidèle : chaque morceau renvoie SA propre piste, jamais celle d'un
+    /// autre).
+    FakeDownloadRepository gatedRepository(Completer<void> gate) =>
+        FakeDownloadRepository()
+          ..onDownloadAsync = (song, {cancelToken, onProgress}) async {
+            await gate.future;
+            return song.id == kSong.id
+                ? Ok<DownloadedTrack, Failure>(kTrack)
+                : Ok<DownloadedTrack, Failure>(kTrackB);
+          };
+
+    testWidgets(
+      'file active : indicateur traités/demandés + annulation, sans liste '
+      'chargée',
+      (t) async {
+        final gate = Completer<void>();
+        await t.pumpWidget(
+          _harness(gatedRepository(gate), const DownloadsScreen()),
+        );
+        final container = ProviderScope.containerOf(
+          t.element(find.byType(DownloadsScreen)),
+        );
+        unawaited(
+          container.read(downloadsControllerProvider.notifier).downloadAll([
+            kSong,
+            kSongB,
+          ]),
+        );
+        await t.pump();
+
+        // Indicateur réel : traités / demandés, jamais de pourcentage
+        // inventé ; visible même quand le dépôt n'a rien publié.
+        expect(find.byKey(const Key('downloads-queue')), findsOneWidget);
+        expect(
+          t.widget<Text>(find.byKey(const Key('downloads-queue-status'))).data,
+          'File de téléchargement : 0 sur 2',
+        );
+
+        // Annulation : le transfert courant s'arrête, la file se lève,
+        // l'indicateur disparaît (jamais un indicateur résiduel).
+        await t.tap(find.byKey(const Key('downloads-queue-cancel')));
+        gate.complete();
+        await t.pumpAndSettle();
+        expect(
+          find.byKey(const Key('downloads-queue')),
+          findsNothing,
+          reason: 'file levée → indicateur disparu',
+        );
+        expect(t.takeException(), isNull);
+      },
+    );
+
+    testWidgets(
+      'annulation de la file : rôle button et cible ≥ 44 px sous Windows',
+      (t) async {
+        debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+        try {
+          final gate = Completer<void>();
+          await t.pumpWidget(
+            _harness(gatedRepository(gate), const DownloadsScreen()),
+          );
+          final container = ProviderScope.containerOf(
+            t.element(find.byType(DownloadsScreen)),
+          );
+          unawaited(
+            container.read(downloadsControllerProvider.notifier).downloadAll([
+              kSong,
+              kSongB,
+            ]),
+          );
+          await t.pump();
+
+          final semantics = t.getSemantics(
+            find.byKey(const Key('downloads-queue-cancel-semantics')),
+          );
+          expect(
+            semantics.flagsCollection.isButton,
+            isTrue,
+            reason: 'rôle button',
+          );
+          expect(
+            t
+                .getSize(find.byKey(const Key('downloads-queue-cancel')))
+                .shortestSide,
+            greaterThanOrEqualTo(44),
+            reason: 'cible d annulation ≥ 44 px sous Windows',
+          );
+
+          gate.complete();
+          await t.pumpAndSettle();
+          expect(t.takeException(), isNull);
+        } finally {
+          debugDefaultTargetPlatformOverride = null;
+        }
+      },
+    );
+
+    testWidgets(
+      'tuiles de gestion : SongTile complète, qualité · taille, note de '
+      'stockage privé',
+      (t) async {
+        final repository = FakeDownloadRepository()..tracks = const [kTrack];
+        await t.pumpWidget(_harness(repository, const DownloadsScreen()));
+        final container = ProviderScope.containerOf(
+          t.element(find.byType(DownloadsScreen)),
+        );
+        await container.read(downloadsControllerProvider.notifier).load();
+        await t.pump();
+
+        // La tuile commune porte pochette (repli), métadonnées et durée —
+        // jamais un tile fait main.
+        final item = find.byKey(const Key('downloads-item'));
+        expect(item, findsOneWidget);
+        expect(
+          find.descendant(
+            of: item,
+            matching: find.byKey(const Key('song-tile')),
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(of: item, matching: find.byType(SongTile)),
+          findsOneWidget,
+        );
+        // Qualité · taille réelle du disque, jamais réinventée.
+        final tileContent = t.widget<Text>(
+          find.descendant(of: item, matching: find.textContaining('320kbps')),
+        );
+        expect(tileContent.data, contains('4 ko'));
+        // Note de stockage privé : l'écran se l'affiche, jamais un
+        // disclaimer fantôme.
+        expect(
+          t.widget<Text>(find.byKey(const Key('downloads-private-note'))).data,
+          'Les fichiers restent dans l’espace privé de l’application.',
+        );
+        expect(t.takeException(), isNull);
+      },
+    );
   });
 }

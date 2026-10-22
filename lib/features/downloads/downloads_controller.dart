@@ -187,6 +187,11 @@ class DownloadsState {
   /// (et, en `downloading`, tant qu'aucun chunk n'a été reçu).
   DownloadProgress? progressOf(String id) => _perSong[id]?.progress;
 
+  /// Vue lecture seule des états par morceau publiés explicitement —
+  /// l'écouteur racine des notifications y détecte les transitions
+  /// `downloading → downloaded | failed` (jamais le disque seul).
+  Map<String, SongDownloadState> get songStates => Map.unmodifiable(_perSong);
+
   /// Copie immuable ; les champs omis sont conservés.
   DownloadsState copyWith({
     List<DownloadedTrack>? tracks,

@@ -84,6 +84,20 @@ class PlaylistEntries extends Table {
   /// URL de la pochette si connue.
   TextColumn get coverUrl => text().nullable()();
 
+  /// Année de sortie du morceau au moment de l'ajout (métadonnée **réelle**
+  /// portée du catalogue / de l'index téléchargements, jamais dérivée).
+  /// `null` pour les entrées prépersistées au schéma v2 — repli propre,
+  /// jamais de valeur inventée. Ajoutée par la migration v2 → v3 (transfert
+  /// T3 de la refonte 2026-10-20 : équité métadonnées entre sessions).
+  TextColumn get year => text().nullable()();
+
+  /// Identifiants source des artistes (`["a1","a2"]`), **alignés par index**
+  /// sur `artists`, encodés en tableau JSON comme les noms. Liste vide quand
+  /// la source ne les fournit pas (entrées v2 migrées incluses) — conforme à
+  /// la règle des données **réelles** : un nom sans identifiant n'est pas
+  /// cliquable, jamais un id inventé.
+  TextColumn get artistIds => text().withDefault(const Constant('[]'))();
+
   @override
   bool get isStrict => true;
 

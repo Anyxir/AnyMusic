@@ -1,4 +1,5 @@
 import 'package:anymusic/features/settings/presentation/settings_screen.dart';
+import 'package:anymusic/shared/widgets/app_logo.dart';
 import 'package:anymusic/sync/config/sync_config.dart';
 import 'package:anymusic/sync/sync_feature.dart';
 import 'package:flutter/material.dart';
@@ -26,6 +27,15 @@ void main() {
   );
 
   Future<void> scrollTo(WidgetTester tester, Finder finder) async {
+    // `scrollUntilVisible` exige une cible déjà montée ; une cible tout au
+    // fond du ListView (panneau « À propos ») n'existe pas encore : on
+    // défile d'abord au drag jusqu'à son montage.
+    if (finder.evaluate().isEmpty) {
+      for (var i = 0; i < 20 && finder.evaluate().isEmpty; i++) {
+        await tester.drag(find.byType(Scrollable).first, const Offset(0, -400));
+        await tester.pumpAndSettle();
+      }
+    }
     await tester.scrollUntilVisible(
       finder,
       250,
@@ -40,16 +50,26 @@ void main() {
     await tester.pumpWidget(screen());
     await tester.pumpAndSettle();
 
-    expect(find.text('Synchronisation locale'), findsOneWidget);
-    expect(find.text('Activer la synchronisation'), findsOneWidget);
-    expect(find.text('Cet appareil'), findsOneWidget);
-    expect(find.text('Appareil associé'), findsOneWidget);
+    // Section Téléchargements en tête (refonte T8).
+    expect(find.text('Téléchargements'), findsOneWidget);
+    expect(find.byKey(const Key('downloads-auto-switch')), findsOneWidget);
 
+    await scrollTo(tester, find.text('Synchronisation locale'));
+    expect(find.text('Synchronisation locale'), findsOneWidget);
+
+    await scrollTo(tester, find.text('Activer la synchronisation'));
+    expect(find.text('Activer la synchronisation'), findsOneWidget);
+
+    await scrollTo(tester, find.text('Cet appareil'));
+    expect(find.text('Cet appareil'), findsOneWidget);
     final id = tester.widget<SelectableText>(
       find.byKey(const Key('sync-device-id')),
     );
     expect(id.data, config.deviceId);
     expect(config.deviceId, isNotEmpty);
+
+    await scrollTo(tester, find.text('Appareil associé'));
+    expect(find.text('Appareil associé'), findsOneWidget);
 
     await scrollTo(tester, find.byKey(const Key('sync-library-note')));
     expect(find.text('Synchronisation'), findsOneWidget);
@@ -94,6 +114,9 @@ void main() {
     await tester.pumpWidget(screen());
     await tester.pumpAndSettle();
 
+    await scrollTo(tester, find.byKey(const Key('sync-ip-field')));
+    await tester.ensureVisible(find.byKey(const Key('sync-ip-field')));
+    await tester.pumpAndSettle();
     await tester.enterText(
       find.byKey(const Key('sync-ip-field')),
       'http://192.168.1.42',
@@ -133,6 +156,7 @@ void main() {
     await tester.pumpWidget(screen());
     await tester.pumpAndSettle();
 
+    await scrollTo(tester, find.byKey(const Key('sync-paired-ip')));
     expect(find.byKey(const Key('sync-paired-ip')), findsOneWidget);
     expect(find.text('Adresse : 192.168.1.42'), findsOneWidget);
 
@@ -169,4 +193,72 @@ void main() {
       expect(find.text('Synchronisation locale'), findsOneWidget);
     });
   }
+
+  group('téléchargements (refonte T8, étape E)', () {
+    testWidgets('auto-download : désactivé par défaut, le tap le persiste', (
+      tester,
+    ) async {
+      await tester.pumpWidget(screen());
+      await tester.pumpAndSettle();
+
+      final initial = tester.widget<Switch>(
+        find.byKey(const Key('downloads-auto-switch')),
+      );
+      expect(
+        initial.value,
+        isFalse,
+        reason: 'l auto-téléchargement n a jamais lieu par surprise',
+      );
+
+      await tester.ensureVisible(
+        find.byKey(const Key('downloads-auto-switch')),
+      );
+      await tester.tap(find.byKey(const Key('downloads-auto-switch')));
+      await tester.pumpAndSettle();
+
+      // La préférence persiste sur le disque (prefs mockées du harnais).
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getBool('downloads.autoDownloadLikes'), isTrue);
+
+      final flipped = tester.widget<Switch>(
+        find.byKey(const Key('downloads-auto-switch')),
+      );
+      expect(
+        flipped.value,
+        isTrue,
+        reason: 'l état affiché est celui persisté',
+      );
+    });
+
+    testWidgets('note de stockage privé affichée telle quelle', (tester) async {
+      await tester.pumpWidget(screen());
+      await tester.pumpAndSettle();
+
+      expect(
+        tester
+            .widget<Text>(find.byKey(const Key('downloads-private-note')))
+            .data,
+        'Les fichiers restent dans l’espace privé de l’application.',
+        reason: 'un seul texte, jamais une reformulation',
+      );
+      expect(find.text('Téléchargements'), findsWidgets);
+    });
+  });
+
+  group('à propos (refonte T8, étape E)', () {
+    testWidgets('logo de l app affiché, jamais une icône factice', (
+      tester,
+    ) async {
+      await tester.pumpWidget(screen());
+      await tester.pumpAndSettle();
+
+      // « Téléchargements » ouvre l'écran (verrouillé par le premier test) ;
+      // « À propos » est tout au fond du ListView, construit paresseusement
+      // : on défile au drag jusqu'à son montage.
+      expect(find.text('Téléchargements'), findsOneWidget);
+      await scrollTo(tester, find.text('À propos'));
+      expect(find.text('À propos'), findsOneWidget);
+      expect(find.byType(AppLogo), findsOneWidget);
+    });
+  });
 }

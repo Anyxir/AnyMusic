@@ -425,6 +425,27 @@ class $PlaylistEntriesTable extends PlaylistEntries
     type: DriftSqlType.string,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _yearMeta = const VerificationMeta('year');
+  @override
+  late final GeneratedColumn<String> year = GeneratedColumn<String>(
+    'year',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _artistIdsMeta = const VerificationMeta(
+    'artistIds',
+  );
+  @override
+  late final GeneratedColumn<String> artistIds = GeneratedColumn<String>(
+    'artist_ids',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant('[]'),
+  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -436,6 +457,8 @@ class $PlaylistEntriesTable extends PlaylistEntries
     albumName,
     durationSeconds,
     coverUrl,
+    year,
+    artistIds,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -513,6 +536,18 @@ class $PlaylistEntriesTable extends PlaylistEntries
         coverUrl.isAcceptableOrUnknown(data['cover_url']!, _coverUrlMeta),
       );
     }
+    if (data.containsKey('year')) {
+      context.handle(
+        _yearMeta,
+        year.isAcceptableOrUnknown(data['year']!, _yearMeta),
+      );
+    }
+    if (data.containsKey('artist_ids')) {
+      context.handle(
+        _artistIdsMeta,
+        artistIds.isAcceptableOrUnknown(data['artist_ids']!, _artistIdsMeta),
+      );
+    }
     return context;
   }
 
@@ -558,6 +593,14 @@ class $PlaylistEntriesTable extends PlaylistEntries
         DriftSqlType.string,
         data['${effectivePrefix}cover_url'],
       ),
+      year: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}year'],
+      ),
+      artistIds: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}artist_ids'],
+      )!,
     );
   }
 
@@ -599,6 +642,20 @@ class PlaylistEntryRow extends DataClass
 
   /// URL de la pochette si connue.
   final String? coverUrl;
+
+  /// Année de sortie du morceau au moment de l'ajout (métadonnée **réelle**
+  /// portée du catalogue / de l'index téléchargements, jamais dérivée).
+  /// `null` pour les entrées prépersistées au schéma v2 — repli propre,
+  /// jamais de valeur inventée. Ajoutée par la migration v2 → v3 (transfert
+  /// T3 de la refonte 2026-10-20 : équité métadonnées entre sessions).
+  final String? year;
+
+  /// Identifiants source des artistes (`["a1","a2"]`), **alignés par index**
+  /// sur `artists`, encodés en tableau JSON comme les noms. Liste vide quand
+  /// la source ne les fournit pas (entrées v2 migrées incluses) — conforme à
+  /// la règle des données **réelles** : un nom sans identifiant n'est pas
+  /// cliquable, jamais un id inventé.
+  final String artistIds;
   const PlaylistEntryRow({
     required this.id,
     required this.playlistId,
@@ -609,6 +666,8 @@ class PlaylistEntryRow extends DataClass
     this.albumName,
     this.durationSeconds,
     this.coverUrl,
+    this.year,
+    required this.artistIds,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -628,6 +687,10 @@ class PlaylistEntryRow extends DataClass
     if (!nullToAbsent || coverUrl != null) {
       map['cover_url'] = Variable<String>(coverUrl);
     }
+    if (!nullToAbsent || year != null) {
+      map['year'] = Variable<String>(year);
+    }
+    map['artist_ids'] = Variable<String>(artistIds);
     return map;
   }
 
@@ -648,6 +711,8 @@ class PlaylistEntryRow extends DataClass
       coverUrl: coverUrl == null && nullToAbsent
           ? const Value.absent()
           : Value(coverUrl),
+      year: year == null && nullToAbsent ? const Value.absent() : Value(year),
+      artistIds: Value(artistIds),
     );
   }
 
@@ -666,6 +731,8 @@ class PlaylistEntryRow extends DataClass
       albumName: serializer.fromJson<String?>(json['albumName']),
       durationSeconds: serializer.fromJson<int?>(json['durationSeconds']),
       coverUrl: serializer.fromJson<String?>(json['coverUrl']),
+      year: serializer.fromJson<String?>(json['year']),
+      artistIds: serializer.fromJson<String>(json['artistIds']),
     );
   }
   @override
@@ -681,6 +748,8 @@ class PlaylistEntryRow extends DataClass
       'albumName': serializer.toJson<String?>(albumName),
       'durationSeconds': serializer.toJson<int?>(durationSeconds),
       'coverUrl': serializer.toJson<String?>(coverUrl),
+      'year': serializer.toJson<String?>(year),
+      'artistIds': serializer.toJson<String>(artistIds),
     };
   }
 
@@ -694,6 +763,8 @@ class PlaylistEntryRow extends DataClass
     Value<String?> albumName = const Value.absent(),
     Value<int?> durationSeconds = const Value.absent(),
     Value<String?> coverUrl = const Value.absent(),
+    Value<String?> year = const Value.absent(),
+    String? artistIds,
   }) => PlaylistEntryRow(
     id: id ?? this.id,
     playlistId: playlistId ?? this.playlistId,
@@ -706,6 +777,8 @@ class PlaylistEntryRow extends DataClass
         ? durationSeconds.value
         : this.durationSeconds,
     coverUrl: coverUrl.present ? coverUrl.value : this.coverUrl,
+    year: year.present ? year.value : this.year,
+    artistIds: artistIds ?? this.artistIds,
   );
   PlaylistEntryRow copyWithCompanion(PlaylistEntriesCompanion data) {
     return PlaylistEntryRow(
@@ -722,6 +795,8 @@ class PlaylistEntryRow extends DataClass
           ? data.durationSeconds.value
           : this.durationSeconds,
       coverUrl: data.coverUrl.present ? data.coverUrl.value : this.coverUrl,
+      year: data.year.present ? data.year.value : this.year,
+      artistIds: data.artistIds.present ? data.artistIds.value : this.artistIds,
     );
   }
 
@@ -736,7 +811,9 @@ class PlaylistEntryRow extends DataClass
           ..write('artists: $artists, ')
           ..write('albumName: $albumName, ')
           ..write('durationSeconds: $durationSeconds, ')
-          ..write('coverUrl: $coverUrl')
+          ..write('coverUrl: $coverUrl, ')
+          ..write('year: $year, ')
+          ..write('artistIds: $artistIds')
           ..write(')'))
         .toString();
   }
@@ -752,6 +829,8 @@ class PlaylistEntryRow extends DataClass
     albumName,
     durationSeconds,
     coverUrl,
+    year,
+    artistIds,
   );
   @override
   bool operator ==(Object other) =>
@@ -765,7 +844,9 @@ class PlaylistEntryRow extends DataClass
           other.artists == this.artists &&
           other.albumName == this.albumName &&
           other.durationSeconds == this.durationSeconds &&
-          other.coverUrl == this.coverUrl);
+          other.coverUrl == this.coverUrl &&
+          other.year == this.year &&
+          other.artistIds == this.artistIds);
 }
 
 class PlaylistEntriesCompanion extends UpdateCompanion<PlaylistEntryRow> {
@@ -778,6 +859,8 @@ class PlaylistEntriesCompanion extends UpdateCompanion<PlaylistEntryRow> {
   final Value<String?> albumName;
   final Value<int?> durationSeconds;
   final Value<String?> coverUrl;
+  final Value<String?> year;
+  final Value<String> artistIds;
   const PlaylistEntriesCompanion({
     this.id = const Value.absent(),
     this.playlistId = const Value.absent(),
@@ -788,6 +871,8 @@ class PlaylistEntriesCompanion extends UpdateCompanion<PlaylistEntryRow> {
     this.albumName = const Value.absent(),
     this.durationSeconds = const Value.absent(),
     this.coverUrl = const Value.absent(),
+    this.year = const Value.absent(),
+    this.artistIds = const Value.absent(),
   });
   PlaylistEntriesCompanion.insert({
     this.id = const Value.absent(),
@@ -799,6 +884,8 @@ class PlaylistEntriesCompanion extends UpdateCompanion<PlaylistEntryRow> {
     this.albumName = const Value.absent(),
     this.durationSeconds = const Value.absent(),
     this.coverUrl = const Value.absent(),
+    this.year = const Value.absent(),
+    this.artistIds = const Value.absent(),
   }) : playlistId = Value(playlistId),
        position = Value(position),
        songId = Value(songId),
@@ -814,6 +901,8 @@ class PlaylistEntriesCompanion extends UpdateCompanion<PlaylistEntryRow> {
     Expression<String>? albumName,
     Expression<int>? durationSeconds,
     Expression<String>? coverUrl,
+    Expression<String>? year,
+    Expression<String>? artistIds,
   }) {
     return RawValuesInsertable({
       if (id != null) 'id': id,
@@ -825,6 +914,8 @@ class PlaylistEntriesCompanion extends UpdateCompanion<PlaylistEntryRow> {
       if (albumName != null) 'album_name': albumName,
       if (durationSeconds != null) 'duration_seconds': durationSeconds,
       if (coverUrl != null) 'cover_url': coverUrl,
+      if (year != null) 'year': year,
+      if (artistIds != null) 'artist_ids': artistIds,
     });
   }
 
@@ -838,6 +929,8 @@ class PlaylistEntriesCompanion extends UpdateCompanion<PlaylistEntryRow> {
     Value<String?>? albumName,
     Value<int?>? durationSeconds,
     Value<String?>? coverUrl,
+    Value<String?>? year,
+    Value<String>? artistIds,
   }) {
     return PlaylistEntriesCompanion(
       id: id ?? this.id,
@@ -849,6 +942,8 @@ class PlaylistEntriesCompanion extends UpdateCompanion<PlaylistEntryRow> {
       albumName: albumName ?? this.albumName,
       durationSeconds: durationSeconds ?? this.durationSeconds,
       coverUrl: coverUrl ?? this.coverUrl,
+      year: year ?? this.year,
+      artistIds: artistIds ?? this.artistIds,
     );
   }
 
@@ -882,6 +977,12 @@ class PlaylistEntriesCompanion extends UpdateCompanion<PlaylistEntryRow> {
     if (coverUrl.present) {
       map['cover_url'] = Variable<String>(coverUrl.value);
     }
+    if (year.present) {
+      map['year'] = Variable<String>(year.value);
+    }
+    if (artistIds.present) {
+      map['artist_ids'] = Variable<String>(artistIds.value);
+    }
     return map;
   }
 
@@ -896,7 +997,9 @@ class PlaylistEntriesCompanion extends UpdateCompanion<PlaylistEntryRow> {
           ..write('artists: $artists, ')
           ..write('albumName: $albumName, ')
           ..write('durationSeconds: $durationSeconds, ')
-          ..write('coverUrl: $coverUrl')
+          ..write('coverUrl: $coverUrl, ')
+          ..write('year: $year, ')
+          ..write('artistIds: $artistIds')
           ..write(')'))
         .toString();
   }
@@ -1225,6 +1328,8 @@ typedef $$PlaylistEntriesTableCreateCompanionBuilder =
       Value<String?> albumName,
       Value<int?> durationSeconds,
       Value<String?> coverUrl,
+      Value<String?> year,
+      Value<String> artistIds,
     });
 typedef $$PlaylistEntriesTableUpdateCompanionBuilder =
     PlaylistEntriesCompanion Function({
@@ -1237,6 +1342,8 @@ typedef $$PlaylistEntriesTableUpdateCompanionBuilder =
       Value<String?> albumName,
       Value<int?> durationSeconds,
       Value<String?> coverUrl,
+      Value<String?> year,
+      Value<String> artistIds,
     });
 
 final class $$PlaylistEntriesTableReferences
@@ -1315,6 +1422,16 @@ class $$PlaylistEntriesTableFilterComposer
     builder: (column) => ColumnFilters(column),
   );
 
+  ColumnFilters<String> get year => $composableBuilder(
+    column: $table.year,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get artistIds => $composableBuilder(
+    column: $table.artistIds,
+    builder: (column) => ColumnFilters(column),
+  );
+
   $$PlaylistsTableFilterComposer get playlistId {
     final $$PlaylistsTableFilterComposer composer = $composerBuilder(
       composer: this,
@@ -1388,6 +1505,16 @@ class $$PlaylistEntriesTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get year => $composableBuilder(
+    column: $table.year,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get artistIds => $composableBuilder(
+    column: $table.artistIds,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   $$PlaylistsTableOrderingComposer get playlistId {
     final $$PlaylistsTableOrderingComposer composer = $composerBuilder(
       composer: this,
@@ -1446,6 +1573,12 @@ class $$PlaylistEntriesTableAnnotationComposer
 
   GeneratedColumn<String> get coverUrl =>
       $composableBuilder(column: $table.coverUrl, builder: (column) => column);
+
+  GeneratedColumn<String> get year =>
+      $composableBuilder(column: $table.year, builder: (column) => column);
+
+  GeneratedColumn<String> get artistIds =>
+      $composableBuilder(column: $table.artistIds, builder: (column) => column);
 
   $$PlaylistsTableAnnotationComposer get playlistId {
     final $$PlaylistsTableAnnotationComposer composer = $composerBuilder(
@@ -1510,6 +1643,8 @@ class $$PlaylistEntriesTableTableManager
                 Value<String?> albumName = const Value.absent(),
                 Value<int?> durationSeconds = const Value.absent(),
                 Value<String?> coverUrl = const Value.absent(),
+                Value<String?> year = const Value.absent(),
+                Value<String> artistIds = const Value.absent(),
               }) => PlaylistEntriesCompanion(
                 id: id,
                 playlistId: playlistId,
@@ -1520,6 +1655,8 @@ class $$PlaylistEntriesTableTableManager
                 albumName: albumName,
                 durationSeconds: durationSeconds,
                 coverUrl: coverUrl,
+                year: year,
+                artistIds: artistIds,
               ),
           createCompanionCallback:
               ({
@@ -1532,6 +1669,8 @@ class $$PlaylistEntriesTableTableManager
                 Value<String?> albumName = const Value.absent(),
                 Value<int?> durationSeconds = const Value.absent(),
                 Value<String?> coverUrl = const Value.absent(),
+                Value<String?> year = const Value.absent(),
+                Value<String> artistIds = const Value.absent(),
               }) => PlaylistEntriesCompanion.insert(
                 id: id,
                 playlistId: playlistId,
@@ -1542,6 +1681,8 @@ class $$PlaylistEntriesTableTableManager
                 albumName: albumName,
                 durationSeconds: durationSeconds,
                 coverUrl: coverUrl,
+                year: year,
+                artistIds: artistIds,
               ),
           withReferenceMapper: (p0) => p0
               .map(

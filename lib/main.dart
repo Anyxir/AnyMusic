@@ -11,6 +11,7 @@ import 'package:anymusic/data/remote/listenfree_api_client.dart';
 import 'package:anymusic/data/repositories/music_catalog_repository_impl.dart';
 import 'package:anymusic/data/repositories/stream_resolver_impl.dart';
 import 'package:anymusic/features/downloads/lifecycle/auto_download_listener.dart';
+import 'package:anymusic/features/downloads/lifecycle/download_toast_listener.dart';
 import 'package:anymusic/features/player/player_controller.dart';
 import 'package:anymusic/features/search/search_controller.dart';
 import 'package:anymusic/core/theme/glass_theme.dart';
@@ -85,6 +86,7 @@ Future<void> main() async {
       ),
     ),
   );
+  final navigatorKey = GlobalKey<NavigatorState>();
   runApp(
     LiquidGlassWidgets.wrap(
       adaptiveQuality: true,
@@ -110,7 +112,15 @@ Future<void> main() async {
           }),
         ],
         child: AutoDownloadListener(
-          child: const SyncInitializer(child: AnymusicApp(showSplash: true)),
+          // Toasts de téléchargement (refonte T8) : le listener vit au-dessus
+          // du MaterialApp et sert ses toasts par l'Overlay du Navigator
+          // racine — une seule clé, créée une fois pour toute la vie de l'app.
+          child: DownloadToastListener(
+            navigatorKey: navigatorKey,
+            child: SyncInitializer(
+              child: AnymusicApp(showSplash: true, navigatorKey: navigatorKey),
+            ),
+          ),
         ),
       ),
     ),
@@ -154,7 +164,12 @@ Future<Directory> productionStorageDirectory() async {
 /// `AnimatedTheme` (framework garantit Theme.of) avec le `MediaQuery` de la
 /// `View` au-dessus — donc jetons et reduced-motion y sont lisibles).
 class AnymusicApp extends StatefulWidget {
-  const AnymusicApp({super.key, this.initialLocation, this.showSplash = false});
+  const AnymusicApp({
+    super.key,
+    this.initialLocation,
+    this.showSplash = false,
+    this.navigatorKey,
+  });
 
   /// Chemin de départ du routeur ; `'/'` = accueil. Sert surtout aux tests
   /// (deep link direct).
@@ -162,6 +177,11 @@ class AnymusicApp extends StatefulWidget {
 
   /// Splash in-app au premier démarrage — production seulement.
   final bool showSplash;
+
+  /// Clé du `Navigator` racine, partagée avec ses serveurs racine (toasts
+  /// de téléchargement). Nulle en test — alors aucune toast racine n'est
+  /// affichée, et le `Navigator` reste le sien.
+  final GlobalKey<NavigatorState>? navigatorKey;
 
   @override
   State<AnymusicApp> createState() => _AnymusicAppState();
@@ -172,6 +192,7 @@ class _AnymusicAppState extends State<AnymusicApp> {
   // `build()` réinitialiserait la position de navigation à chaque rebuild.
   late final GoRouter _router = AnymusicRouter.create(
     initialLocation: widget.initialLocation ?? '/',
+    navigatorKey: widget.navigatorKey,
   );
 
   @override

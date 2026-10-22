@@ -1,11 +1,16 @@
-/// Réglages — synchronisation LAN (Phase F).
+/// Réglages — téléchargements (refonte 2026-10-20, tâche 8) + synchronisation
+/// LAN (Phase F).
 ///
-/// Trois panneaux honnêtes, sans bouton factice :
-/// 1. **activation** : démarre/arrête le serveur local (port 8899) ;
-/// 2. **appareils** : nom local, adresses IP à saisir sur l'autre appareil,
-///    appairage par IP (handshake `/sync/v1/device-info`), désappairage ;
-/// 3. **synchronisation** : envoi manuel, synchronisation en arrière-plan,
-///    état du serveur, dernier compte rendu et erreurs par code stable.
+/// Trois sections honnêtes, sans bouton factice :
+/// 1. **Téléchargements** : auto-téléchargement des favoris (désactivé par
+///    défaut — jamais par surprise, décision 2026-10-20) et note de stockage
+///    privé de l'application en toutes lettres ;
+/// 2. **Synchronisation locale** : activation (port 8899), nom et
+///    identifiant local, appairage par IP et désappairage, envoi manuel,
+///    synchronisation en arrière-plan, état du serveur, dernier compte rendu
+///    et erreurs par code stable ;
+/// 3. **À propos** : logo et un horizon lisible de l'app — aucun télémètre,
+///    aucune promesse fantôme.
 ///
 /// Ce qui n'est **pas** promis : les fichiers audio ne traversent pas le
 /// réseau (payloads ≤ 256 Ko). La bibliothèque ne propage que les
@@ -16,6 +21,9 @@ library;
 import 'dart:async';
 
 import 'package:anymusic/core/theme/app_tokens.dart';
+import 'package:anymusic/features/downloads/download_preferences.dart';
+import 'package:anymusic/features/downloads/presentation/download_messages.dart';
+import 'package:anymusic/shared/widgets/app_logo.dart';
 import 'package:anymusic/shared/widgets/glass_surface.dart';
 import 'package:anymusic/shared/widgets/state_view.dart';
 import 'package:anymusic/sync/config/sync_config.dart';
@@ -66,6 +74,7 @@ class _SettingsBody extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final tokens = AnymusicTokens.of(context);
+    final textTheme = Theme.of(context).textTheme;
     return Center(
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 760),
@@ -73,16 +82,35 @@ class _SettingsBody extends ConsumerWidget {
           padding: EdgeInsets.all(tokens.spaceMd),
           children: [
             Text(
+              'Téléchargements',
+              style: textTheme.headlineSmall?.copyWith(
+                color: tokens.textPrimary,
+              ),
+            ),
+            SizedBox(height: tokens.spaceXs),
+            Text(
+              'Vos fichiers hors-ligne restent dans l’app : lecture sans '
+              'réseau, aucune fuite de stockage partagé.',
+              style: textTheme.bodyMedium?.copyWith(
+                color: tokens.textSecondary,
+              ),
+            ),
+            SizedBox(height: tokens.spaceMd),
+            const _DownloadsPanel(),
+            SizedBox(height: tokens.spaceLg),
+            Text(
               'Synchronisation locale',
-              style: Theme.of(context).textTheme.headlineSmall
-                  ?.copyWith(color: tokens.textPrimary),
+              style: textTheme.headlineSmall?.copyWith(
+                color: tokens.textPrimary,
+              ),
             ),
             SizedBox(height: tokens.spaceXs),
             Text(
               'Vos favoris et playlists restent chez vous : aucun serveur '
               'externe, tout passe par votre réseau local.',
-              style: Theme.of(context).textTheme.bodyMedium
-                  ?.copyWith(color: tokens.textSecondary),
+              style: textTheme.bodyMedium?.copyWith(
+                color: tokens.textSecondary,
+              ),
             ),
             SizedBox(height: tokens.spaceMd),
             const _EnablePanel(),
@@ -93,9 +121,63 @@ class _SettingsBody extends ConsumerWidget {
             SizedBox(height: tokens.spaceMd),
             const _SyncPanel(),
             SizedBox(height: tokens.spaceLg),
+            Text(
+              'À propos',
+              style: textTheme.headlineSmall?.copyWith(
+                color: tokens.textPrimary,
+              ),
+            ),
+            SizedBox(height: tokens.spaceMd),
+            const _AboutPanel(),
+            SizedBox(height: tokens.spaceLg),
           ],
         ),
       ),
+    );
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Téléchargements (refonte T8, étape E)
+// ---------------------------------------------------------------------------
+
+/// Interrupteur d'auto-téléchargement des favoris : la valeur affichée est
+/// celle **persistée** (jamais un état local divergent), et le défaut est
+/// désactivé — nul téléchargement par surprise. Désactiver ne supprime
+/// jamais les fichiers déjà téléchargés (le disque reste intouché).
+class _DownloadsPanel extends ConsumerWidget {
+  const _DownloadsPanel();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final tokens = AnymusicTokens.of(context);
+    final textTheme = Theme.of(context).textTheme;
+    final prefs = ref.watch(downloadPreferencesProvider);
+    final value = prefs.value?.autoDownloadLikes ?? false;
+
+    return _Panel(
+      title: 'Auto-téléchargement',
+      children: [
+        _ToggleRow(
+          switchKey: const Key('downloads-auto-switch'),
+          value: value,
+          onChanged: (next) => unawaited(
+            ref
+                .read(downloadPreferencesProvider.notifier)
+                .setAutoDownloadLikes(next),
+          ),
+          title: 'Télécharger automatiquement les titres aimés',
+          subtitle:
+              'Désactiver ne supprime rien : les fichiers déjà '
+              'téléchargés restent en place.',
+        ),
+        SizedBox(height: tokens.spaceSm),
+        Text(
+          downloadPrivateStorageNote,
+          key: const Key('downloads-private-note'),
+          style: textTheme.bodySmall?.copyWith(color: tokens.textSecondary),
+        ),
+      ],
     );
   }
 }
@@ -553,6 +635,41 @@ class _SummaryView extends StatelessWidget {
             ),
         ],
       ],
+    );
+  }
+}
+
+// ---------------------------------------------------------------------------
+// À propos (refonte T8, étape E)
+// ---------------------------------------------------------------------------
+
+/// Panneau « À propos » : logo et un horizon lisible de ce que l'application
+/// promet réellement — jamais une icône factice, jamais un réglage
+/// fantôme. Aucun titre dans la surface (le titre de section « À propos »
+/// est affiché au-dessus par [ _SettingsBody]), tient lieu d'identité
+/// visuelle légale de l'app.
+class _AboutPanel extends StatelessWidget {
+  const _AboutPanel();
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = AnymusicTokens.of(context);
+    final textTheme = Theme.of(context).textTheme;
+    return GlassSurface(
+      blur: true,
+      padding: EdgeInsets.all(tokens.spaceMd),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const AppLogo(size: AppLogo.sizeTile),
+          SizedBox(height: tokens.spaceSm),
+          Text(
+            'AnyMusic : bibliothèque et lecteur hors-ligne. Vos fichiers, vos '
+            'playlists, votre stockage privé.',
+            style: textTheme.bodyMedium?.copyWith(color: tokens.textPrimary),
+          ),
+        ],
+      ),
     );
   }
 }

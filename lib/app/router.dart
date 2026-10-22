@@ -37,9 +37,17 @@ class AnymusicRouter {
   /// `/playlists` (démarrage commanditaire). `/` est de toute façon **re-
   /// dirigé** vers `/playlists` — un ancien lien profond ne tombe jamais sur
   /// un écran disparu.
-  static GoRouter create({String initialLocation = '/playlists'}) {
+  ///
+  /// [navigatorKey] sert le `Navigator` racine au reste de l'app (écouteur
+  /// racine des toasts de téléchargement) : une seule clé, un seul
+  /// `Navigator` — celui du routeur lui-même, jamais un second empilé.
+  static GoRouter create({
+    String initialLocation = '/playlists',
+    GlobalKey<NavigatorState>? navigatorKey,
+  }) {
     return GoRouter(
       initialLocation: initialLocation,
+      navigatorKey: navigatorKey,
       errorBuilder: (context, state) => const NotFoundScreen(),
       redirect: (context, state) =>
           state.matchedLocation == '/' ? '/playlists' : null,

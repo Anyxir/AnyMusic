@@ -119,6 +119,10 @@ class DriftPlaylistRepository implements PlaylistRepository {
                   albumName: Value(song.albumName),
                   durationSeconds: Value(song.durationSeconds),
                   coverUrl: Value(song.coverUrl),
+                  // Métadonnées réelles (transfert T3) : persistées avec
+                  // l'entrée, jamais dérivées à la relecture.
+                  year: Value(song.year),
+                  artistIds: Value(jsonEncode(song.artistIds)),
                 ),
               );
         }
@@ -213,7 +217,8 @@ SELECT p.id AS p_id, p.name AS p_name, p.cover_url AS p_cover_url,
        p.is_liked_songs AS p_is_liked_songs,
        e.id AS e_id, e.song_id AS e_song_id, e.title AS e_title,
        e.artists AS e_artists, e.album_name AS e_album_name,
-       e.duration_seconds AS e_duration_seconds, e.cover_url AS e_cover_url
+       e.duration_seconds AS e_duration_seconds, e.cover_url AS e_cover_url,
+       e.year AS e_year, e.artist_ids AS e_artist_ids
 FROM playlists AS p
 LEFT JOIN playlist_entries AS e ON e.playlist_id = p.id
 ORDER BY p.id DESC, e.position ASC, e.id ASC
@@ -359,6 +364,8 @@ ORDER BY p.id DESC, e.position ASC, e.id ASC
     albumName: entry.albumName,
     durationSeconds: entry.durationSeconds,
     coverUrl: entry.coverUrl,
+    year: entry.year,
+    artistIds: (jsonDecode(entry.artistIds) as List<Object?>).cast<String>(),
   );
 
   /// Regroupe les lignes de la jointure [_watchAllSql] en playlists : une
@@ -389,6 +396,10 @@ ORDER BY p.id DESC, e.position ASC, e.id ASC
           albumName: row.readNullable<String>('e_album_name'),
           durationSeconds: row.readNullable<int>('e_duration_seconds'),
           coverUrl: row.readNullable<String>('e_cover_url'),
+          year: row.readNullable<String>('e_year'),
+          artistIds: (jsonDecode(
+            row.read<String>('e_artist_ids'),
+          ) as List<Object?>).cast<String>(),
         ),
       );
     }

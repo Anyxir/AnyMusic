@@ -39,6 +39,12 @@ String downloadErrorMessage(Object error) => switch (error) {
   _ => 'Une erreur est survenue. Réessayez.',
 };
 
+/// Note de confidentialité du stockage (refonte 2026-10-20, tâche 8) :
+/// affichée telle quelle sur l'écran de gestion et sur les Réglages — un
+/// seul texte, jamais une reformulation divergente.
+const String downloadPrivateStorageNote =
+    'Les fichiers restent dans l’espace privé de l’application.';
+
 /// Taille en octets → libellé lisible (`'0 o'`, `'4 ko'`, `'1,5 Mo'`) —
 /// affichage seul, la valeur affichée reste celle mesurée sur le disque.
 String formatDownloadBytes(int bytes) {
