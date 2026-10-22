@@ -31,6 +31,8 @@ class AnymusicTokens extends ThemeExtension<AnymusicTokens> {
     required this.spaceXl,
     required this.size44,
     required this.size56,
+    required this.progressBarHeight,
+    required this.iconAction,
     required this.durationFast,
     required this.durationBase,
   });
@@ -60,6 +62,8 @@ class AnymusicTokens extends ThemeExtension<AnymusicTokens> {
     spaceXl: 32,
     size44: 44,
     size56: 56,
+    progressBarHeight: 6,
+    iconAction: 20,
     durationFast: const Duration(milliseconds: 150),
     durationBase: const Duration(milliseconds: 250),
   );
@@ -137,6 +141,16 @@ class AnymusicTokens extends ThemeExtension<AnymusicTokens> {
   /// 56 px logiques — pochette d'une tuile morceau (spec §5 : pochette 56).
   final double size56;
 
+  /// 6 px logiques — hauteur mesurée de la barre de progression du bouton
+  /// de téléchargement (`LinearProgressIndicator.minHeight`, spec §6) :
+  /// fina mais lisible, jamais une constante locale d'écran.
+  final double progressBarHeight;
+
+  /// 20 px logiques — taille mesurée de l'icône des actions compactes
+  /// inline (bouton de téléchargement, badge « Téléchargé ») : plus petite
+  /// qu'une icône de barre (24), alignée sur le texte d'action.
+  final double iconAction;
+
   /// Micro-interactions : pression, hover, bascule d'état (150 ms).
   final Duration durationFast;
 
@@ -165,6 +179,8 @@ class AnymusicTokens extends ThemeExtension<AnymusicTokens> {
     double? spaceXl,
     double? size44,
     double? size56,
+    double? progressBarHeight,
+    double? iconAction,
     Duration? durationFast,
     Duration? durationBase,
   }) {
@@ -189,6 +205,8 @@ class AnymusicTokens extends ThemeExtension<AnymusicTokens> {
       spaceXl: spaceXl ?? this.spaceXl,
       size44: size44 ?? this.size44,
       size56: size56 ?? this.size56,
+      progressBarHeight: progressBarHeight ?? this.progressBarHeight,
+      iconAction: iconAction ?? this.iconAction,
       durationFast: durationFast ?? this.durationFast,
       durationBase: durationBase ?? this.durationBase,
     );
@@ -222,6 +240,12 @@ class AnymusicTokens extends ThemeExtension<AnymusicTokens> {
       spaceXl: lerpDouble(spaceXl, other.spaceXl, t)!,
       size44: lerpDouble(size44, other.size44, t)!,
       size56: lerpDouble(size56, other.size56, t)!,
+      progressBarHeight: lerpDouble(
+        progressBarHeight,
+        other.progressBarHeight,
+        t,
+      )!,
+      iconAction: lerpDouble(iconAction, other.iconAction, t)!,
       // Pas de Duration.lerp en Dart : interpolation linéaire explicite.
       durationFast: durationFast + (other.durationFast - durationFast) * t,
       durationBase: durationBase + (other.durationBase - durationBase) * t,
@@ -253,6 +277,8 @@ class AnymusicTokens extends ThemeExtension<AnymusicTokens> {
           spaceXl == other.spaceXl &&
           size44 == other.size44 &&
           size56 == other.size56 &&
+          progressBarHeight == other.progressBarHeight &&
+          iconAction == other.iconAction &&
           durationFast == other.durationFast &&
           durationBase == other.durationBase;
 
@@ -278,6 +304,8 @@ class AnymusicTokens extends ThemeExtension<AnymusicTokens> {
     spaceXl,
     size44,
     size56,
+    progressBarHeight,
+    iconAction,
     durationFast,
     durationBase,
   ]);

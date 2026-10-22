@@ -1,30 +1,52 @@
-/// Écran de détail d'une playlist (Phase D, tâche 5 — décision
-/// commanditaire : « écran d'une playlist : entrées, ajout, retrait,
-/// réordonnancement, lecture »).
+/// Écran de détail d'une playlist (Phase D, tâche 5 ; refonte Liquid Glass
+/// 2026-10-20, tâche 7).
 ///
 /// Consomme [playlistsControllerProvider] : les entrées affichées viennent du
 /// watch du dépôt (source d'affichage unique). La lecture passe par le
-/// contrôleur **existant** (`setQueue`) — cette écran ne pilote ni le moteur
+/// contrôleur **existant** (`setQueue`) — cet écran ne pilote ni le moteur
 /// ni la résolution. Une playlist vide est un **état vide explicite** avec
 /// AUCUN bouton de lecture : jamais de promesse de lecture sans morceau,
 /// jamais de contenu inventé.
 ///
-/// Sémantique et cibles : chaque action de morceau (jouer, monter, descendre,
-/// retirer) est un rôle `button` avec libellé « action + morceau », cible
-/// ≥ 44 px ; largeurs 360 / 800 / 1440 px sans débordement (titre et artistes
-/// en pleine largeur sur leur ligne, actions sur une ligne dédiée) ; aucune
-/// animation ajoutée.
+/// **Téléchargement en file** (spec §6) : l'en-tête porte « Télécharger la
+/// playlist » → [DownloadsNotifier.downloadAll] du contrôleur downloads —
+/// file séquentielle, un seul transfert à la fois ; pendant la file, un
+/// indicateur d'avancement + « Annuler » ([DownloadsNotifier.cancelQueue]).
+/// L'écran lit l'état par `select` (jamais de rebuild global à chaque chunk,
+/// spec §10). Le contrôleur playlists ne dépend de downloads pour rien :
+/// cet écran est le seul point de contact de la feature détail.
+///
+/// **En-tête** : pochette ([PlaylistCover] : coverUrl, sinon pochette du
+/// premier morceau, cœur-or pour Liked Songs vide), nom + compte.
+///
+/// **Rangées** : [SongTile] du kit partagé (pochette, artistes cliquables,
+/// album/année/durée, bouton de téléchargement individuel) ; le tap de la
+/// tuile lance la lecture à la position. Les actions de rangée (monter,
+/// descendre, retirer) restent des cibles ≥ 44 px avec sémantique « action +
+/// morceau », sur une ligne dédiée ( jamais de débordement à 360 px).
+///
+/// **Liked Songs** : même en-tête, couverture cœur ; non renommable et non
+/// supprimable côté dépôt — les actions refusées ne sont jamais montrées.
+///
+/// Sémantique et cibles : chaque action est un rôle `button` avec libellé
+/// « action + morceau », cible ≥ 44 px ; largeurs 360 / 800 / 1440 px sans
+/// débordement ; aucune animation ajoutée.
 library;
 
 import 'package:anymusic/core/errors/failures.dart';
 import 'package:anymusic/core/errors/result.dart';
 import 'package:anymusic/core/theme/app_tokens.dart';
 import 'package:anymusic/domain/models/song.dart';
+import 'package:anymusic/features/downloads/downloads_controller.dart';
 import 'package:anymusic/features/playlists/playlists_controller.dart';
 import 'package:anymusic/features/playlists/presentation/add_to_playlist_sheet.dart';
+import 'package:anymusic/features/playlists/presentation/playlists_screen.dart'
+    show PlaylistCover;
+import 'package:anymusic/features/playlists/presentation/playlist_delete_confirm.dart';
 import 'package:anymusic/features/playlists/presentation/playlist_failure_banner.dart';
 import 'package:anymusic/features/playlists/presentation/playlist_messages.dart';
 import 'package:anymusic/features/playlists/presentation/playlist_name_dialog.dart';
+import 'package:anymusic/shared/widgets/song_tile.dart';
 import 'package:anymusic/shared/widgets/state_view.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -62,7 +84,7 @@ class PlaylistDetailScreen extends ConsumerWidget {
       child: GlassScaffold(
         // `false` (contrairement au défaut du package) : le corps du détail
         // doit commencer SOUS la barre titre — le défaut `true` du package
-        // place le corps en `Positioned.fill` derriÃ¨re la `GlassAppBar`
+        // place le corps en `Positioned.fill` derrière la `GlassAppBar`
         // (z-order du Stack), et les actions de la barre (renommer/
         // supprimer) interceptent le tap du bouton « Ajouter » du corps.
         extendBody: false,
@@ -83,7 +105,7 @@ class PlaylistDetailScreen extends ConsumerWidget {
           ),
           title: Text(playlist?.name ?? 'Playlist'),
           actions: [
-            if (playlist != null) ...[
+            if (playlist != null && !playlist.isLikedSongs) ...[
               Semantics(
                 button: true,
                 label: 'Renommer la playlist ${playlist.name}',
@@ -110,7 +132,7 @@ class PlaylistDetailScreen extends ConsumerWidget {
                     key: const Key('playlist-detail-delete'),
                     tooltip: 'Supprimer la playlist',
                     style: _iconButtonTargetStyle,
-                    onPressed: () => _delete(context, ref),
+                    onPressed: () => _delete(context, ref, playlist.name),
                     icon: Icon(Icons.delete_outline, color: tokens.errorColor),
                   ),
                 ),
@@ -151,8 +173,9 @@ class PlaylistDetailScreen extends ConsumerWidget {
   }
 
   /// Corps : chargement, playlist disparue (état d'erreur explicite), puis
-  /// — si le contrôleur a publié un échec — son **bandeau rendu**, actions +
-  /// entrées, ou **état vide** sans bouton de lecture.
+  /// — si le contrôleur a publié un échec — son **bandeau rendu**, en-tête,
+  /// file de téléchargement, actions + entrées, ou **état vide** sans bouton
+  /// de lecture.
   Widget _body(BuildContext context, WidgetRef ref) {
     final tokens = AnymusicTokens.of(context);
     final state = ref.watch(playlistsControllerProvider);
@@ -170,6 +193,11 @@ class PlaylistDetailScreen extends ConsumerWidget {
     }
 
     final songs = playlist.songs;
+    // File de téléchargement lue par `select` : le rebuild ne se produit que
+    // quand l'état de la file change (jamais à chaque chunk, spec §10).
+    final queue = ref.watch(
+      downloadsControllerProvider.select((state) => state.queue),
+    );
 
     return CustomScrollView(
       slivers: [
@@ -183,34 +211,70 @@ class PlaylistDetailScreen extends ConsumerWidget {
                 PlaylistFailureBanner(failure: state.failure!),
                 SizedBox(height: tokens.spaceMd),
               ],
+              // En-tête : pochette (cœur-or pour Liked Songs), nom, compte.
               Row(
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children: [
+                  PlaylistCover(playlist: playlist, size: tokens.size56),
+                  SizedBox(width: tokens.spaceSm),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          playlist.name,
+                          key: const Key('playlist-detail-name'),
+                          maxLines: 2,
+                          style: Theme.of(context).textTheme.titleLarge
+                              ?.copyWith(color: tokens.textPrimary),
+                        ),
+                        SizedBox(height: tokens.spaceXs),
+                        Text(
+                          songs.length <= 1
+                              ? '${songs.length} morceau'
+                              : '${songs.length} morceaux',
+                          key: const Key('playlist-detail-count'),
+                          style: Theme.of(context).textTheme.bodyMedium
+                              ?.copyWith(color: tokens.textSecondary),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              SizedBox(height: tokens.spaceMd),
+              // File en cours : avancement (fait/total, réel) + annulation.
+              if (queue != null) ...[
+                _QueueIndicator(queue: queue, tokens: tokens),
+                SizedBox(height: tokens.spaceMd),
+              ],
+              Wrap(
+                spacing: tokens.spaceSm,
+                runSpacing: tokens.spaceSm,
                 children: [
                   if (songs.isNotEmpty) ...[
-                    Expanded(
-                      child: Semantics(
-                        key: const Key('playlist-play'),
-                        button: true,
-                        label: 'Lire la playlist ${playlist.name}',
-                        child: FilledButton.icon(
-                          style: FilledButton.styleFrom(
-                            // Plancher de cible : `minimumSize` 44 px posé à
-                            // plat, plus densité standard — sous Windows la
-                            // densité compacte (−8 px) rabaisserait un simple
-                            // `minimumSize` à 36 px (mesuré en rouge), et
-                            // `shrinkWrap` ne garantit rien (test sous la
-                            // plateforme Windows).
-                            minimumSize: const Size(44, 44),
-                            visualDensity: VisualDensity.standard,
-                            backgroundColor: tokens.goldAccent,
-                            foregroundColor: tokens.backgroundDeep,
-                          ),
-                          onPressed: () => notifier.playPlaylist(playlistId),
-                          icon: const Icon(Icons.play_arrow),
-                          label: const Text('Lire la playlist'),
+                    Semantics(
+                      key: const Key('playlist-play'),
+                      button: true,
+                      label: 'Lire la playlist ${playlist.name}',
+                      child: FilledButton.icon(
+                        style: FilledButton.styleFrom(
+                          // Plancher de cible : `minimumSize` 44 px posé à
+                          // plat, plus densité standard — sous Windows la
+                          // densité compacte (−8 px) rabaisserait un simple
+                          // `minimumSize` à 36 px (mesuré en rouge), et
+                          // `shrinkWrap` ne garantit rien (test sous la
+                          // plateforme Windows).
+                          minimumSize: const Size(44, 44),
+                          visualDensity: VisualDensity.standard,
+                          backgroundColor: tokens.goldAccent,
+                          foregroundColor: tokens.backgroundDeep,
                         ),
+                        onPressed: () => notifier.playPlaylist(playlistId),
+                        icon: const Icon(Icons.play_arrow),
+                        label: const Text('Lire la playlist'),
                       ),
                     ),
-                    SizedBox(width: tokens.spaceSm),
                   ],
                   Semantics(
                     key: const Key('playlist-add-from-player'),
@@ -232,6 +296,32 @@ class PlaylistDetailScreen extends ConsumerWidget {
                       child: const Text('Ajouter'),
                     ),
                   ),
+                  if (songs.isNotEmpty) ...[
+                    Semantics(
+                      key: const Key('playlist-download'),
+                      button: true,
+                      enabled: queue == null,
+                      label: 'Télécharger la playlist ${playlist.name}',
+                      child: OutlinedButton.icon(
+                        style: OutlinedButton.styleFrom(
+                          minimumSize: const Size(44, 44),
+                          visualDensity: VisualDensity.standard,
+                          foregroundColor: tokens.goldAccent,
+                          side: BorderSide(color: tokens.hairlineBorder),
+                        ),
+                        // Une seule file à la fois : pendant une file, la
+                        // demande est neutralisée (le contrôleur ignore
+                        // aussi, mais l'UI rend l'attente explicite).
+                        onPressed: queue == null
+                            ? () => ref
+                                  .read(downloadsControllerProvider.notifier)
+                                  .downloadAll(songs)
+                            : null,
+                        icon: const Icon(Icons.download_outlined),
+                        label: const Text('Télécharger la playlist'),
+                      ),
+                    ),
+                  ],
                 ],
               ),
               SizedBox(height: tokens.spaceMd),
@@ -258,14 +348,15 @@ class PlaylistDetailScreen extends ConsumerWidget {
     );
   }
 
-  /// Renomme cette playlist via le dialogue partagé (reste ouvert sur échec).
+  /// Renomme cette playlist via la feuille en verre partagée (reste ouverte
+  /// sur échec).
   Future<void> _rename(
     BuildContext context,
     WidgetRef ref,
     Playlist playlist,
   ) async {
     final notifier = ref.read(playlistsControllerProvider.notifier);
-    await showPlaylistNameDialog(
+    await showPlaylistNameSheet(
       context,
       title: 'Renommer la playlist',
       initialName: playlist.name,
@@ -273,24 +364,90 @@ class PlaylistDetailScreen extends ConsumerWidget {
     );
   }
 
-  /// Supprime cette playlist (immédiat, la suppression est idempotente) puis
-  /// quitte son détail : un écran sans playlist serait un cul-de-sac.
-  Future<void> _delete(BuildContext context, WidgetRef ref) async {
+  /// Supprime cette playlist **après confirmation en verre** ([GlassDialog])
+  /// — la suppression est idempotente, mais la confirmation nomme la
+  /// playlist, jamais un accident. Sur succès, l'écran quitte : un détail
+  /// sans playlist serait un cul-de-sac ; un échec est publié dans l'état
+  /// ET rendu par le bandeau du détail, l'écran reste affiché.
+  Future<void> _delete(
+    BuildContext context,
+    WidgetRef ref,
+    String playlistName,
+  ) async {
+    // Capturés avant le dialogue : leur lecture ne doit pas dépendre d'un
+    // `context` valide après l'asynchrone (gap de confirmation).
     final notifier = ref.read(playlistsControllerProvider.notifier);
     final navigator = Navigator.of(context);
+    final confirmed = await confirmPlaylistDeletion(
+      context,
+      name: playlistName,
+    );
+    if (!confirmed) return;
     final result = await notifier.remove(playlistId);
     switch (result) {
       case Ok<bool, Failure>():
         navigator.pop();
       case Err<bool, Failure>():
-        // L'échec est publié dans l'état ET rendu par le bandeau du détail
-        // (`PlaylistFailureBanner`) ; rien à fermer.
+        // L'échec est publié dans l'état ET rendu par le bandeau ; rien à
+        // fermer.
         break;
     }
   }
 }
 
-/// Ligne d'une entrée de playlist : jouer / monter / descendre / retirer.
+/// Indicateur de file du téléchargement de playlist : compteurs réels
+/// (traités / demandés, jamais de pourcentage inventé) + annulation ≥ 44 px.
+class _QueueIndicator extends ConsumerWidget {
+  const _QueueIndicator({required this.queue, required this.tokens});
+
+  /// État de la file publie par le contrôleur downloads.
+  final DownloadQueueState queue;
+
+  final AnymusicTokens tokens;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final textTheme = Theme.of(context).textTheme;
+    return Row(
+      key: const Key('playlist-queue'),
+      children: [
+        Icon(
+          Icons.download_for_offline_outlined,
+          color: tokens.goldAccent,
+          semanticLabel:
+              'Téléchargement en file : '
+              '${queue.done} sur ${queue.total}',
+        ),
+        SizedBox(width: tokens.spaceSm),
+        Expanded(
+          child: Text(
+            'File de téléchargement : ${queue.done} sur ${queue.total}',
+            key: const Key('playlist-queue-status'),
+            style: textTheme.bodyMedium?.copyWith(color: tokens.textSecondary),
+          ),
+        ),
+        Semantics(
+          key: const Key('playlist-queue-cancel-semantics'),
+          button: true,
+          label: 'Annuler la file de téléchargement de la playlist',
+          child: IconButton(
+            key: const Key('playlist-queue-cancel'),
+            tooltip: 'Annuler la file de téléchargement',
+            style: _iconButtonTargetStyle,
+            onPressed: () =>
+                ref.read(downloadsControllerProvider.notifier).cancelQueue(),
+            icon: Icon(Icons.cancel_outlined, color: tokens.errorColor),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// Ligne d'une entrée de playlist : la [SongTile] du kit (métadonnées,
+/// pochette, artistes cliquables, téléchargement individuel), tap = lecture
+/// à la position, et une ligne d'actions dédiée (monter / descendre /
+/// retirer — cibles ≥ 44 px, sémantique « action + morceau »).
 class PlaylistSongTile extends ConsumerWidget {
   const PlaylistSongTile({
     super.key,
@@ -315,7 +472,6 @@ class PlaylistSongTile extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final tokens = AnymusicTokens.of(context);
-    final textTheme = Theme.of(context).textTheme;
     final notifier = ref.read(playlistsControllerProvider.notifier);
     final isFirst = position == 0;
     final isLast = position == total - 1;
@@ -328,43 +484,11 @@ class PlaylistSongTile extends ConsumerWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Row(
-              children: [
-                Semantics(
-                  key: const Key('song-play'),
-                  button: true,
-                  label: 'Jouer ${song.title}',
-                  child: IconButton(
-                    tooltip: 'Jouer ${song.title}',
-                    style: _iconButtonTargetStyle,
-                    onPressed: () =>
-                        notifier.playPlaylist(playlistId, startIndex: position),
-                    icon: Icon(Icons.play_arrow, color: tokens.goldAccent),
-                  ),
-                ),
-                SizedBox(width: tokens.spaceSm),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        song.title,
-                        key: const Key('playlist-song-title'),
-                        style: textTheme.bodyLarge?.copyWith(
-                          color: tokens.textPrimary,
-                        ),
-                      ),
-                      SizedBox(height: tokens.spaceXs),
-                      Text(
-                        song.artists.join(', '),
-                        style: textTheme.bodyMedium?.copyWith(
-                          color: tokens.textSecondary,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
+            SongTile(
+              song: song,
+              showDownload: true,
+              onPlay: () =>
+                  notifier.playPlaylist(playlistId, startIndex: position),
             ),
             Row(
               mainAxisAlignment: MainAxisAlignment.end,

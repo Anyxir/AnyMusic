@@ -106,6 +106,27 @@ void main() {
     ); // blur borné, jamais plein écran
   });
 
+  test(
+    'jetons de mesure des contrôles : barre de progression et icône inline',
+    () {
+      // T7 (corrections de la revue T5) : les valeurs figées du bouton de
+      // téléchargement (`minHeight: 6`, `Icon(size: 20)`) vivent dans les
+      // jetons, nommés par mesure — aucune constante locale d'écran.
+      final tok = buildAnymusicTheme(AnymusicAppearance.standard)
+          .extension<AnymusicTokens>()!;
+      expect(
+        tok.progressBarHeight,
+        6,
+        reason: 'hauteur mesurée de la barre de progression du bouton',
+      );
+      expect(
+        tok.iconAction,
+        20,
+        reason: 'taille mesurée de l’icône des actions inline',
+      );
+    },
+  );
+
   test('copyWith ne touche qu un champ et lerp conserve les valeurs à t=0', () {
     final tok = buildAnymusicTheme(AnymusicAppearance.standard)
         .extension<AnymusicTokens>()!;

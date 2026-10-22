@@ -173,7 +173,9 @@ class _DownloadingArea extends ConsumerWidget {
           child: LinearProgressIndicator(
             key: const Key('download-progress-bar'),
             value: fraction,
-            minHeight: 6,
+            // Hauteur de la barre : jeton mesuré, jamais une constante
+            // locale (correction de la revue T5, tâche 7).
+            minHeight: tokens.progressBarHeight,
           ),
         ),
         if (percent != null) ...[
@@ -267,7 +269,8 @@ class _DownloadAction extends StatelessWidget {
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Icon(icon, size: 20),
+                  // Taille de l'icône : jeton mesuré (revue T5).
+                  Icon(icon, size: tokens.iconAction),
                   SizedBox(width: tokens.spaceXs),
                   Flexible(
                     child: Text(
@@ -300,7 +303,12 @@ class _DownloadedBadge extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(Icons.check_circle_outline, size: 20, color: tokens.goldAccent),
+          Icon(
+            Icons.check_circle_outline,
+            // Taille du jeton d'icône d'action (revue T5).
+            size: tokens.iconAction,
+            color: tokens.goldAccent,
+          ),
           SizedBox(width: tokens.spaceXs),
           Text(
             'Téléchargé',

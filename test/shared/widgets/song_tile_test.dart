@@ -59,15 +59,41 @@ void main() {
       expect(t.takeException(), isNull);
     });
 
-    testWidgets('sémantique « Lire X de Y » et rôle button', (t) async {
-      await t.pumpWidget(harness(SongTile(song: kSong)));
+    testWidgets('avec onPlay : sémantique « Lire X de Y » et rôle button', (
+      t,
+    ) async {
+      await t.pumpWidget(harness(SongTile(song: kSong, onPlay: () {})));
 
-      final semantics = t.getSemantics(
-        find.byKey(const Key('song-tile-semantics')),
-      );
-      expect(semantics.flagsCollection.isButton, isTrue);
-      expect(semantics.label, 'Lire Skyfall de Adele');
+      final properties = t
+          .widget<Semantics>(find.byKey(const Key('song-tile-semantics')))
+          .properties;
+      expect(properties.button, isTrue);
+      expect(properties.label, 'Lire Skyfall de Adele');
     });
+
+    testWidgets(
+      'sans onPlay : aucun rôle button ni libellé « Lire » (la cible est inerte)',
+      (t) async {
+        // Revue T5 (correction T7) : quand la ligne n'est pas jouable, la
+        // sémantique ne promet rien — pas de rôle appuyable, pas de libellé
+        // « Lire », sinon le lecteur d'écran ment.
+        await t.pumpWidget(harness(SongTile(song: kSong)));
+
+        final properties = t
+            .widget<Semantics>(find.byKey(const Key('song-tile-semantics')))
+            .properties;
+        expect(
+          properties.button,
+          isFalse,
+          reason: 'InkWell inerte → pas de rôle appuyable',
+        );
+        expect(
+          properties.label,
+          isNull,
+          reason: 'pas de libellé « Lire » sans action réelle',
+        );
+      },
+    );
 
     testWidgets('cible ≥ 44 px (et sous Windows, densité compacte)', (t) async {
       debugDefaultTargetPlatformOverride = TargetPlatform.windows;

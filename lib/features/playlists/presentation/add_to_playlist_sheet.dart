@@ -22,26 +22,45 @@ import 'package:anymusic/features/player/player_controller.dart';
 import 'package:anymusic/shared/widgets/state_view.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 
 /// Ouvre la feuille « ajouter [song] à une playlist ».
+///
+/// Overlay en verre (spec §4, tâche 7) : la coque est une
+/// [GlassModalSheet.show] du package ; le contenu reste des contrôles
+/// standard opaques — jamais de verre dans verre. La route du package
+/// n'offre pas de `Material` : une enveloppe `Material(transparency)` fournit
+/// l'encrage des `InkWell`/`TextButton` du contenu (même logique que la
+/// feuille de nom), sans jamais peindre de fond.
 Future<void> showAddToPlaylistSheet(
   BuildContext context, {
   required Song song,
-}) => showModalBottomSheet<void>(
+}) => GlassModalSheet.show<void>(
   context: context,
-  builder: (_) =>
-      AddToPlaylistSheet(key: const Key('add-to-playlist-sheet'), song: song),
+  // Un seul arrêt : hauteur de contenu, refermeture par barrière.
+  detents: const {GlassSheetDetent.medium},
+  builder: (_) => Material(
+    type: MaterialType.transparency,
+    child: AddToPlaylistSheet(
+      key: const Key('add-to-playlist-sheet'),
+      song: song,
+    ),
+  ),
 );
 
 /// Ouvre la feuille « ajouter depuis le lecteur » vers la [playlistId].
 Future<void> showAddFromPlayerSheet(
   BuildContext context, {
   required String playlistId,
-}) => showModalBottomSheet<void>(
+}) => GlassModalSheet.show<void>(
   context: context,
-  builder: (_) => AddFromPlayerSheet(
-    key: const Key('add-to-playlist-sheet'),
-    playlistId: playlistId,
+  detents: const {GlassSheetDetent.medium},
+  builder: (_) => Material(
+    type: MaterialType.transparency,
+    child: AddFromPlayerSheet(
+      key: const Key('add-to-playlist-sheet'),
+      playlistId: playlistId,
+    ),
   ),
 );
 

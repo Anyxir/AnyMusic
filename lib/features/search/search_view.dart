@@ -1,20 +1,30 @@
-/// Vue de la recherche (plan Phase C, tâche 5) : champ de saisie
-/// `[search-field]` + états du contrôleur.
+/// Vue de la recherche (plan Phase C, tâche 5 ; refonte Liquid Glass
+/// 2026-10-20, tâche 7) : champ de saisie `[search-field]` + états du
+/// contrôleur.
 ///
 /// Les états passent par [StateView] — le seul composant autorisé à
 /// afficher chargement / vide / erreur — et les couleurs, rayons et durées
 /// viennent exclusivement des jetons [AnymusicTokens] : aucun littéral de
-/// style n'est écrit ici.
+/// style n'est écrit ici. Les deux états vides (invite et « aucun
+/// résultat ») portent le logo de l'app ([AppLogo]) — jamais un écran mur.
 ///
 /// Porte d'entrée du lecteur (plan Phase D, tâche 2) : le tap sur un
 /// résultat démarre la lecture via [playerControllerProvider] puis pousse
 /// la route `/player` — voir [SearchView._playSong].
 ///
+/// Tâche 7 : chaque résultat est la **SongTile du kit partagé** — pochette,
+/// artistes cliquables (lien `SongMetadataLine` : album/année omis si la
+/// source ne les fournit), durée, bouton de téléchargement compact — et une
+/// affordance d'**ajout à une playlist** (feuille en verre de la feature
+/// playlists, rôle `button` avec libellé « action + morceau », cible ≥ 44
+/// px). Aucune donnée n'est affichée si la source ne la fournit : le
+/// morceau est présenté tel que le dépôt le décrit.
+///
 /// Sémantique et cibles : le champ est un vrai `TextField` (rôle natif),
-/// la liste est faite de `ListTile` (≥ 44 px, sémantique native) et le
-/// bouton « Réessayer » vient de [StateView.error] (rôle `button`,
-/// cible ≥ 44 px). La motion est celle de [StateView], déjà réduite à
-/// zéro sous reduced-motion ; cette vue n'ajoute aucune animation.
+/// chaque rangée est une [SongTile] (≥ 44 px) et le bouton « Réessayer »
+/// vient de [StateView.error] (rôle `button`, cible ≥ 44 px). La motion est
+/// celle de [StateView], déjà réduite à zéro sous reduced-motion ; cette
+/// vue n'ajoute aucune animation.
 library;
 
 import 'dart:async';
@@ -22,13 +32,23 @@ import 'dart:async';
 import 'package:anymusic/core/errors/failures.dart';
 import 'package:anymusic/core/theme/app_tokens.dart';
 import 'package:anymusic/domain/models/song.dart';
+import 'package:anymusic/features/playlists/presentation/add_to_playlist_sheet.dart';
 import 'package:anymusic/features/player/player_controller.dart';
 import 'package:anymusic/features/search/search_controller.dart';
-import 'package:anymusic/shared/formats/clock_format.dart';
+import 'package:anymusic/shared/widgets/app_logo.dart';
+import 'package:anymusic/shared/widgets/song_tile.dart';
 import 'package:anymusic/shared/widgets/state_view.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+
+/// Plancher de cible ≥ 44 px pour l'affordance d'ajout : sous Windows la
+/// densité compacte (−8 px) réduit une icône nue à 40 px mesurés —
+/// `minimumSize` + densité standard (pattern du fix-round T5).
+final ButtonStyle _iconButtonTargetStyle = IconButton.styleFrom(
+  minimumSize: const Size(44, 44),
+  visualDensity: VisualDensity.standard,
+);
 
 /// Écran de recherche, consommateur du [searchControllerProvider].
 class SearchView extends ConsumerWidget {
@@ -90,6 +110,7 @@ class SearchView extends ConsumerWidget {
       return const StateView.empty(
         title: 'Que voulez-vous écouter ?',
         message: 'Saisissez un titre, un artiste ou un album.',
+        artwork: AppLogo(size: AppLogo.sizeTile),
       );
     }
     if (songs.isEmpty) {
@@ -97,12 +118,13 @@ class SearchView extends ConsumerWidget {
         key: const Key('search-empty'),
         title: 'Aucun résultat',
         message: 'Aucun morceau ne correspond à « ${value.query} ».',
+        artwork: const AppLogo(size: AppLogo.sizeTile),
       );
     }
     return ListView.separated(
       itemCount: songs.length,
       separatorBuilder: (context, index) => Divider(height: tokens.spaceXs),
-      itemBuilder: (context, index) => _SongTile(
+      itemBuilder: (context, index) => _SearchResultRow(
         song: songs[index],
         onPlay: () => _playSong(context, ref, songs[index]),
       ),
@@ -129,10 +151,12 @@ class SearchView extends ConsumerWidget {
   }
 }
 
-/// Ligne de résultat : titre, artistes et durée, sur la matière du thème.
-/// Un `ListTile` au comportement de bouton natif (sémantique + cible ≥ 44 px).
-class _SongTile extends StatelessWidget {
-  const _SongTile({required this.song, required this.onPlay});
+/// Une rangée de résultat = la [SongTile] du kit (pochette, artistes
+/// cliquables, album/année, durée, bouton de téléchargement compact) plus
+/// l'affordance d'ajout à une playlist — séparée de la tuile pour ne jamais
+/// intercepter le tap de lecture.
+class _SearchResultRow extends StatelessWidget {
+  const _SearchResultRow({required this.song, required this.onPlay});
 
   final Song song;
 
@@ -142,32 +166,25 @@ class _SongTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = AnymusicTokens.of(context);
-    final textTheme = Theme.of(context).textTheme;
-    final durationSeconds = song.durationSeconds;
-    return ListTile(
-      onTap: onPlay,
-      title: Text(
-        song.title,
-        style: textTheme.titleMedium?.copyWith(color: tokens.textPrimary),
+    return SongTile(
+      song: song,
+      onPlay: onPlay,
+      showDownload: true,
+      trailing: Semantics(
+        key: const Key('search-add-to-playlist'),
+        button: true,
+        label: 'Ajouter ${song.title} à une playlist',
+        child: IconButton(
+          tooltip: 'Ajouter ${song.title} à une playlist',
+          style: _iconButtonTargetStyle,
+          visualDensity: VisualDensity.standard,
+          onPressed: () => showAddToPlaylistSheet(context, song: song),
+          icon: Icon(Icons.playlist_add, color: tokens.textSecondary),
+        ),
       ),
-      subtitle: Text(
-        song.artists.join(', '),
-        style: textTheme.bodyMedium?.copyWith(color: tokens.textSecondary),
-      ),
-      trailing: durationSeconds == null
-          ? null
-          : Text(
-              _formatDuration(durationSeconds),
-              style: textTheme.bodySmall?.copyWith(color: tokens.textSecondary),
-            ),
     );
   }
 }
-
-/// Durée `286 s` → `'4:46'` (affichage seul) — alias de test de
-/// [formatClockDuration], la source unique du format `m:ss`.
-String _formatDuration(int totalSeconds) =>
-    formatClockDuration(Duration(seconds: totalSeconds));
 
 /// Message d'erreur lisible pour un échec typé ; repli générique pour tout
 /// objet non classé — le code du `Failure` n'est jamais inventé ni caché.

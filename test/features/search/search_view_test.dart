@@ -1,20 +1,38 @@
-// Tests de la vue de recherche (plan Phase C, tâche 5) : les états visibles
-// (invite, chargement, résultats, vide, erreur) sur repository surchargé —
-// jamais de réseau réel, jamais de contenu inventé hors ligne
-// (Review Focus #5 : l'erreur est explicite, aucun titre fabriqué).
+// Tests de la vue de recherche (plan Phase C, tâche 5 ; refonte Liquid Glass
+// 2026-10-20, tâche 7) : les états visibles (invite, chargement, résultats,
+// vide, erreur) sur repository surchargé — jamais de réseau réel, jamais de
+// contenu inventé hors ligne. Tâche 7 : résultats produits par la **SongTile
+// du kit partagé** (pochette, artistes cliquables, album/année/durée,
+// bouton de téléchargement), affordance d'ajout à une playlist (feuille en
+// verre), états vides porteurs du logo, lecture + navigation au lecteur via
+// un GoRouter de TEST (la route `/artist/:id` réelle arrive en tâche 9).
 import 'dart:async';
 
 import 'package:anymusic/core/errors/failures.dart';
 import 'package:anymusic/core/errors/result.dart';
+import 'package:anymusic/core/theme/anymusic_theme.dart';
+import 'package:anymusic/core/theme/glass_theme.dart';
+import 'package:anymusic/data/local/app_database.dart';
+import 'package:anymusic/data/local/connection.dart';
+import 'package:anymusic/data/local/drift_playlist_repository.dart';
 import 'package:anymusic/domain/models/song.dart';
 import 'package:anymusic/domain/repositories/music_catalog_repository.dart';
+import 'package:anymusic/features/downloads/downloads_controller.dart';
+import 'package:anymusic/features/playlists/playlists_controller.dart';
+import 'package:anymusic/features/player/player_controller.dart';
 import 'package:anymusic/features/search/search_controller.dart';
 import 'package:anymusic/features/search/search_view.dart';
+import 'package:anymusic/shared/widgets/app_logo.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
+import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 
 import '../../helpers/app.dart';
+import '../downloads/downloads_controller_test.dart'
+    show FakeDownloadRepository;
+import '../player/fake_playback_engine.dart';
 
 /// Le debounce que les tests pincent à la milliseconde près.
 const Duration _debounce = Duration(milliseconds: 250);
@@ -23,6 +41,18 @@ const Song _skyfall = Song(
   id: 'WQhKX4KX',
   title: 'Skyfall',
   artists: ['Adele'],
+  artistIds: ['a1'],
+);
+
+/// Morceau complet : album/année/durée — vérifie la ligne de métadonnées.
+const Song _complete = Song(
+  id: 'song-complete',
+  title: 'Complete',
+  artists: ['Artist'],
+  artistIds: ['x1'],
+  albumName: 'Two',
+  year: '2016',
+  durationSeconds: 286,
 );
 
 SearchPage _page(List<Song> songs) =>
@@ -68,16 +98,105 @@ class _FakeCatalogRepository implements MusicCatalogRepository {
       throw UnimplementedError();
 }
 
-/// La feature montée dans le vrai thème AnyMusic (jetons de
-/// `AnymusicTokens` inclus — jamais un repli fabriqué), repository
-/// surchargé : le montage de test est celui de la production.
+/// Montage SANS routeur (comportement du motif d'origine) : lecture sans
+/// navigation (nav conditionnée à `GoRouter.maybeOf`).
 Widget _harness(MusicCatalogRepository repo) => ProviderScope(
-  overrides: [searchRepositoryProvider.overrideWithValue(repo)],
+  overrides: [
+    searchRepositoryProvider.overrideWithValue(repo),
+    downloadsRepositoryProvider.overrideWithValue(FakeDownloadRepository()),
+  ],
   child: app(const SearchView()),
 );
 
+/// Routeur de TEST : uniquement l'hôte, une route `player` factice et une
+/// route `artist` factice (la vraie arrive en tâche 9 — pattern de
+/// `artist_links_test.dart`).
+GoRouter _testRouter(Widget host) => GoRouter(
+  initialLocation: '/',
+  routes: [
+    GoRoute(path: '/', builder: (context, state) => host),
+    GoRoute(
+      name: 'player',
+      path: '/player',
+      builder: (context, state) =>
+          const Text('player', key: Key('player-screen')),
+    ),
+    GoRoute(
+      name: 'artist',
+      path: '/artist/:id',
+      builder: (context, state) => Text(
+        'artist:${state.pathParameters['id']}',
+        key: const Key('artist-screen'),
+      ),
+    ),
+  ],
+);
+
+/// Montage ROUTÉ : dépôts de playlists (Drift réel, mémoire) et de
+/// téléchargements (faux) surchargés — la SongTile des résultats porte tous
+/// deux à travers ses fondations — avec le moteur et le résolveur factices
+/// de la feature lecteur.
+Widget _routerHarness(
+  Widget host,
+  MusicCatalogRepository repo, {
+  FakeDownloadRepository? downloads,
+  bool withPlaylists = true,
+}) {
+  final database = AppDatabase(memoryConnection());
+  addTearDown(database.close);
+  final engine = FakePlaybackEngine();
+  addTearDown(engine.close);
+  return LiquidGlassWidgets.wrap(
+    child: ProviderScope(
+      overrides: [
+        searchRepositoryProvider.overrideWithValue(repo),
+        playbackEngineProvider.overrideWithValue(engine),
+        streamResolverProvider.overrideWithValue(
+          FakeStreamResolver.resolving(kFakeStream),
+        ),
+        downloadsRepositoryProvider.overrideWithValue(
+          downloads ?? FakeDownloadRepository(),
+        ),
+        if (withPlaylists)
+          playlistRepositoryProvider.overrideWithValue(
+            DriftPlaylistRepository(database),
+          ),
+      ],
+      child: MaterialApp.router(
+        theme: buildAnymusicTheme(AnymusicAppearance.standard),
+        routerConfig: _testRouter(host),
+      ),
+    ),
+    theme: buildAnymusicGlassTheme(quality: GlassQuality.minimal),
+    brightnessResolver: Theme.maybeBrightnessOf,
+  );
+}
+
 void main() {
-  testWidgets('typing shows loading then results', (t) async {
+  /// [testWidgets] adossé à la clôture propre de l'arbre (pattern projet) :
+  /// un test qui a ouvert un **watch Drift** (franchement, la feuille
+  /// « ajouter à une playlist » observe le dépôt) déclenche, à la
+  /// destruction, le timer zéro de `StreamQueryStore.markAsClosed` —
+  /// l'invariant du harnais échoue s'il reste pendu en fin de test. On
+  /// démonte DONC l'arbre dans le corps, on laisse un tour d'horloge, et une
+  /// exception du corps est relancée après ce nettoyage.
+  void uiTest(String description, Future<void> Function(WidgetTester t) body) {
+    testWidgets(description, (t) async {
+      Object? bodyError;
+      StackTrace? bodyStack;
+      try {
+        await body(t);
+      } catch (error, stack) {
+        bodyError = error;
+        bodyStack = stack;
+      }
+      await t.pumpWidget(const SizedBox.shrink());
+      await t.pump(const Duration(milliseconds: 10));
+      if (bodyError != null) Error.throwWithStackTrace(bodyError, bodyStack!);
+    });
+  }
+
+  uiTest('typing shows loading then results', (t) async {
     final fake = _FakeCatalogRepository();
     await t.pumpWidget(_harness(fake));
 
@@ -98,11 +217,16 @@ void main() {
 
     expect(find.text('Skyfall'), findsOneWidget);
     expect(find.text('Adele'), findsOneWidget);
+    expect(
+      find.byKey(const Key('song-tile')),
+      findsOneWidget,
+      reason: 'tâche 7 : les résultats sont des SongTile du kit',
+    );
     expect(find.byType(CircularProgressIndicator), findsNothing);
     expect(t.takeException(), isNull);
   });
 
-  testWidgets('error state shows message and retry invokes repository once', (
+  uiTest('error state shows message and retry invokes repository once', (
     t,
   ) async {
     final fake = _FakeCatalogRepository();
@@ -132,7 +256,7 @@ void main() {
     expect(t.takeException(), isNull);
   });
 
-  testWidgets('no results shows empty state', (t) async {
+  uiTest('no results shows empty state with the AnyMusic logo', (t) async {
     final fake = _FakeCatalogRepository();
     await t.pumpWidget(_harness(fake));
 
@@ -143,16 +267,19 @@ void main() {
 
     expect(find.byKey(const Key('search-empty')), findsOneWidget);
     expect(
-      find.byType(ListTile),
+      find.byType(AppLogo),
+      findsOneWidget,
+      reason: 'tâche 7 : l état vide porte le logo de l app',
+    );
+    expect(
+      find.byKey(const Key('song-tile')),
       findsNothing,
       reason: 'aucun contenu inventé',
     );
     expect(t.takeException(), isNull);
   });
 
-  testWidgets('offline shows explicit error, never invented content', (
-    t,
-  ) async {
+  uiTest('offline shows explicit error, never invented content', (t) async {
     final fake = _FakeCatalogRepository();
     await t.pumpWidget(_harness(fake));
 
@@ -168,27 +295,167 @@ void main() {
       ),
       findsOneWidget,
     );
-    expect(find.byType(ListTile), findsNothing);
+    expect(find.byKey(const Key('song-tile')), findsNothing);
     expect(find.text('Skyfall'), findsNothing, reason: 'aucun titre inventé');
     expect(t.takeException(), isNull);
   });
 
-  testWidgets('avant toute saisie : invite honnête, aucun contenu fabriqué', (
-    t,
-  ) async {
-    final fake = _FakeCatalogRepository();
-    await t.pumpWidget(_harness(fake));
+  uiTest(
+    'avant toute saisie : invite honnête avec logo, aucun contenu fabriqué',
+    (t) async {
+      final fake = _FakeCatalogRepository();
+      await t.pumpWidget(_harness(fake));
 
-    expect(find.byKey(const Key('search-field')), findsOneWidget);
-    expect(find.byKey(const Key('search-empty')), findsNothing);
-    expect(find.byType(ListTile), findsNothing);
-    expect(fake.queries, isEmpty, reason: 'aucun appel réseau à l\'ouverture');
+      expect(find.byKey(const Key('search-field')), findsOneWidget);
+      expect(find.byKey(const Key('search-empty')), findsNothing);
+      expect(
+        find.byType(AppLogo),
+        findsOneWidget,
+        reason: 'tâche 7 : l invite porte le logo, jamais un écran mur',
+      );
+      expect(find.byKey(const Key('song-tile')), findsNothing);
+      expect(fake.queries, isEmpty, reason: 'aucun appel réseau à l ouverture');
+      expect(t.takeException(), isNull);
+    },
+  );
+
+  uiTest('resultats : SongTile complète — métadonnées, durée et '
+      'bouton de téléchargement', (t) async {
+    final fake = _FakeCatalogRepository();
+    await t.pumpWidget(_routerHarness(const SearchView(), fake));
+
+    await t.enterText(find.byKey(const Key('search-field')), 'artist');
+    await t.pump(_debounce);
+    fake.completeLast(Ok(_page([_complete, _skyfall])));
+    await t.pumpAndSettle();
+
+    expect(find.byKey(const Key('song-tile')), findsNWidgets(2));
+    expect(find.text('Complete'), findsOneWidget);
+    expect(
+      find.text('Two'),
+      findsOneWidget,
+      reason: 'album affiché quand la source le donne (jamais inventé)',
+    );
+    expect(find.text('2016'), findsOneWidget);
+    expect(
+      find.text('4:46'),
+      findsOneWidget,
+      reason: 'durée à droite, format m:ss unique',
+    );
+    expect(find.text('Skyfall'), findsOneWidget);
+    // Skyfall n'a NI album NI année NI durée : segments omis, jamais des « — »
+    // inventés.
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('song-tile')),
+        matching: find.textContaining(' — '),
+      ),
+      findsNothing,
+      reason: 'aucun séparateur inventé pour un segment absent',
+    );
+    expect(
+      find.text('4:46'),
+      findsOneWidget,
+      reason: 'une seule durée : celle du morceau complet',
+    );
+
+    final download = find.byKey(const Key('download-button'));
+    expect(
+      download,
+      findsNWidgets(2),
+      reason: 'tâche 7 : chaque rangée de recherche porte le bouton compact',
+    );
     expect(t.takeException(), isNull);
   });
 
-  testWidgets('360 / 800 / 1440 px : la vue de recherche ne déborde pas', (
-    t,
-  ) async {
+  uiTest('affordance d ajout à la playlist : cible ≥ 44 px, sémantique '
+      '« action + morceau », feuille en verre ouverte', (t) async {
+    final fake = _FakeCatalogRepository();
+    final downloads = FakeDownloadRepository();
+    await t.pumpWidget(
+      _routerHarness(const SearchView(), fake, downloads: downloads),
+    );
+
+    await t.enterText(find.byKey(const Key('search-field')), 'adele');
+    await t.pump(_debounce);
+    fake.completeLast(Ok(_page([_skyfall])));
+    await t.pumpAndSettle();
+
+    final add = find.byKey(const Key('search-add-to-playlist'));
+    expect(
+      add,
+      findsOneWidget,
+      reason: 'tâche 7 : l affordance d ajout est montée sur la rangée',
+    );
+    expect(
+      t.getSize(add).shortestSide,
+      greaterThanOrEqualTo(44),
+      reason: 'cible tactile ≥ 44 px',
+    );
+    final semantics = t.getSemantics(add);
+    expect(semantics.flagsCollection.isButton, isTrue, reason: 'rôle button');
+    expect(
+      semantics.label,
+      contains('Skyfall'),
+      reason: 'libellé = action + morceau',
+    );
+
+    await t.tap(find.byKey(const Key('search-add-to-playlist')));
+    // `pumpAndSettle` ne s'applique pas ici : la feuille en verre minimal
+    // garde un pulse résiduel, on pousse des cadres explicites.
+    await t.pump(); // lance l'animation de la route
+    await t.pump(const Duration(milliseconds: 300));
+    await t.pump(const Duration(milliseconds: 300));
+    await t.pump(const Duration(milliseconds: 300));
+    expect(t.takeException(), isNull);
+  });
+
+  uiTest('tap sur un résultat : lecture et route /player poussee', (t) async {
+    final fake = _FakeCatalogRepository();
+    await t.pumpWidget(_routerHarness(const SearchView(), fake));
+
+    await t.enterText(find.byKey(const Key('search-field')), 'adele');
+    await t.pump(_debounce);
+    fake.completeLast(Ok(_page([_skyfall])));
+    await t.pumpAndSettle();
+
+    // Le tap passe par le TITRE : le centre de la rangée tombe dans la
+    // ligne de métadonnées (liens artistes), qui intercepte légitimement le
+    // point au centre — le titre reste la zone « lecture ».
+    await t.tap(find.text('Skyfall'));
+    await t.pumpAndSettle();
+
+    expect(
+      find.byKey(const Key('player-screen')),
+      findsOneWidget,
+      reason: 'la route /player est poussée au-dessus de la recherche',
+    );
+    expect(t.takeException(), isNull);
+  });
+
+  uiTest('artistes cliquables : route /artist/:id naviguée', (t) async {
+    final fake = _FakeCatalogRepository();
+    await t.pumpWidget(_routerHarness(const SearchView(), fake));
+
+    await t.enterText(find.byKey(const Key('search-field')), 'adele');
+    await t.pump(_debounce);
+    fake.completeLast(Ok(_page([_skyfall])));
+    await t.pumpAndSettle();
+
+    final link = find.byKey(const Key('artist-link-Adele'));
+    expect(link, findsOneWidget);
+    expect(find.byKey(const Key('artist-screen')), findsNothing);
+    await t.tap(link);
+    await t.pumpAndSettle();
+    expect(
+      find.byKey(const Key('artist-screen')),
+      findsOneWidget,
+      reason: 'le lien artiste navigue vers /artist/a1 (route de test)',
+    );
+    expect(t.takeException(), isNull);
+  });
+
+  uiTest('360 / 800 / 1440 px : la vue de recherche ne déborde pas', (t) async {
     // Couverture ajoutée au polish T6 : la Recherche était le seul écran du
     // périmètre sans test de largeur (les autres en avaient un depuis leurs
     // tâches). Titres volontairement longs pour éprouver les lignes.
@@ -225,7 +492,7 @@ void main() {
     }
   });
 
-  testWidgets('champ de recherche : cible tactile >= 44 px et sémantique', (
+  uiTest('champ de recherche : cible tactile >= 44 px et sémantique', (
     t,
   ) async {
     // `testWidgets` active la sémantique par défaut (semanticsEnabled).

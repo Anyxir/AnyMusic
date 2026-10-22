@@ -8,8 +8,11 @@
 /// - pochette [SongCover] (56 px jeton), titre sur une ligne — ellipsis
 ///   autorisé UNIQUEMENT sur le titre —, [SongMetadataLine], durée à
 ///   droite (omise si la source ne la donne pas) ;
-/// - [onTap] = lecture : [InkWell] sous `Material(type: transparency)`,
-///   cible ≥ 44 px (jeton), sémantique « Lire X de Y » ;
+/// - [onPlay] présent → lecture : [InkWell] sous `Material(type:
+///   transparency)`, cible ≥ 44 px (jeton), sémantique « Lire X de Y » ;
+///   [onPlay] `null` → cible inerte, et la sémantique **ne ment pas** :
+///   ni rôle `button`, ni libellé « Lire » — l'opération promise n'existe
+///   pas (revue T5, correction T7), le texte reste lu tel quel ;
 /// - [showDownload] → un [DownloadButton] compact dans la zone d'actions ;
 ///   [trailing] reprend la tuile telle quelle (cœur, menu, …).
 ///
@@ -38,7 +41,8 @@ class SongTile extends StatelessWidget {
   final Song song;
 
   /// Lecture déclanchée à l'appui de la ligne ; `null` → cible inerte
-  /// (depuis un dépôt vide par ex., un état désactivé reste explicite).
+  /// (depuis un dépôt vide par ex.) — et la sémantique reste véridique :
+  /// pas de rôle `button`, pas de libellé « Lire » (voir le doc-comment).
   final VoidCallback? onPlay;
 
   /// Zone d'actions optionnelle, rendue après le bouton de téléchargement.
@@ -52,15 +56,18 @@ class SongTile extends StatelessWidget {
     final tokens = AnymusicTokens.of(context);
     final textTheme = Theme.of(context).textTheme;
     // « Lire X de Y » — Y existant seulement si l'artiste est connu : le
-    // libellé profitable reflète la donnée, jamais une invention.
+    // libellé profitable reflète la donnée, jamais une invention. Porté
+    // UNIQUEMENT quand la ligne est jouable : une cible inerte n'annonce
+    // jamais une action qu'elle ne peut pas déclencher.
+    final playable = onPlay != null;
     final playLabel = song.artists.isEmpty
         ? 'Lire ${song.title}'
         : 'Lire ${song.title} de ${song.artists.join(', ')}';
 
     return Semantics(
       key: const Key('song-tile-semantics'),
-      button: true,
-      label: playLabel,
+      button: playable,
+      label: playable ? playLabel : null,
       child: ConstrainedBox(
         constraints: BoxConstraints(minHeight: tokens.size44),
         child: Material(

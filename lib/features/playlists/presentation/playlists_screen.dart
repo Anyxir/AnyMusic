@@ -1,14 +1,28 @@
 /// Écran des playlists (Phase D, tâche 5 — décision commanditaire :
-/// « écran des playlists : liste, création, renommage, suppression »).
+/// « écran des playlists : liste, création, renommage, suppression » ;
+/// refonte Liquid Glass 2026-10-20, tâche 7).
 ///
 /// Consomme [playlistsControllerProvider] : la liste vient du watch du dépôt
 /// (source d'affichage unique), les mutations passent par le contrôleur. Un
 /// dépôt **vide après un chargement réussi** est un état vide explicite
-/// ([StateView.empty]) — aucun contenu inventé, aucun compteur fabriqué —
-/// tandis qu'un **échec de chargement** (flux du dépôt en erreur) est rendu
-/// en page d'erreur avec « Réessayer » ([StateView.error]), homogène avec les
-/// téléchargements. Tout échec publié ([PlaylistsState.failure]) est rendu,
-/// jamais silencieux (bandeau [PlaylistFailureBanner] sur liste non vide).
+/// ([StateView.empty] avec logo, spec §9) — aucun contenu inventé, aucun
+/// compteur fabriqué — tandis qu'un **échec de chargement** (flux du dépôt en
+/// erreur) est rendu en page d'erreur avec « Réessayer » ([StateView.error]),
+/// homogène avec les téléchargements. Tout échec publié ([PlaylistsState
+/// .failure]) est rendu, jamais silencieux (bandeau [PlaylistFailureBanner]
+/// sur liste non vide).
+///
+/// **Liked Songs visible d'emblée** (refonte §2 : « Playlists = playlists +
+/// Liked Songs ») : au montage, la playlist Liked Songs est demandée au
+/// dépôt (`getOrCreateLikedSongs`, idempotent). Sans elle, la liste d'un
+/// premier démarrage serait un état vide — la lettre du spec exige la
+/// présence du cœur. Le contrôleur lui-même reste pur : la création est
+/// déclenchée par l'écran, un seul point, jamais en boucle.
+///
+/// Overlays en verre (spec §4, tâche 7) : création/renommage via la feuille
+/// de nom ([showPlaylistNameSheet], champ opaque standard), suppression via
+/// [confirmPlaylistDeletion] ([GlassDialog]). Aucun verre dans verre : les
+/// cartes sont des surfaces opaques du design system.
 ///
 /// Sémantique et cibles : création, renommage et suppression sont des rôles
 /// `button` avec libellé « action + cible », cible ≥ 44 px ; largeurs
@@ -17,14 +31,19 @@
 /// l'écran identique.
 library;
 
+import 'dart:async';
+
 import 'package:anymusic/core/errors/failures.dart';
 import 'package:anymusic/core/theme/app_tokens.dart';
 import 'package:anymusic/domain/models/song.dart';
 import 'package:anymusic/features/playlists/playlists_controller.dart';
+import 'package:anymusic/features/playlists/presentation/playlist_delete_confirm.dart';
 import 'package:anymusic/features/playlists/presentation/playlist_detail_screen.dart';
 import 'package:anymusic/features/playlists/presentation/playlist_failure_banner.dart';
 import 'package:anymusic/features/playlists/presentation/playlist_messages.dart';
 import 'package:anymusic/features/playlists/presentation/playlist_name_dialog.dart';
+import 'package:anymusic/shared/widgets/app_logo.dart';
+import 'package:anymusic/shared/widgets/song_cover.dart';
 import 'package:anymusic/shared/widgets/state_view.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -40,14 +59,28 @@ final ButtonStyle _iconButtonTargetStyle = IconButton.styleFrom(
 );
 
 /// Écran de liste — première branche de la feature playlists.
-class PlaylistsScreen extends ConsumerWidget {
+class PlaylistsScreen extends ConsumerStatefulWidget {
   const PlaylistsScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<PlaylistsScreen> createState() => _PlaylistsScreenState();
+}
+
+class _PlaylistsScreenState extends ConsumerState<PlaylistsScreen> {
+  @override
+  void initState() {
+    super.initState();
+    // Liked Songs visible d'emblée (idempotent, côté dépôt) — voir le
+    // doc-comment de l'écran. Le résultat n'est pas consommé ici : un échec
+    // est publié dans l'état du contrôleur et rendu par l'écran.
+    unawaited(ref.read(playlistsControllerProvider.notifier).getLikedSongs());
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final tokens = AnymusicTokens.of(context);
 
-    // Chrome T6 : le Scaffold/AppBar ont disparu (elles vivent sur la
+    // Chrome T6 : le Scaffold/AppBar ont disparu (ils vivent sur la
     // coquille) — l'écran est un contenu nu (liste + bandeau d'échec) avec
     // son FAB de création en overlay, comme le faisait le Scaffold.
     // `Material(transparency)` : ancêtre d'encrage des boutons sur le
@@ -57,7 +90,7 @@ class PlaylistsScreen extends ConsumerWidget {
       type: MaterialType.transparency,
       child: Stack(
         children: [
-          SafeArea(child: _body(context, ref)),
+          SafeArea(child: _body(context)),
           Align(
             alignment: Alignment.bottomRight,
             child: Padding(
@@ -70,9 +103,8 @@ class PlaylistsScreen extends ConsumerWidget {
                   tooltip: 'Créer une playlist',
                   foregroundColor: tokens.backgroundDeep,
                   backgroundColor: tokens.goldAccent,
-                  onPressed: () => _edit(
+                  onPressed: () => _showNameSheet(
                     context,
-                    ref,
                     title: 'Créer une playlist',
                     initialName: '',
                   ),
@@ -97,10 +129,9 @@ class PlaylistsScreen extends ConsumerWidget {
   /// page d'erreur. Un échec CRUD porte un motif précis et laisse l'état vide
   /// honnête (chargement réussi, dépôt réellement vide) surplombé du bandeau ;
   /// une liste non vide garde le bandeau, jamais d'erreur pleine page.
-  Widget _body(BuildContext context, WidgetRef ref) {
+  Widget _body(BuildContext context) {
     final tokens = AnymusicTokens.of(context);
     final state = ref.watch(playlistsControllerProvider);
-    final notifier = ref.read(playlistsControllerProvider.notifier);
 
     if (state.isLoading && state.playlists.isEmpty) {
       return const StateView.loading(label: 'Chargement des playlists…');
@@ -131,6 +162,7 @@ class PlaylistsScreen extends ConsumerWidget {
             key: Key('playlists-empty'),
             title: 'Aucune playlist',
             message: 'Créez une playlist pour regrouper vos morceaux.',
+            artwork: AppLogo(size: AppLogo.sizeTile),
           ),
         ],
       );
@@ -152,14 +184,17 @@ class PlaylistsScreen extends ConsumerWidget {
               final playlist = state.playlists[index - offset];
               return PlaylistTile(
                 playlist: playlist,
-                onRename: () => _edit(
-                  context,
-                  ref,
-                  title: 'Renommer la playlist',
-                  initialName: playlist.name,
-                  renameId: playlist.id,
-                ),
-                onDelete: () => notifier.remove(playlist.id),
+                onRename: playlist.isLikedSongs
+                    ? null
+                    : () => _showNameSheet(
+                        context,
+                        title: 'Renommer la playlist',
+                        initialName: playlist.name,
+                        renameId: playlist.id,
+                      ),
+                onDelete: playlist.isLikedSongs
+                    ? null
+                    : () => _delete(context, playlist),
               );
             },
           ),
@@ -168,16 +203,16 @@ class PlaylistsScreen extends ConsumerWidget {
     );
   }
 
-  /// Création (sans `renameId`) ou renommage de la playlist [renameId].
-  Future<void> _edit(
-    BuildContext context,
-    WidgetRef ref, {
+  /// Création (sans `renameId`) ou renommage de la playlist [renameId] via
+  /// la feuille de nom en verre (champ opaque standard, spec §4).
+  Future<void> _showNameSheet(
+    BuildContext context, {
     required String title,
     required String initialName,
     String? renameId,
   }) async {
     final notifier = ref.read(playlistsControllerProvider.notifier);
-    await showPlaylistNameDialog(
+    await showPlaylistNameSheet(
       context,
       title: title,
       initialName: initialName,
@@ -186,13 +221,27 @@ class PlaylistsScreen extends ConsumerWidget {
           : (name) => notifier.rename(renameId, name),
     );
   }
+
+  /// Suppression avec confirmation en verre ([GlassDialog]) : la suppression
+  /// reste idempotente côté dépôt, mais elle n'est plus déclenchée par un
+  /// simple appui — la confirmation nomme la playlist, jamais un accident.
+  Future<void> _delete(BuildContext context, Playlist playlist) async {
+    final confirmed = await confirmPlaylistDeletion(
+      context,
+      name: playlist.name,
+    );
+    if (!confirmed || !mounted) return;
+    await ref.read(playlistsControllerProvider.notifier).remove(playlist.id);
+  }
 }
 
-/// Carte d'une playlist : nom, compteur dérivé du dépôt, ouverture par
-/// appui, renommage et suppression avec libellé explicite.
+/// Carte d'une playlist : pochette (cœur-or pour Liked Songs, monogramme
+/// sinon), nom, compteur dérivé du dépôt, ouverture par appui, renommage et
+/// suppression avec libellé explicite.
 class PlaylistTile extends StatelessWidget {
-  /// Carte de [playlist] ; [onRename] / [onDelete] sont branchés sur le
-  /// contrôleur par l'écran parent.
+  /// Carte de [playlist] ; [onRename] / [onDelete] — `null` pour Liked Songs
+  /// (non renommable et non supprimable côté dépôt : les actions refusées
+  /// ne sont jamais montrées, la promesse ne précède jamais le contrat).
   const PlaylistTile({
     super.key,
     required this.playlist,
@@ -203,11 +252,11 @@ class PlaylistTile extends StatelessWidget {
   /// Playlist affichée (nom + morceaux, tels que le dépôt les publie).
   final Playlist playlist;
 
-  /// Renomme cette playlist (ouvre le dialogue pré-rempli).
-  final VoidCallback onRename;
+  /// Renomme cette playlist (ouvre la feuille de nom pré-remplie).
+  final VoidCallback? onRename;
 
-  /// Supprime cette playlist (immédiat, la suppression est idempotente).
-  final VoidCallback onDelete;
+  /// Supprime cette playlist (après confirmation ; idempotente côté dépôt).
+  final VoidCallback? onDelete;
 
   /// Ouverture du détail : le détail vit à présent sur la **route nommée**
   /// `/playlist/:id` (refonte T6 : haut niveau, une pile pour toutes les
@@ -244,7 +293,7 @@ class PlaylistTile extends StatelessWidget {
           padding: EdgeInsets.all(tokens.spaceMd),
           child: Row(
             children: [
-              Icon(Icons.queue_music, color: tokens.goldAccent),
+              PlaylistCover(playlist: playlist, size: tokens.size56),
               SizedBox(width: tokens.spaceSm),
               Expanded(
                 child: Column(
@@ -260,6 +309,7 @@ class PlaylistTile extends StatelessWidget {
                     SizedBox(height: tokens.spaceXs),
                     Text(
                       countLabel,
+                      key: const Key('playlist-count'),
                       style: textTheme.bodyMedium?.copyWith(
                         color: tokens.textSecondary,
                       ),
@@ -267,29 +317,96 @@ class PlaylistTile extends StatelessWidget {
                   ],
                 ),
               ),
-              Semantics(
-                key: const Key('playlist-rename'),
-                button: true,
-                label: 'Renommer la playlist ${playlist.name}',
-                child: IconButton(
-                  tooltip: 'Renommer la playlist',
-                  style: _iconButtonTargetStyle,
-                  onPressed: onRename,
-                  icon: Icon(Icons.edit_outlined, color: tokens.textSecondary),
+              if (onRename != null) ...[
+                Semantics(
+                  key: const Key('playlist-rename'),
+                  button: true,
+                  label: 'Renommer la playlist ${playlist.name}',
+                  child: IconButton(
+                    tooltip: 'Renommer la playlist',
+                    style: _iconButtonTargetStyle,
+                    onPressed: onRename,
+                    icon: Icon(
+                      Icons.edit_outlined,
+                      color: tokens.textSecondary,
+                    ),
+                  ),
                 ),
-              ),
-              Semantics(
-                key: const Key('playlist-delete'),
-                button: true,
-                label: 'Supprimer la playlist ${playlist.name}',
-                child: IconButton(
-                  tooltip: 'Supprimer la playlist',
-                  style: _iconButtonTargetStyle,
-                  onPressed: onDelete,
-                  icon: Icon(Icons.delete_outline, color: tokens.errorColor),
+              ],
+              if (onDelete != null) ...[
+                Semantics(
+                  key: const Key('playlist-delete'),
+                  button: true,
+                  label: 'Supprimer la playlist ${playlist.name}',
+                  child: IconButton(
+                    tooltip: 'Supprimer la playlist',
+                    style: _iconButtonTargetStyle,
+                    onPressed: onDelete,
+                    icon: Icon(Icons.delete_outline, color: tokens.errorColor),
+                  ),
                 ),
-              ),
+              ],
             ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Couverture d'une carte de playlist (spec refonte §5) : `coverUrl` du
+/// dépôt, sinon la pochette du premier morceau — jamais de case vide :
+/// Liked Songs vide affiche un cœur doré, toute autre playlist sans pochette
+/// affiche un monogramme du nom (première lettre), rendu sur la même matière
+/// de repli que [SongCover] (dégradé des jetons). [SongCover] directe quand
+/// une URL existe. Purement décorative : le nom est annoncé par le texte.
+class PlaylistCover extends StatelessWidget {
+  const PlaylistCover({super.key, required this.playlist, this.size});
+
+  /// Playlist affichée.
+  final Playlist playlist;
+
+  /// Côté du carré affiché ; `null` → jeton pochette de tuile.
+  final double? size;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = AnymusicTokens.of(context);
+    final side = size ?? tokens.size56;
+    // `coverUrl` du dépôt, sinon la pochette du premier morceau — la liste
+    // est déjà en mémoire (même état que l'affichage), aucune re-lecture.
+    final url =
+        playlist.coverUrl ??
+        (playlist.songs.isEmpty ? null : playlist.songs.first.coverUrl);
+    if (url != null && url.isNotEmpty) {
+      return SongCover(url: url, size: side);
+    }
+
+    // Liked Songs sans pochette → cœur-or (spec §5 : « Liked Songs sans
+    // morceau → cœur doré sur dégradé »).
+    final child = playlist.isLikedSongs
+        ? Icon(Icons.favorite, color: tokens.goldAccent, size: side * 0.45)
+        : Text(
+            playlist.name.isEmpty ? '' : playlist.name[0].toUpperCase(),
+            style: Theme.of(context).textTheme.titleLarge
+                ?.copyWith(color: tokens.goldAccent),
+          );
+
+    return ExcludeSemantics(
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(tokens.radiusSm),
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [tokens.backgroundDeep, tokens.surfaceSmoked],
+            ),
+          ),
+          child: SizedBox(
+            width: side,
+            height: side,
+            child: Center(child: child),
           ),
         ),
       ),

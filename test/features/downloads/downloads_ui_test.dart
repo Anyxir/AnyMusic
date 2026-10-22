@@ -12,6 +12,7 @@ import 'dart:async';
 
 import 'package:anymusic/core/errors/failures.dart';
 import 'package:anymusic/core/errors/result.dart';
+import 'package:anymusic/core/theme/app_tokens.dart';
 import 'package:anymusic/domain/models/song.dart';
 import 'package:anymusic/domain/repositories/download_repository.dart';
 import 'package:anymusic/features/downloads/downloads_controller.dart';
@@ -67,6 +68,20 @@ void main() {
           contains('Skyfall'),
           reason: 'libellé = action + morceau',
         );
+        // Jetons de mesure (correction de la revue T5, tâche 7) : l'icône
+        // d'action lit sa taille dans les jetons, jamais une constante.
+        final tokens = AnymusicTokens.of(
+          t.element(find.byKey(const Key('download-button'))),
+        );
+        final actionIcon = t.widget<Icon>(
+          find
+              .descendant(
+                of: find.byKey(const Key('download-button')),
+                matching: find.byType(Icon),
+              )
+              .first,
+        );
+        expect(actionIcon.size, tokens.iconAction);
         expect(t.takeException(), isNull);
       },
     );
@@ -166,6 +181,18 @@ void main() {
               .value,
           closeTo(0.42, 0.001),
           reason: 'barre calée sur fraction reçue/total',
+        );
+        // Hauteur de la barre : jeton mesuré, jamais une constante locale
+        // (correction de la revue T5, tâche 7).
+        expect(
+          t
+              .widget<LinearProgressIndicator>(
+                find.byKey(const Key('download-progress-bar')),
+              )
+              .minHeight,
+          AnymusicTokens.of(
+            t.element(find.byKey(const Key('download-progress-bar'))),
+          ).progressBarHeight,
         );
 
         gate.complete();
