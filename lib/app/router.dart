@@ -1,5 +1,6 @@
 import 'package:anymusic/app/not_found_screen.dart';
 import 'package:anymusic/app/shell/app_shell.dart';
+import 'package:anymusic/features/artist/presentation/artist_screen.dart';
 import 'package:anymusic/features/downloads/presentation/downloads_screen.dart';
 import 'package:anymusic/features/library/presentation/library_screen.dart';
 import 'package:anymusic/features/playlists/presentation/playlist_detail_screen.dart';
@@ -22,10 +23,10 @@ import 'package:go_router/go_router.dart';
 /// `downloads`, `settings`) adressable par son chemin
 /// (`/search`, `/library`, `/playlists`, `/downloads`, `/settings`).
 ///
-/// Les écrans de haut niveau — un lecteur complet et le détail d'une playlist
-/// — vivent hors de la coquille avec leur propre chrome en verre ; ils sont
-/// poussés par-dessus les branches (`/player`, `/playlist/:id`). La fiche
-/// artiste (`/artist/:id`) rejoindra ces routes en tâche 9.
+/// Les écrans de haut niveau — le lecteur complet, le détail d'une playlist
+/// et la fiche d'un artiste — vivent hors de la coquille avec leur propre
+/// chrome en verre ; ils sont poussés par-dessus les branches (`/player`,
+/// `/playlist/:id`, `/artist/:id`).
 ///
 /// Toute URL inconnue tombe sur [NotFoundScreen] via [GoRouter.errorBuilder] :
 /// un message lisible et un vrai retour aux playlists, jamais un crash ni un
@@ -71,6 +72,16 @@ class AnymusicRouter {
             child: PlaylistDetailScreen(
               playlistId: state.pathParameters['id']!,
             ),
+          ),
+        ),
+        // Fiche d'un artiste : haut niveau (hors coquille, T9) — poussée
+        // depuis un nom d'artiste d'une tuile du kit ; le retour revient à la
+        // branche d'origine (pop) ou tombe sur les playlists en deep link.
+        GoRoute(
+          name: 'artist',
+          path: '/artist/:id',
+          pageBuilder: (context, state) => MaterialPage(
+            child: ArtistScreen(artistId: state.pathParameters['id']!),
           ),
         ),
         StatefulShellRoute.indexedStack(

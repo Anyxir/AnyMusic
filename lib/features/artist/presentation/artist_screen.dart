@@ -1,0 +1,429 @@
+/// Fiche artiste (refonte Liquid Glass 2026-10-20, tâche 9) — route
+/// `/artist/:id` de haut niveau, son propre chrome en verre.
+///
+/// Source unique [artistControllerProvider] (famille sur le dépôt du
+/// catalogue) : chargement, échec typé (bandeau d'état + « Réessayer » =
+/// invalidation de la famille) et fiche réelle. Le contenu n'est JAMAIS
+/// inventé : la bio n'est rendue que si le dépôt en porte une ; l'image est
+/// repliée sur le logo AnyMusic tant que l'URL manque ou échoue ; aucun
+/// « écran Album » n'existe ici (décision commanditaire, spec §8).
+///
+/// **Chrome** : [GlassScaffold] + [GlassAppBar] avec retour (clé
+/// `artist-back`), mêmes mécaniques que le détail de playlist (T7) — les
+/// contrôles de barre sont des widgets standards non réfractifs.
+///
+/// **Morceaux** : la [SongTile] du kit (`showDownload: true`) ; le tap lance
+/// la file de la fiche entière (`setQueue(detail.songs, startIndex)`) puis
+/// pousse `/player`. L'en-tête porte « Télécharger les morceaux » →
+/// [DownloadsNotifier.downloadAll] (file séquentielle + Annulation, pattern
+/// du détail playlist) ; l'état de file est lu par `select` — jamais de
+/// rebuild global à chaque chunk (spec §10).
+///
+/// Sémantique et cibles : chaque action est un rôle `button` avec libellé
+/// « action + morceau », cible ≥ 44 px (densité standard, pattern du fix T5) ;
+/// largeurs 360 / 800 / 1440 px sans débordement ; aucune animation ajoutée.
+library;
+
+import 'dart:async';
+import 'dart:math' as math;
+
+import 'package:anymusic/core/errors/failures.dart';
+import 'package:anymusic/core/theme/app_tokens.dart';
+import 'package:anymusic/domain/models/song.dart';
+import 'package:anymusic/features/downloads/downloads_controller.dart';
+import 'package:anymusic/features/artist/artist_controller.dart';
+import 'package:anymusic/features/player/player_controller.dart';
+import 'package:anymusic/shared/widgets/app_logo.dart';
+import 'package:anymusic/shared/widgets/song_tile.dart';
+import 'package:anymusic/shared/widgets/state_view.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
+
+/// Plancher de cible ≥ 44 px des contrôles d'en-tête : sous Windows la
+/// densité compacte (−8 px) réduit une icône nue à 40 px mesurés (rouge du
+/// round T6) — `minimumSize` + densité standard, pattern des écrans T7.
+final ButtonStyle _iconButtonTargetStyle = IconButton.styleFrom(
+  minimumSize: const Size(44, 44),
+  visualDensity: VisualDensity.standard,
+);
+
+/// Fiche de l'artiste [artistId] — route de haut niveau `/artist/:id`.
+class ArtistScreen extends ConsumerWidget {
+  const ArtistScreen({super.key, required this.artistId});
+
+  /// Identifiant de l'artiste affiché.
+  final String artistId;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final detail = ref.watch(artistControllerProvider(artistId));
+
+    // Écran de HAUT niveau : il porte son propre chrome en verre (refonte
+    // T6, spec §3). `Material(transparency)` : ancêtre d'encrage des
+    // contrôles standards du corps, sans jamais peindre de fond.
+    return Material(
+      key: const Key('artist-screen'),
+      type: MaterialType.transparency,
+      child: GlassScaffold(
+        // `false` : le corps commence SOUS la barre titre (pattern du détail
+        // de playlist T7 — le corps du détail doit être sous la `GlassAppBar`).
+        extendBody: false,
+        appBar: GlassAppBar(
+          leading: Material(
+            type: MaterialType.transparency,
+            child: IconButton(
+              key: const Key('artist-back'),
+              tooltip: 'Retour',
+              style: _iconButtonTargetStyle,
+              onPressed: () => _back(context),
+              icon: const Icon(Icons.arrow_back),
+            ),
+          ),
+          // La barre reste discrète : titre = nom de l'artiste uniquement
+          // s'il est connu, jamais un nom de substitution décoratif.
+          title: Text(detail.value?.name ?? 'Artiste'),
+        ),
+        // Le corps est positionné par la coquille de pages (hauteur de barre
+        // annoncée avec `extendBody: false`) : l'encart `padding.top` de
+        // MediaQuery est retiré pour que la `SafeArea` du corps n'ajoute
+        // jamais le décalage une seconde fois (pattern du détail de playlist).
+        body: MediaQuery.removePadding(
+          context: context,
+          removeTop: true,
+          child: SafeArea(
+            child: _Body(artistId: artistId, state: detail),
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// Retour vers la branche d'origine : pop quand une page est au-dessus
+  /// (recherche, playlists, lecteur…) ; deep link direct → retour honnête à
+  /// la liste des playlists, jamais un cul-de-sac (pattern du détail de
+  /// playlist, T7).
+  void _back(BuildContext context) {
+    final router = GoRouter.maybeOf(context);
+    if (router != null) {
+      if (router.canPop()) {
+        router.pop();
+        return;
+      }
+      router.goNamed('playlists');
+      return;
+    }
+    // Montage sans routeur (harnais de composant) : l'écran a été poussé
+    // localement ou rien à dépiler — `maybePop` ne ment jamais.
+    Navigator.maybePop(context);
+  }
+}
+
+/// Corps de la fiche : en-tête (image, nom, bio), file de téléchargement,
+/// bouton « Lire / Télécharger les morceaux » et liste des morceaux.
+class _Body extends ConsumerWidget {
+  const _Body({required this.artistId, required this.state});
+
+  /// Identifiant de l'artiste, pour relire la famille au « Réessayer ».
+  final String artistId;
+
+  /// [AsyncValue] de la fiche, à disposition multi-cas.
+  final AsyncValue<ArtistDetail> state;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final tokens = AnymusicTokens.of(context);
+
+    // Trois états frontaliers, disjoints dans cet ordre : la fiche (chargée
+    // ou conservée pendant un rechargement) d'abord, puis l'échec typé
+    // (réessai = invalidation), enfin le premier chargement sans contenu.
+    final value = state.value;
+    if (value != null) {
+      return value.topSongs.isEmpty
+          ? const Center(
+              child: StateView.empty(
+                key: Key('artist-empty'),
+                title: 'Aucun morceau',
+                message: "Cet artiste n'expose aucun morceau vedette.",
+              ),
+            )
+          : _success(context, ref, value, tokens);
+    }
+    final error = state.error;
+    if (error != null) {
+      return Center(
+        child: StateView.error(
+          key: const Key('artist-error'),
+          message: artistErrorMessage(error),
+          onRetry: () => ref.invalidate(artistControllerProvider(artistId)),
+        ),
+      );
+    }
+    // Premier chargement : aucun contenu qui n'existe pas encore (chargement
+    // en état visible, jamais une fausse fiche).
+    return const Center(
+      child: StateView.loading(
+        key: Key('artist-loading'),
+        label: "Chargement de l'artiste…",
+      ),
+    );
+  }
+
+  Widget _success(
+    BuildContext context,
+    WidgetRef ref,
+    ArtistDetail detail,
+    AnymusicTokens tokens,
+  ) {
+    final songs = detail.topSongs;
+    // File d'attente de téléchargement, lue par `select` : le rebuild ne se
+    // produit qu'au changement d'état de la file (jamais à chaque chunk).
+    final queue = ref.watch(
+      downloadsControllerProvider.select((state) => state.queue),
+    );
+
+    return CustomScrollView(
+      slivers: [
+        SliverPadding(
+          padding: EdgeInsets.all(tokens.spaceMd),
+          sliver: SliverList.list(
+            children: [
+              // En-tête : image (repli logo), nom, bio si fournie.
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  _ArtistAvatar(imageUrl: detail.imageUrl, size: tokens.size56),
+                  SizedBox(width: tokens.spaceSm),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          detail.name,
+                          key: const Key('artist-name'),
+                          maxLines: 2,
+                          style: Theme.of(context).textTheme.titleLarge
+                              ?.copyWith(color: tokens.textPrimary),
+                        ),
+                        SizedBox(height: tokens.spaceXs),
+                        Text(
+                          songs.length <= 1
+                              ? '${songs.length} morceau'
+                              : '${songs.length} morceaux',
+                          key: const Key('artist-count'),
+                          style: Theme.of(context).textTheme.bodyMedium
+                              ?.copyWith(color: tokens.textSecondary),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              if (detail.bio case final bio? when bio.isNotEmpty) ...[
+                SizedBox(height: tokens.spaceMd),
+                Text(
+                  bio,
+                  key: const Key('artist-bio'),
+                  style: Theme.of(context).textTheme.bodyMedium
+                      ?.copyWith(color: tokens.textSecondary),
+                ),
+              ],
+              SizedBox(height: tokens.spaceMd),
+              // File en cours : avancement (fait/total réel) + annulation
+              // (pattern du détail playlist, T7).
+              if (queue != null) ...[
+                _QueueIndicator(queue: queue),
+                SizedBox(height: tokens.spaceMd),
+              ],
+              Semantics(
+                key: const Key('artist-download-semantics'),
+                button: true,
+                enabled: queue == null,
+                label: 'Télécharger les morceaux de ${detail.name}',
+                child: OutlinedButton.icon(
+                  key: const Key('artist-download'),
+                  style: OutlinedButton.styleFrom(
+                    minimumSize: const Size(44, 44),
+                    visualDensity: VisualDensity.standard,
+                    foregroundColor: tokens.goldAccent,
+                    side: BorderSide(color: tokens.hairlineBorder),
+                  ),
+                  // Une seule file à la fois : pendant une file, la demande
+                  // est neutralisée (le contrôleur l'ignore aussi).
+                  onPressed: queue == null
+                      ? () => ref
+                            .read(downloadsControllerProvider.notifier)
+                            .downloadAll(songs)
+                      : null,
+                  icon: const Icon(Icons.download_outlined),
+                  label: const Text('Télécharger les morceaux'),
+                ),
+              ),
+              SizedBox(height: tokens.spaceMd),
+              for (var index = 0; index < songs.length; index++)
+                _ArtistSongTile(
+                  song: songs[index],
+                  position: index,
+                  songs: songs,
+                ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// Tuile d'un morceau vedette : le tap lance la fiche entière en file
+/// (`setQueue(detail.songs, startIndex: position)`) puis pousse `/player` —
+/// la lecture commence avant la navigation, comme de la recherche (tâche 7).
+class _ArtistSongTile extends StatelessWidget {
+  const _ArtistSongTile({
+    required this.song,
+    required this.position,
+    required this.songs,
+  });
+
+  final Song song;
+  final int position;
+  final List<Song> songs;
+
+  @override
+  Widget build(BuildContext context) {
+    return Consumer(
+      builder: (context, ref, _) {
+        return SongTile(
+          song: song,
+          showDownload: true,
+          onPlay: () {
+            unawaited(
+              ref
+                  .read(playerControllerProvider.notifier)
+                  .setQueue(songs, startIndex: position),
+            );
+            if (GoRouter.maybeOf(context) != null) {
+              context.pushNamed('player');
+            }
+          },
+        );
+      },
+    );
+  }
+}
+
+/// Indicateur de file du téléchargement de la fiche : compteurs réels
+/// (traités / demandés) + annulation ≥ 44 px — pattern du détail playlist.
+class _QueueIndicator extends ConsumerWidget {
+  const _QueueIndicator({required this.queue});
+
+  final DownloadQueueState queue;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final tokens = AnymusicTokens.of(context);
+    return Row(
+      key: const Key('artist-queue'),
+      children: [
+        Icon(
+          Icons.download_for_offline_outlined,
+          color: tokens.goldAccent,
+          semanticLabel:
+              'Téléchargement en file : ${queue.done} sur ${queue.total}',
+        ),
+        SizedBox(width: tokens.spaceSm),
+        Expanded(
+          child: Text(
+            'File de téléchargement : ${queue.done} sur ${queue.total}',
+            key: const Key('artist-queue-status'),
+            style: Theme.of(context).textTheme.bodyMedium
+                ?.copyWith(color: tokens.textSecondary),
+          ),
+        ),
+        Semantics(
+          key: const Key('artist-queue-cancel-semantics'),
+          button: true,
+          label: 'Annuler la file de téléchargement des morceaux',
+          child: IconButton(
+            key: const Key('artist-queue-cancel'),
+            tooltip: 'Annuler la file de téléchargement',
+            style: _iconButtonTargetStyle,
+            onPressed: () =>
+                ref.read(downloadsControllerProvider.notifier).cancelQueue(),
+            icon: Icon(Icons.cancel_outlined, color: tokens.errorColor),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// Avatar de l'artiste : `Image.network` décodée à la taille affichée
+/// (`cacheWidth`), repli logo AnyMusic en chargement ou en erreur — jamais
+/// une case blanche, jamais d'invention. Purement décoratif
+/// ([ExcludeSemantics]) : le nom est affiché à côté.
+class _ArtistAvatar extends StatelessWidget {
+  const _ArtistAvatar({required this.imageUrl, required this.size});
+
+  final String? imageUrl;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = AnymusicTokens.of(context);
+    final dpr = MediaQuery.devicePixelRatioOf(context);
+    final fallback = AppLogo(size: size);
+    return ExcludeSemantics(
+      child: KeyedSubtree(
+        key: const Key('artist-image'),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(tokens.radiusSm),
+          child: SizedBox(
+            width: size,
+            height: size,
+            // Étirement honnête : l'image (carrée débordante) est contractée
+            // en covers pleines.
+            child: (imageUrl == null || imageUrl!.isEmpty)
+                ? fallback
+                : Image.network(
+                    imageUrl!,
+                    width: size,
+                    height: size,
+                    fit: BoxFit.cover,
+                    cacheWidth: _cacheWidth(size, dpr),
+                    filterQuality: FilterQuality.medium,
+                    loadingBuilder: (context, child, progress) =>
+                        progress == null ? child : fallback,
+                    errorBuilder: (context, error, stackTrace) => fallback,
+                  ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// Largeur de décodage : au-delà des pixels réellement affichés, inutile
+  /// de sur-échantillonner (même règle que le kit [SongCover]).
+  static int _cacheWidth(double size, double devicePixelRatio) =>
+      math.max((size * devicePixelRatio).round(), 1);
+}
+
+/// Message lisible d'un échec de fiche artiste — la table propre à
+/// l'écran (comme `searchErrorMessage` en Recherche) : chaque [Failure]
+/// typée a sa libellé déclarée, le repli ne cache jamais le code et
+/// AUCUN libellé n'est construit hors de cette table.
+@visibleForTesting
+String artistErrorMessage(Object error) => switch (error) {
+  NotFoundFailure() => 'Cet artiste est introuvable.',
+  NoConnectionFailure() =>
+    'Aucune connexion réseau. Vérifiez votre accès internet puis réessayez.',
+  TimeoutFailure() => 'Le serveur ne répond pas. Réessayez dans un instant.',
+  RateLimitedFailure() =>
+    'Trop de requêtes. Patientez un instant avant de réessayer.',
+  HttpFailure(:final status) =>
+    'Erreur du serveur (HTTP $status). Réessayez plus tard.',
+  InvalidJsonFailure() => 'Réponse illisible du serveur. Réessayez plus tard.',
+  IncompleteDataFailure() =>
+    'Réponse incomplète du serveur. Réessayez plus tard.',
+  _ => 'Une erreur est survenue. Réessayez.',
+};

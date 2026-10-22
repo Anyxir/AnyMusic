@@ -7,6 +7,7 @@ import 'package:anymusic/core/errors/failures.dart';
 import 'package:anymusic/core/errors/result.dart';
 import 'package:anymusic/data/local/app_database.dart';
 import 'package:anymusic/data/local/connection.dart';
+import 'package:anymusic/features/downloads/downloads_controller.dart';
 import 'package:anymusic/main.dart';
 import 'package:anymusic/domain/models/song.dart';
 import 'package:anymusic/domain/repositories/music_catalog_repository.dart';
@@ -18,6 +19,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../downloads/downloads_controller_test.dart'
+    show FakeDownloadRepository;
 import 'fake_playback_engine.dart';
 
 /// Wrapper de test Drift-compatible (pattern T5, playlists_ui_test) :
@@ -83,6 +86,9 @@ class _FakeCatalogRepository implements MusicCatalogRepository {
 }
 
 /// L'application complète (shell + routeur), composition de test.
+/// Montage de navigation complète (routeur réel) : lecteur, dépôts
+/// hors-ligne et téléchargements surchargés — le lecteur enrichi (T9) porte
+/// un bouton de téléchargement, le dépôt faux évite tout réseau.
 Widget _app({
   required FakePlaybackEngine engine,
   required FakeStreamResolver resolver,
@@ -94,6 +100,9 @@ Widget _app({
       playbackEngineProvider.overrideWithValue(engine),
       streamResolverProvider.overrideWithValue(resolver),
       ...buildPlaylistOverrides(database: database),
+      // Le lecteur enrichi (tâche 9) porte un bouton de téléchargement :
+      // dépôt faux, aucun réseau.
+      downloadsRepositoryProvider.overrideWithValue(FakeDownloadRepository()),
     ],
     child: const AnymusicApp(key: Key('app'), initialLocation: '/search'),
   );
@@ -157,8 +166,9 @@ void main() {
     await _settleRoute(t);
     expect(find.byType(PlayerScreen), findsOneWidget);
 
-    // Flèche de retour du routeur (la branche recherche est préservée).
-    await t.pageBack();
+    // Barre de retour du lecteur (clé dédiée `player-back`) : la branche
+    // recherche est préservée.
+    await t.tap(find.byKey(const Key('player-back')));
     await t.pumpAndSettle();
 
     expect(find.byType(SearchScreen), findsOneWidget);
@@ -217,7 +227,9 @@ void main() {
 
     await t.tap(find.text('Skyfall'));
     await _settleRoute(t);
-    await t.pageBack();
+    // Barre de retour du lecteur (clé dédiée `player-back`) : la branche
+    // recherche est préservée.
+    await t.tap(find.byKey(const Key('player-back')));
     await t.pumpAndSettle();
 
     // Revenir au lecteur : la lecture ouverte est toujours là (le provider

@@ -1,10 +1,19 @@
-/// Écran de lecture complet (Phase E — style Spotify).
+/// Écran de lecture complet (spec §9 — tâche 9 : lecteur enrichi).
 ///
-/// Consomme le [playerControllerProvider] : titre/artiste, pochette
-/// (emplacement), barre de progression réelle (glisser → [PlayerNotifier
-/// .seekTo]), positions, lecture/pause, **précédent/suivant**, **répétition**,
-/// **aléatoire**, **like (cœur)**, et les états chargement / échec avec
-/// message lisible ([playerErrorMessage]).
+/// Consomme le [playerControllerProvider] : pochette réelle
+/// ([SongCover] du kit, décodée à la taille affichée), titre et
+/// métadonnées ([SongMetadataLine] : artistes cliquables, album et année
+/// — segments omis si la source ne les fournit), barre de progression
+/// réelle (glisser → [PlayerNotifier.seekTo]), positions, lecture/pause,
+/// précédent/suivant, répétition, aléatoire, like (cœur), téléchargement
+/// du morceau courant ([DownloadButton], avec retrait), et les états
+/// chargement / échec avec message lisible ([playerErrorMessage]).
+///
+/// **Chrome** : [GlassScaffold] sur le fond AnyMusic
+/// ([AnymusicBackground], le même que la coquille) avec un en-tête de
+/// verre réduit au seul retour (clé `player-back`) — plus de barre
+/// `AppBar` « Lecture » : le lecteur est un écran de haut niveau, son
+/// contenu est la vedette.
 ///
 /// Sémantique et cibles : chaque commande est un rôle `button` explicite
 /// avec libellé non réduit à une couleur (le statut est aussi un texte,
@@ -19,13 +28,27 @@ import 'package:anymusic/core/errors/failures.dart';
 import 'package:anymusic/core/theme/app_tokens.dart';
 import 'package:anymusic/domain/models/player_state.dart';
 import 'package:anymusic/domain/models/song.dart';
+import 'package:anymusic/features/downloads/presentation/download_button.dart';
 import 'package:anymusic/features/player/player_controller.dart';
 import 'package:anymusic/features/playlists/playlists_controller.dart';
 import 'package:anymusic/shared/formats/clock_format.dart';
-import 'package:anymusic/shared/widgets/glass_surface.dart';
+import 'package:anymusic/shared/widgets/anymusic_background.dart';
+import 'package:anymusic/shared/widgets/app_logo.dart';
+import 'package:anymusic/shared/widgets/song_cover.dart';
+import 'package:anymusic/shared/widgets/song_metadata_line.dart';
 import 'package:anymusic/shared/widgets/state_view.dart';
 import 'package:flutter/material.dart' hide RepeatMode;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
+
+/// Plancher de cible ≥ 44 px du retour : sous Windows la densité compacte
+/// (−8 px) réduit une icône nue à 40 px mesurés (rouge du round T6) —
+/// `minimumSize` + densité standard, pattern des écrans T7.
+final ButtonStyle _iconButtonTargetStyle = IconButton.styleFrom(
+  minimumSize: const Size(44, 44),
+  visualDensity: VisualDensity.standard,
+);
 
 /// Écran de lecture — route `/player`.
 class PlayerScreen extends ConsumerWidget {
@@ -37,19 +60,68 @@ class PlayerScreen extends ConsumerWidget {
     final state = ref.watch(playerControllerProvider);
     final song = state.song;
 
-    return Scaffold(
-      appBar: AppBar(title: const Text('Lecture')),
-      body: SafeArea(
-        child: song == null
-            // Aucun morceau : invite honnête, aucun contrôle fantôme.
-            ? const StateView.empty(
-                key: Key('player-idle'),
-                title: 'Aucun morceau en lecture',
-                message: 'Choisissez un morceau depuis la Recherche.',
-              )
-            : _PlayerBody(state: state, song: song, tokens: tokens),
+    // Écran de HAUT niveau : son propre chrome en verre sur le fond
+    // AnyMusic (le même que la coquille). `Material(transparency)` :
+    // ancêtre d'encrage des contrôles standards, sans jamais peindre de
+    // fond (pattern des écrans T7).
+    return Material(
+      key: const Key('player-screen'),
+      type: MaterialType.transparency,
+      child: GlassScaffold(
+        background: AnymusicBackground(logoAssetPath: AppLogo.assetName),
+        // En-tête de verre réduit au seul retour — le titre est dans le
+        // corps, plus grand et centré (le titre de barre disparaît).
+        appBar: GlassAppBar(
+          leading: Material(
+            type: MaterialType.transparency,
+            child: IconButton(
+              key: const Key('player-back'),
+              tooltip: 'Retour',
+              style: _iconButtonTargetStyle,
+              onPressed: () => _back(context),
+              icon: const Icon(Icons.arrow_back),
+            ),
+          ),
+        ),
+        // Le corps commence SOUS l'en-tête (`extendBody: false`, pattern des
+        // écrans T7) : l'encart `padding.top` de MediaQuery est retiré pour
+        // que la `SafeArea` du corps n'ajoute jamais le décalage une seconde
+        // fois.
+        extendBody: false,
+        body: MediaQuery.removePadding(
+          context: context,
+          removeTop: true,
+          child: SafeArea(
+            child: song == null
+                // Aucun morceau : invite honnête, aucun contrôle fantôme.
+                ? const StateView.empty(
+                    key: Key('player-idle'),
+                    title: 'Aucun morceau en lecture',
+                    message: 'Choisissez un morceau depuis la Recherche.',
+                  )
+                : _PlayerBody(state: state, song: song, tokens: tokens),
+          ),
+        ),
       ),
     );
+  }
+
+  /// Retour vers la branche d'origine : pop quand une page est au-dessus
+  /// (recherche, fiche artiste…) ; deep link direct → retour honnête à la
+  /// liste des playlists, jamais un cul-de-sac (pattern des écrans T7).
+  void _back(BuildContext context) {
+    final router = GoRouter.maybeOf(context);
+    if (router != null) {
+      if (router.canPop()) {
+        router.pop();
+        return;
+      }
+      router.goNamed('playlists');
+      return;
+    }
+    // Montage sans routeur (harnais de composant) : l'écran a été poussé
+    // localement ou rien à dépiler — `maybePop` ne ment jamais.
+    Navigator.maybePop(context);
   }
 }
 
@@ -81,24 +153,24 @@ class _PlayerBody extends ConsumerWidget {
       padding: EdgeInsets.all(tokens.spaceLg),
       child: Column(
         children: [
-          // Pochette : emplacement décoratif (aucune image réseau en test,
-          // aucune requête surprise hors de la résolution de flux).
-          // Élément flexible unique de la colonne : elle rétrécit d'abord
-          // quand un état (chargement, échec) ajoute du contenu — jamais de
-          // débordement sur une fenêtre compacte (360×640).
+          // Pochette : le composant du kit ([SongCover]) — l'URL du morceau
+          // est chargée à la taille réellement affichée (`cacheWidth`
+          // interne) ; sans URL (ou en erreur), repli honnête « note
+          // dorée ». Élément flexible unique de la colonne : elle rétrécit
+          // d'abord quand un état (chargement, échec) ajoute du contenu —
+          // jamais de débordement sur une fenêtre compacte (360×640).
           Flexible(
             child: Center(
               child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 320),
-                child: const AspectRatio(
+                child: AspectRatio(
                   aspectRatio: 1,
-                  child: KeyedSubtree(
-                    key: Key('player-cover'),
-                    child: ExcludeSemantics(
-                      child: GlassSurface(
-                        blur: true,
-                        child: Center(child: Icon(Icons.music_note, size: 72)),
-                      ),
+                  child: LayoutBuilder(
+                    builder: (context, constraints) => SongCover(
+                      key: const Key('player-cover'),
+                      url: song.coverUrl,
+                      title: song.title,
+                      size: constraints.maxWidth,
                     ),
                   ),
                 ),
@@ -113,15 +185,22 @@ class _PlayerBody extends ConsumerWidget {
             style: textTheme.titleLarge?.copyWith(color: tokens.textPrimary),
           ),
           SizedBox(height: tokens.spaceXs),
-          Text(
-            song.artists.join(', '),
-            key: const Key('player-artist'),
-            textAlign: TextAlign.center,
-            style: textTheme.bodyMedium?.copyWith(color: tokens.textSecondary),
+          // Métadonnées du kit : artistes cliquables + album + année — chaque
+          // segment absent est OMIS (jamais inventé, spec §5) ; la durée
+          // reste dans `_TimesRow` (pas de doublon).
+          Center(
+            child: KeyedSubtree(
+              key: const Key('player-artist'),
+              child: SongMetadataLine(song: song, showDuration: false),
+            ),
           ),
           SizedBox(height: tokens.spaceMd),
-          // Statut : texte + icône, jamais la couleur seule.
-          _StatusLine(status: state.status, tokens: tokens),
+          // Statut : texte + icône, jamais la couleur seule. En chargement,
+          // omis : le statut « Chargement… » doublerait le libellé du bloc
+          // [StateView.loading] ci-dessous et ferait déborder la colonne sur
+          // une fenêtre resserrée (800×600 — couverture flexible à 0).
+          if (state.status != PlayerStatus.loading)
+            _StatusLine(status: state.status, tokens: tokens),
           if (state.status == PlayerStatus.loading) ...[
             SizedBox(height: tokens.spaceMd),
             const StateView.loading(label: 'Chargement du morceau…'),
@@ -154,6 +233,11 @@ class _PlayerBody extends ConsumerWidget {
               tokens: tokens,
             ),
           ],
+          SizedBox(height: tokens.spaceMd),
+          // Téléchargement du morceau courant (tâche 9) : le composant du
+          // kit — progression, échec typé et retrait sont portés par le
+          // contrôleur downloads, jamais par un état local.
+          Center(child: DownloadButton(song: song, showRemove: true)),
           SizedBox(height: tokens.spaceLg),
           // Rangée contrôles Spotify : Repeat gauche, Prev/Play-Pause/Next centrés, Shuffle droite.
           _ControlRow(

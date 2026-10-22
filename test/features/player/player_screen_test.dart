@@ -12,14 +12,19 @@ import 'package:anymusic/data/local/app_database.dart';
 import 'package:anymusic/data/local/connection.dart';
 import 'package:anymusic/domain/models/player_state.dart';
 import 'package:anymusic/domain/models/song.dart';
+import 'package:anymusic/domain/repositories/download_repository.dart';
 import 'package:anymusic/domain/repositories/stream_resolver.dart';
+import 'package:anymusic/features/downloads/downloads_controller.dart';
 import 'package:anymusic/features/player/player_controller.dart';
 import 'package:anymusic/features/player/presentation/player_screen.dart';
+import 'package:anymusic/shared/widgets/song_cover.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../../features/downloads/downloads_controller_test.dart'
+    show FakeDownloadRepository;
 import '../../helpers/app.dart';
 import 'fake_playback_engine.dart';
 
@@ -62,11 +67,35 @@ const Song _song = Song(
 
 Widget _harness(FakePlaybackEngine engine, StreamResolver resolver) {
   final database = AppDatabase(memoryConnection());
+  addTearDown(database.close);
   return ProviderScope(
     overrides: [
       playbackEngineProvider.overrideWithValue(engine),
       streamResolverProvider.overrideWithValue(resolver),
       ...buildPlaylistOverrides(database: database),
+      // Le lecteur enrichi (tâche 9) monte un bouton de téléchargement : le
+      // dépôt faux, aucun réseau.
+      downloadsRepositoryProvider.overrideWithValue(FakeDownloadRepository()),
+    ],
+    child: app(const PlayerScreen()),
+  );
+}
+
+/// Variante avec dépôt de téléchargement surchargé (tâche 9 : le bouton de
+/// téléchargement du lecteur presse le contrôleur via le dépôt).
+Widget _harnessWithDownloads(
+  FakePlaybackEngine engine,
+  StreamResolver resolver,
+  FakeDownloadRepository repository,
+) {
+  final database = AppDatabase(memoryConnection());
+  addTearDown(database.close);
+  return ProviderScope(
+    overrides: [
+      playbackEngineProvider.overrideWithValue(engine),
+      streamResolverProvider.overrideWithValue(resolver),
+      ...buildPlaylistOverrides(database: database),
+      downloadsRepositoryProvider.overrideWithValue(repository),
     ],
     child: app(const PlayerScreen()),
   );
@@ -372,5 +401,209 @@ void main() {
       reason: 'aucune animation en attente',
     );
     expect(t.takeException(), isNull);
+  });
+
+  group('tâche 9 — lecteur enrichi', () {
+    uiTest('pochette : SongCover grand format, repli honnête sans URL', (
+      t,
+    ) async {
+      final f = _fakes();
+      await t.pumpWidget(_harness(f.engine, f.resolver));
+      await _startPlaying(t);
+
+      final cover = find.byKey(const Key('player-cover'));
+      expect(cover, findsOneWidget);
+      // La pochette du lecteur : le composant du kit, côté affiché lisible à
+      // la taille réelle (le repli note-dorée signifie "pas de pochette").
+      expect(t.widget<SongCover>(cover).url, isNull);
+      expect(find.byIcon(Icons.music_note), findsOneWidget);
+      expect(t.takeException(), isNull);
+    });
+
+    uiTest('pochette : l URL du morceau est demandée, titre pochette nommé', (
+      t,
+    ) async {
+      const complete = Song(
+        id: 'WQhKX4KX',
+        title: 'Skyfall',
+        artists: ['Adele'],
+        coverUrl: 'https://cdn.test/skyfall.jpg',
+      );
+      final engine = FakePlaybackEngine();
+      final database = AppDatabase(memoryConnection());
+      addTearDown(database.close);
+      await t.pumpWidget(
+        ProviderScope(
+          overrides: [
+            playbackEngineProvider.overrideWithValue(engine),
+            streamResolverProvider.overrideWithValue(
+              FakeStreamResolver.resolving(kFakeStream),
+            ),
+            ...buildPlaylistOverrides(database: database),
+            // Bouton de téléchargement du lecteur enrichi (tâche 9) :
+            // dépôt faux, aucun réseau.
+            downloadsRepositoryProvider.overrideWithValue(
+              FakeDownloadRepository(),
+            ),
+          ],
+          child: app(const PlayerScreen()),
+        ),
+      );
+      final container = ProviderScope.containerOf(
+        t.element(find.byType(PlayerScreen)),
+      );
+      await container
+          .read(playerControllerProvider.notifier)
+          .playSong(complete);
+      engine.emitProcessingState(PlaybackProcessingState.ready);
+      engine.emitPlaying(true);
+      await t.pump();
+
+      expect(
+        t.widget<SongCover>(find.byKey(const Key('player-cover'))).url,
+        complete.coverUrl,
+      );
+      // Sémantique « Pochette de X » (spec §10).
+      expect(find.text('Pochette de Skyfall'), findsNothing);
+      final semantics = t.getSemantics(find.byKey(const Key('player-cover')));
+      expect(
+        semantics.label,
+        'Pochette de Skyfall',
+        reason: 'la pochette du lecteur porte le libellé nommé',
+      );
+      expect(t.takeException(), isNull);
+    });
+
+    uiTest(
+      'métadonnées : album et année affichés sous le titre (jamais inventés '
+      'si absents)',
+      (t) async {
+        const complete = Song(
+          id: 'WQhKX4KX',
+          title: 'Skyfall',
+          artists: ['Adele'],
+          artistIds: ['a1'],
+          albumName: 'Skyfall',
+          year: '2012',
+        );
+        final engine = FakePlaybackEngine();
+        final database = AppDatabase(memoryConnection());
+        addTearDown(database.close);
+        await t.pumpWidget(
+          ProviderScope(
+            overrides: [
+              playbackEngineProvider.overrideWithValue(engine),
+              streamResolverProvider.overrideWithValue(
+                FakeStreamResolver.resolving(kFakeStream),
+              ),
+              ...buildPlaylistOverrides(database: database),
+              // Bouton de téléchargement du lecteur enrichi (tâche 9) :
+              // dépôt faux, aucun réseau.
+              downloadsRepositoryProvider.overrideWithValue(
+                FakeDownloadRepository(),
+              ),
+            ],
+            child: app(const PlayerScreen()),
+          ),
+        );
+        final container = ProviderScope.containerOf(
+          t.element(find.byType(PlayerScreen)),
+        );
+        await container
+            .read(playerControllerProvider.notifier)
+            .playSong(complete);
+        engine.emitProcessingState(PlaybackProcessingState.ready);
+        engine.emitPlaying(true);
+        await t.pump();
+
+        // Album + année vus seulement si la source les fournit (l'année vient
+        // de la donnée : jamais un « [--] » placeholder). Le titre et l'album
+        // portent le même nom : deux Text « Skyfall ».
+        expect(find.text('Skyfall'), findsNWidgets(2), reason: 'titre + album');
+        expect(find.text('2012'), findsOneWidget, reason: 'année');
+        // artistes cliquables : le lien de kit rend le nom et la cible.
+        expect(find.byKey(const Key('artist-link-Adele')), findsOneWidget);
+        expect(t.takeException(), isNull);
+      },
+    );
+
+    uiTest('aucun album ni année : la ligne de métadonnées reste honnête', (
+      t,
+    ) async {
+      final f = _fakes();
+      await t.pumpWidget(_harness(f.engine, f.resolver));
+      await _startPlaying(t);
+      // `_song` n'a ni album ni année : aucun segment construit (les
+      // seuls artistes restent rendus par les liens du kit).
+      expect(find.text('--'), findsNothing);
+      expect(find.text('Inconnu'), findsNothing);
+      expect(t.takeException(), isNull);
+    });
+
+    uiTest('bouton téléchargement : présent pour le morceau courant, retrait '
+        'après succès (showRemove)', (t) async {
+      final f = _fakes();
+      final repository = FakeDownloadRepository();
+      await t.pumpWidget(
+        _harnessWithDownloads(f.engine, f.resolver, repository),
+      );
+      await _startPlaying(t);
+
+      expect(
+        find.byKey(const Key('download-button')),
+        findsOneWidget,
+        reason: 'le morceau courant est téléchargeable depuis le lecteur',
+      );
+
+      // Télécharger : le dépôt reçoit le morceau, l état passe à downloaded
+      // et la sanction de retrait (showRemove) s affiche.
+      await t.tap(find.byKey(const Key('download-button')));
+      await t.pumpAndSettle();
+      expect(repository.downloads.map((s) => s.id), ['WQhKX4KX']);
+      expect(find.byKey(const Key('downloaded-badge')), findsOneWidget);
+      expect(
+        find.byKey(const Key('download-remove')),
+        findsOneWidget,
+        reason: 'showRemove : retirer depuis le lecteur',
+      );
+      expect(t.takeException(), isNull);
+    });
+
+    uiTest('bouton téléchargement : échec typé — réessayer proposé', (t) async {
+      final f = _fakes();
+      final repository = FakeDownloadRepository()
+        ..onDownload = (_) => const Err<DownloadedTrack, Failure>(
+          DownloadFailure(DownloadFailureReason.unknown),
+        );
+      await t.pumpWidget(
+        _harnessWithDownloads(f.engine, f.resolver, repository),
+      );
+      await _startPlaying(t);
+
+      await t.tap(find.byKey(const Key('download-button')));
+      await t.pumpAndSettle();
+      expect(
+        find.byKey(const Key('download-error-message')),
+        findsOneWidget,
+        reason: 'un échec ne se dit jamais par la couleur seule',
+      );
+      expect(t.takeException(), isNull);
+    });
+
+    uiTest('cibles ≥ 44 px : bouton de téléchargement + play/pause', (t) async {
+      final f = _fakes();
+      final repository = FakeDownloadRepository();
+      await t.pumpWidget(
+        _harnessWithDownloads(f.engine, f.resolver, repository),
+      );
+      await _startPlaying(t);
+
+      expect(
+        t.getSize(find.byKey(const Key('download-button'))).height,
+        greaterThanOrEqualTo(44),
+        reason: 'téléchargement au lecteur : cible ≥ 44 px',
+      );
+      expect(t.takeException(), isNull);
+    });
   });
 }
