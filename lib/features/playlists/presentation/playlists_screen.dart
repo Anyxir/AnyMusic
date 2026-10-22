@@ -28,6 +28,7 @@ import 'package:anymusic/features/playlists/presentation/playlist_name_dialog.da
 import 'package:anymusic/shared/widgets/state_view.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 /// Plancher de cible ≥ 44 px pour les icônes de la liste des playlists : sous
 /// Windows la densité compacte (−8 px) réduit une icône nue à 40 px mesurés
@@ -46,23 +47,42 @@ class PlaylistsScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final tokens = AnymusicTokens.of(context);
 
-    return Scaffold(
+    // Chrome T6 : le Scaffold/AppBar ont disparu (elles vivent sur la
+    // coquille) — l'écran est un contenu nu (liste + bandeau d'échec) avec
+    // son FAB de création en overlay, comme le faisait le Scaffold.
+    // `Material(transparency)` : ancêtre d'encrage des boutons sur le
+    // shell en verre comme en montage isolé, sans jamais peindre de fond.
+    return Material(
       key: const Key('playlists-screen'),
-      appBar: AppBar(title: const Text('Playlists')),
-      floatingActionButton: Semantics(
-        key: const Key('playlists-create'),
-        button: true,
-        label: 'Créer une playlist',
-        child: FloatingActionButton(
-          tooltip: 'Créer une playlist',
-          foregroundColor: tokens.backgroundDeep,
-          backgroundColor: tokens.goldAccent,
-          onPressed: () =>
-              _edit(context, ref, title: 'Créer une playlist', initialName: ''),
-          child: const Icon(Icons.add),
-        ),
+      type: MaterialType.transparency,
+      child: Stack(
+        children: [
+          SafeArea(child: _body(context, ref)),
+          Align(
+            alignment: Alignment.bottomRight,
+            child: Padding(
+              padding: EdgeInsets.all(tokens.spaceMd),
+              child: Semantics(
+                key: const Key('playlists-create'),
+                button: true,
+                label: 'Créer une playlist',
+                child: FloatingActionButton(
+                  tooltip: 'Créer une playlist',
+                  foregroundColor: tokens.backgroundDeep,
+                  backgroundColor: tokens.goldAccent,
+                  onPressed: () => _edit(
+                    context,
+                    ref,
+                    title: 'Créer une playlist',
+                    initialName: '',
+                  ),
+                  child: const Icon(Icons.add),
+                ),
+              ),
+            ),
+          ),
+        ],
       ),
-      body: SafeArea(child: _body(context, ref)),
     );
   }
 
@@ -189,6 +209,25 @@ class PlaylistTile extends StatelessWidget {
   /// Supprime cette playlist (immédiat, la suppression est idempotente).
   final VoidCallback onDelete;
 
+  /// Ouverture du détail : le détail vit à présent sur la **route nommée**
+  /// `/playlist/:id` (refonte T6 : haut niveau, une pile pour toutes les
+  /// sources de detail). `maybeOf` : dans un montage sans routeur (test
+  /// widget isolé de l'écran), la même écran est poussée localement — le
+  /// comportement de test est préservé, la seule porte de navigation
+  /// partagée reste le routeur dès qu'il existe (pattern de
+  /// `SearchView._playSong`).
+  void _open(BuildContext context, String playlistId) {
+    if (GoRouter.maybeOf(context) != null) {
+      context.pushNamed('playlist', pathParameters: {'id': playlistId});
+      return;
+    }
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => PlaylistDetailScreen(playlistId: playlistId),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final tokens = AnymusicTokens.of(context);
@@ -200,11 +239,7 @@ class PlaylistTile extends StatelessWidget {
       color: tokens.surfaceGlass,
       clipBehavior: Clip.antiAlias,
       child: InkWell(
-        onTap: () => Navigator.of(context).push(
-          MaterialPageRoute<void>(
-            builder: (_) => PlaylistDetailScreen(playlistId: playlist.id),
-          ),
-        ),
+        onTap: () => _open(context, playlist.id),
         child: Padding(
           padding: EdgeInsets.all(tokens.spaceMd),
           child: Row(

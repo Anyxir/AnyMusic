@@ -133,6 +133,33 @@ Future<void> pumpGlass(WidgetTester tester, Widget widget) {
   );
 }
 
+/// [testWidgets] avec nettoyage garanti pour tout harnais qui ouvre la base
+/// drift via les providers de production (`app()` / `appAt()`).
+///
+/// À la fermeture de l'arbre, l'annulation d'un abonnement à un flux drift
+/// planifie un **timer zéro** en interne (cache de key-stream conservé « un
+/// tour d'événement de plus », voir `StreamQueryStore.markAsClosed`) ; l'
+/// invariant `!timersPending` du harnais le détecterait après le corps, où
+/// `database.close()` (en `addTearDown`) n'a plus de zone pour le consommer.
+/// Ce wrapper démonte l'arbre (`SizedBox.shrink()`) et consomme les timers
+/// drift **dans** le test ; une assertion du corps est re-lancée après
+/// nettoyage — rien n'est masqué ni absorbé.
+void shellTest(String description, Future<void> Function(WidgetTester t) body) {
+  testWidgets(description, (t) async {
+    Object? bodyError;
+    StackTrace? bodyStack;
+    try {
+      await body(t);
+    } catch (error, stack) {
+      bodyError = error;
+      bodyStack = stack;
+    }
+    await t.pumpWidget(const SizedBox.shrink());
+    await t.pump(const Duration(milliseconds: 10));
+    if (bodyError != null) Error.throwWithStackTrace(bodyError, bodyStack!);
+  });
+}
+
 /// Application complète routée, démarrant sur [initialLocation] — pour tester
 /// un deep link (ex. `appAt('/library')`) sans passer par la barre de nav.
 /// La clé porte le chemin : chaque `pumpWidget` construit une vraie instance

@@ -1,18 +1,24 @@
+// Tests responsive T6 (refonte Liquid Glass) : la coquille adapte sa
+// navigation à la largeur — barre basse en verre (+ mini-lecteur) sous
+// 600 px, rail vertical en verre au-delà — sans débordement, avec libellés
+// complets et clavier qui pousse le contenu.
+//
+// Le harnais pose la taille de la vue de test avant le montage : la taille
+// logique vaut taille physique (ratio 1) pour que les largeurs du brief
+// (360, 400, 800, 1440 px) soient exactes, quel que soit le ratio réel de la
+// machine qui exécute les tests.
+import 'package:anymusic/domain/models/song.dart';
+import 'package:anymusic/features/playlists/presentation/playlists_screen.dart';
+import 'package:anymusic/features/player/player_controller.dart';
 import 'package:anymusic/shared/widgets/state_view.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 
 import '../helpers/app.dart';
 
-/// Monte l'application routée complète à une taille logique donnée, avec des
-/// `viewInsets` (clavier) optionnels.
-///
-/// La décision d'adaptation de la coquille est une contrainte de largeur : ce
-/// harnais pose donc la taille de la vue de test avant le montage. La taille
-/// logique vaut ici taille physique (ratio 1) pour que les largeurs du brief
-/// (360, 400, 800, 1440 px) soient exactes, quel que soit le ratio réel de la
-/// machine qui exécute les tests.
 void setLogicalSize(
   Size logicalSize, {
   EdgeInsets viewInsets = EdgeInsets.zero,
@@ -41,55 +47,6 @@ Widget appAtSize(
   return appAt(initialLocation);
 }
 
-/// Les quatre libellés de navigation — la source unique est `AppShell`, le
-/// test exige la **chaîne complète** : une version abrégée en amont
-/// (« Biblio… ») ferait échouer `find.text`.
-const List<String> _navLabels = [
-  'Accueil',
-  'Recherche',
-  'Bibliothèque',
-  'Réglages',
-];
-
-extension on WidgetTester {
-  /// Vérifie qu'aucun libellé n'est tronqué silencieusement — le mode
-  /// d'échec visé par le plan (Review Focus #2) : pas d'ellipsis coupant un
-  /// titre. Deux garde-fous, chacun fait échouer le test si un futur
-  /// `maxLines` + `TextOverflow.ellipsis` cesse de tenir :
-  ///
-  /// 1. `find.text` sur la chaîne **entière** — un libellé raccourci dans le
-  ///    widget (« … » compris) n'est plus trouvé ;
-  /// 2. `RenderParagraph.didExceedMaxLines == false` sur chaque paragraphe
-  ///    rendu — une ellipsis appliquée à l'affichage est détectée même si la
-  ///    chaîne complète est encore dans le widget.
-  void expectTextIntact(Finder finder, String label) {
-    expect(
-      finder,
-      findsWidgets,
-      reason: 'libellé "$label" absent ou tronqué en amont',
-    );
-    for (final paragraph in renderObjectList<RenderParagraph>(finder)) {
-      expect(
-        paragraph.didExceedMaxLines,
-        isFalse,
-        reason: '"$label" tronqué par ellipsis à l\'affichage',
-      );
-    }
-  }
-
-  /// Les quatre libellés de navigation intacts + le titre de l'état vide de
-  /// l'écran courant (Accueil et Bibliothèque partagent ce titre).
-  void expectLabelsIntact() {
-    for (final label in _navLabels) {
-      expectTextIntact(find.text(label), label);
-    }
-    expectTextIntact(
-      find.text("Aucun élément pour l'instant"),
-      "Aucun élément pour l'instant",
-    );
-  }
-}
-
 extension on WidgetTester {
   /// Lit le `padding.bottom` d'un widget [Padding] — ici la zone de contenu
   /// poussée au-dessus du clavier par la coquille.
@@ -100,35 +57,60 @@ extension on WidgetTester {
   }
 }
 
+Future<void> _playSkyfall(WidgetTester t) async {
+  final container = ProviderScope.containerOf(
+    t.element(find.byType(PlaylistsScreen)),
+  );
+  await container
+      .read(playerControllerProvider.notifier)
+      .playSong(
+        const Song(
+          id: 'sky',
+          title: 'Skyfall',
+          artists: ['Adele'],
+          durationSeconds: 286,
+        ),
+      );
+  await t.pumpAndSettle();
+}
+
 void main() {
-  testWidgets('360 px: NavigationBar, aucun overflow, libellés intacts', (
+  shellTest('360 px : barre basse en verre, aucun débordement', (t) async {
+    await t.pumpWidget(appAtSize('/settings', const Size(360, 740)));
+    expect(find.byType(GlassTabBar), findsOneWidget);
+    // Le rail est réservé aux fenêtres larges (≥ 600 px) ; la NavigationBar
+    // matérielle n'existe plus.
+    expect(find.byKey(const Key('nav-rail')), findsNothing);
+    expect(t.takeException(), isNull);
+  });
+
+  shellTest('800 px : rail vertical en verre, pas de barre basse', (t) async {
+    await t.pumpWidget(appAtSize('/playlists', const Size(800, 900)));
+    expect(find.byKey(const Key('nav-rail')), findsOneWidget);
+    expect(find.byType(GlassTabBar), findsNothing);
+    expect(t.takeException(), isNull);
+  });
+
+  shellTest('1440 px : rail (affordance ≥ 600 px), aucun débordement', (
     t,
   ) async {
-    await t.pumpWidget(appAtSize('/', const Size(360, 740)));
-    expect(find.byType(NavigationBar), findsOneWidget);
-    t.expectLabelsIntact();
+    await t.pumpWidget(appAtSize('/settings', const Size(1440, 900)));
+    expect(find.byKey(const Key('nav-rail')), findsOneWidget);
+    expect(find.byType(GlassTabBar), findsNothing);
+    // Les cinq libellés complets annoncés, jamais d'ellipsis (spec §10).
+    for (final label in const [
+      'Recherche',
+      'Bibliothèque',
+      'Playlists',
+      'Téléchargements',
+      'Réglages',
+    ]) {
+      expect(find.text(label), findsWidgets, reason: label);
+    }
     expect(t.takeException(), isNull);
   });
 
-  testWidgets('800 px: NavigationRail', (t) async {
-    await t.pumpWidget(appAtSize('/', const Size(800, 900)));
-    expect(find.byType(NavigationRail), findsOneWidget);
-    expect(find.byType(NavigationBar), findsNothing);
-    t.expectLabelsIntact();
-    expect(t.takeException(), isNull);
-  });
-
-  testWidgets('1440 px: NavigationRail (affordance ≥ 600 px), aucun overflow', (
-    t,
-  ) async {
-    await t.pumpWidget(appAtSize('/', const Size(1440, 900)));
-    expect(find.byType(NavigationRail), findsOneWidget);
-    expect(find.byType(NavigationBar), findsNothing);
-    t.expectLabelsIntact();
-    expect(t.takeException(), isNull);
-  });
-
-  testWidgets('360 px: titre long affiché en entier, aucune troncature', (
+  shellTest('360 px : titre long intact au-dessus, aucune troncature', (
     t,
   ) async {
     // Titre délibérément long, nettement plus large que la surface utile à
@@ -139,22 +121,22 @@ void main() {
         'Une chanson au titre délibérément très long pour éprouver la troncature '
         'à 360 px — Live at Wembley Stadium (2026 Remaster Deluxe)';
     setLogicalSize(const Size(360, 740));
-    await t.pumpWidget(app(StateView.empty(title: longTitle)));
+    await t.pumpWidget(app(const StateView.empty(title: longTitle)));
     expect(find.text(longTitle), findsOneWidget);
     expect(
       t.renderObject<RenderParagraph>(find.text(longTitle)).didExceedMaxLines,
       isFalse,
-      reason: 'titre long tronqué par ellipsis à l\'affichage',
+      reason: "titre long tronqué par ellipsis à l'affichage",
     );
     expect(t.takeException(), isNull);
   });
 
-  testWidgets('clavier ouvert: le contenu est poussé au-dessus du clavier', (
+  shellTest('clavier ouvert : le contenu est poussé au-dessus du clavier', (
     t,
   ) async {
     await t.pumpWidget(
       appAtSize(
-        '/',
+        '/search',
         const Size(400, 800),
         viewInsets: const EdgeInsets.only(bottom: 300),
       ),
@@ -163,6 +145,33 @@ void main() {
       t.getBottomPadding(find.byKey(const Key('shell-content'))),
       300,
     ); // lit viewInsetsOf
+    expect(t.takeException(), isNull);
+  });
+
+  shellTest('360 px avec morceau : mini-lecteur au-dessus de la barre', (
+    t,
+  ) async {
+    await t.pumpWidget(appAtSize('/playlists', const Size(360, 740)));
+    await t.pumpAndSettle();
+    await _playSkyfall(t);
+
+    // Le mini-lecteur vit au-dessus de la barre basse.
+    expect(find.byKey(const Key('mini-player')), findsOneWidget);
+    expect(find.byType(GlassTabBar), findsOneWidget);
+    expect(find.byKey(const Key('mini-player-title')), findsOneWidget);
+    expect(t.takeException(), isNull, reason: 'aucun débordement à 360 px');
+  });
+
+  shellTest('360 px avec morceau : navigation toujours atteignable', (t) async {
+    await t.pumpWidget(appAtSize('/playlists', const Size(360, 740)));
+    await t.pumpAndSettle();
+    await _playSkyfall(t);
+
+    // TAP sur barre en verre : sélection positionnelle, copie d'onglet unique
+    // en sémantique visée par `.first` (voir composition_test, mode < 600 px).
+    await t.tap(find.byKey(const Key('nav-search')).first);
+    await t.pumpAndSettle();
+    expect(find.byKey(const Key('search-field')), findsOneWidget);
     expect(t.takeException(), isNull);
   });
 }

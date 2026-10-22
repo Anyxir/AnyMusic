@@ -38,9 +38,13 @@ class SearchView extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final tokens = AnymusicTokens.of(context);
     final results = ref.watch(searchControllerProvider);
-    return Scaffold(
-      appBar: AppBar(title: const Text('Recherche')),
-      body: Column(
+    // Chrome T6 : le Scaffold/AppBar ont disparu (ils vivent sur la
+    // coquille) — l'écran est un contenu nu : champ + états. Le champ garde
+    // sa clé `search-field` et l'altitude (`viewInsets`) est portée par le
+    // shell.
+    return Material(
+      type: MaterialType.transparency,
+      child: Column(
         children: [
           Padding(
             padding: EdgeInsets.all(tokens.spaceMd),

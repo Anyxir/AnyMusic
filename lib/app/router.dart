@@ -1,11 +1,11 @@
 import 'package:anymusic/app/not_found_screen.dart';
 import 'package:anymusic/app/shell/app_shell.dart';
 import 'package:anymusic/features/downloads/presentation/downloads_screen.dart';
-import 'package:anymusic/features/home/presentation/home_screen.dart';
 import 'package:anymusic/features/library/presentation/library_screen.dart';
+import 'package:anymusic/features/playlists/presentation/playlist_detail_screen.dart';
+import 'package:anymusic/features/playlists/presentation/playlists_screen.dart';
 import 'package:anymusic/features/player/presentation/mini_player.dart';
 import 'package:anymusic/features/player/presentation/player_screen.dart';
-import 'package:anymusic/features/playlists/presentation/playlists_screen.dart';
 import 'package:anymusic/features/search/presentation/search_screen.dart';
 import 'package:anymusic/features/settings/presentation/settings_screen.dart';
 import 'package:flutter/material.dart';
@@ -14,51 +14,64 @@ import 'package:go_router/go_router.dart';
 /// Routeur unique de l'application.
 ///
 /// Une seule instance vit dans `MaterialApp.router` : toute navigation passe
-/// par ici, jamais par un `Navigator` local. Six branches sous
-/// [StatefulShellRoute.indexedStack] : chaque branche conserve son état
-/// (défilement, saisie) quand on change d'onglet, et chaque branche expose une
-/// route nommée (`home`, `search`, `library`, `downloads`, `playlists`,
-/// `settings`) adressable par son chemin
-/// (`/`, `/search`, `/library`, `/downloads`, `/playlists`, `/settings`).
+/// par ici, jamais par un `Navigator` local. Cinq branches sous
+/// [StatefulShellRoute.indexedStack] — l'onglet Accueil a disparu (décision
+/// commanditaire, refonte 2026-10-20 §2) et l'app démarre sur **Playlists** :
+/// chaque branche conserve son état (défilement, saisie) quand on change
+/// d'onglet, et expose une route nommée (`search`, `library`, `playlists`,
+/// `downloads`, `settings`) adressable par son chemin
+/// (`/search`, `/library`, `/playlists`, `/downloads`, `/settings`).
+///
+/// Les écrans de haut niveau — un lecteur complet et le détail d'une playlist
+/// — vivent hors de la coquille avec leur propre chrome en verre ; ils sont
+/// poussés par-dessus les branches (`/player`, `/playlist/:id`). La fiche
+/// artiste (`/artist/:id`) rejoindra ces routes en tâche 9.
 ///
 /// Toute URL inconnue tombe sur [NotFoundScreen] via [GoRouter.errorBuilder] :
-/// un message lisible et un vrai retour à l'accueil, jamais un crash ni un
+/// un message lisible et un vrai retour aux playlists, jamais un crash ni un
 /// écran blanc.
 class AnymusicRouter {
   const AnymusicRouter._();
 
-  /// Construit un routeur démarrant sur [initialLocation] (`/` = accueil).
-  static GoRouter create({String initialLocation = '/'}) {
+  /// Construit un routeur démarrant sur [initialLocation]. Par défaut :
+  /// `/playlists` (démarrage commanditaire). `/` est de toute façon **re-
+  /// dirigé** vers `/playlists` — un ancien lien profond ne tombe jamais sur
+  /// un écran disparu.
+  static GoRouter create({String initialLocation = '/playlists'}) {
     return GoRouter(
       initialLocation: initialLocation,
       errorBuilder: (context, state) => const NotFoundScreen(),
+      redirect: (context, state) =>
+          state.matchedLocation == '/' ? '/playlists' : null,
       routes: [
-        // Lecteur complet : route haute niveau (hors coquille), poussée par-
-        // dessus les branches — le retour (flèche du `AppBar`) revient à
-        // l'écran d'origine (résultats de recherche) sans perdre sa branche.
+        // Lecteur complet : route de haut niveau (hors coquille), poussée
+        // par-dessus les branches — le retour (barre du lecteur) revient à
+        // l'écran d'origine sans perdre sa branche.
         GoRoute(
           name: 'player',
           path: '/player',
           pageBuilder: (context, state) =>
               const MaterialPage(child: PlayerScreen()),
         ),
+        // Détail d'une playlist : haut niveau, une seule pile pour toutes les
+        // branches — la carte des playlists pousse la route nommée, le retour
+        // passe par la barre (flèche) de l'écran.
+        GoRoute(
+          name: 'playlist',
+          path: '/playlist/:id',
+          pageBuilder: (context, state) => MaterialPage(
+            child: PlaylistDetailScreen(
+              playlistId: state.pathParameters['id']!,
+            ),
+          ),
+        ),
         StatefulShellRoute.indexedStack(
-          // Le mini-lecteur vit dans l'emplacement bas de la coquille : il
-          // suit l'utilisateur d'une branche à l'autre (le provider lecteur
-          // n'est pas autoDispose) et n'est jamais peint sans morceau.
+          // Le mini-lecteur vit dans la coquille : il suit l'utilisateur
+          // d'une branche à l'autre (le provider lecteur n'est pas
+          // autoDispose) et n'est jamais peint sans morceau.
           builder: (context, state, navigationShell) =>
               AppShell(shell: navigationShell, bottomSlot: const MiniPlayer()),
           branches: [
-            StatefulShellBranch(
-              routes: [
-                GoRoute(
-                  name: 'home',
-                  path: '/',
-                  pageBuilder: (context, state) =>
-                      const MaterialPage(child: HomeScreen()),
-                ),
-              ],
-            ),
             StatefulShellBranch(
               routes: [
                 GoRoute(
@@ -82,20 +95,20 @@ class AnymusicRouter {
             StatefulShellBranch(
               routes: [
                 GoRoute(
-                  name: 'downloads',
-                  path: '/downloads',
+                  name: 'playlists',
+                  path: '/playlists',
                   pageBuilder: (context, state) =>
-                      const MaterialPage(child: DownloadsScreen()),
+                      const MaterialPage(child: PlaylistsScreen()),
                 ),
               ],
             ),
             StatefulShellBranch(
               routes: [
                 GoRoute(
-                  name: 'playlists',
-                  path: '/playlists',
+                  name: 'downloads',
+                  path: '/downloads',
                   pageBuilder: (context, state) =>
-                      const MaterialPage(child: PlaylistsScreen()),
+                      const MaterialPage(child: DownloadsScreen()),
                 ),
               ],
             ),

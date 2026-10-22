@@ -37,29 +37,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 
 import '../helpers/app.dart';
 import '../features/player/fake_playback_engine.dart';
 import 'responsive_test.dart' show setLogicalSize;
-
-/// [testWidgets] avec nettoyage garanti : le corps est exécuté, puis l'arbre
-/// est démonté et les timers drift consommés **dans** le test ; une assertion
-/// du corps est re-lancée après nettoyage — rien n'est masqué ni absorbé.
-void shellTest(String description, Future<void> Function(WidgetTester t) body) {
-  testWidgets(description, (t) async {
-    Object? bodyError;
-    StackTrace? bodyStack;
-    try {
-      await body(t);
-    } catch (error, stack) {
-      bodyError = error;
-      bodyStack = stack;
-    }
-    await t.pumpWidget(const SizedBox.shrink());
-    await t.pump(const Duration(milliseconds: 10));
-    if (bodyError != null) Error.throwWithStackTrace(bodyError, bodyStack!);
-  });
-}
 
 void main() {
   shellTest('deep link: /downloads ouvre l\'écran des téléchargements', (
@@ -78,7 +60,7 @@ void main() {
     expect(t.takeException(), isNull);
   });
 
-  shellTest('la coquille dessert Téléchargements et Playlists', (t) async {
+  shellTest('la coquille dessert les cinq branches', (t) async {
     await t.pumpWidget(app());
 
     await t.tap(find.byKey(const Key('nav-downloads')));
@@ -97,19 +79,18 @@ void main() {
       reason: 'nav-playlists',
     );
 
-    // Retour possible vers l'accueil (branche conservée ailleurs).
-    await t.tap(find.byKey(const Key('nav-home')));
+    // Retour possible vers la recherche (branche conservée ailleurs).
+    await t.tap(find.byKey(const Key('nav-search')));
     await t.pumpAndSettle();
-    expect(find.text('Accueil'), findsWidgets);
+    expect(find.byKey(const Key('search-field')), findsWidgets);
     expect(t.takeException(), isNull);
   });
 
   shellTest(
-    'les 6 cibles de navigation font >= 44 px et portent une Semantics',
+    'les 5 cibles de navigation font >= 44 px et portent une Semantics',
     (t) async {
       await t.pumpWidget(app());
       const keys = [
-        'nav-home',
         'nav-search',
         'nav-library',
         'nav-downloads',
@@ -129,14 +110,19 @@ void main() {
   ) async {
     setLogicalSize(const Size(360, 740));
     await t.pumpWidget(app());
-    expect(find.byType(NavigationBar), findsOneWidget);
+    expect(find.byType(GlassTabBar), findsOneWidget);
 
-    await t.tap(find.byKey(const Key('nav-downloads')));
+    // En mode barre (GlassTabBar.bottom), le package instancie `tab.icon`
+    // deux fois : couche non-sélectionnée + couche d'indicateur (adjacente à
+    // l'onglet courant, sous `ExcludeSemantics`). La sélection pointeur est
+    // positionnelle (gesture de barre, `onTapUp`), les deux copies se
+    // superposent : `.first` vise la copie visible en sémantique, unique.
+    await t.tap(find.byKey(const Key('nav-downloads')).first);
     await t.pumpAndSettle();
     expect(find.byType(DownloadsScreen), findsOneWidget);
     expect(t.takeException(), isNull, reason: 'débordement sur nav-downloads');
 
-    await t.tap(find.byKey(const Key('nav-playlists')));
+    await t.tap(find.byKey(const Key('nav-playlists')).first);
     await t.pumpAndSettle();
     expect(find.byType(PlaylistsScreen), findsOneWidget);
     expect(t.takeException(), isNull, reason: 'débordement sur nav-playlists');

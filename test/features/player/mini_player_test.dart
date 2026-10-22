@@ -7,6 +7,7 @@
 import 'dart:async';
 
 import 'package:anymusic/app/composition.dart';
+import 'package:anymusic/core/theme/app_tokens.dart';
 import 'package:anymusic/data/local/app_database.dart';
 import 'package:anymusic/data/local/connection.dart';
 import 'package:anymusic/main.dart';
@@ -50,8 +51,15 @@ const Song _song = Song(
   durationSeconds: 286,
 );
 
-/// Mini-lecteur seul, sous le vrai thème AnyMusic.
-Widget _harness(FakePlaybackEngine engine, FakeStreamResolver resolver) {
+/// Mini-lecteur seul, sous le vrai thème AnyMusic. [anchored] : la barre est
+/// alignée en bas (contraintes relâchées) — équivalent du slot `Column(min)`
+/// de la coquille ; sans ancrage, la racine de test impose des contraintes
+/// tight qui étirent la boîte à la hauteur de la surface (600 px).
+Widget _harness(
+  FakePlaybackEngine engine,
+  FakeStreamResolver resolver, {
+  bool anchored = false,
+}) {
   final database = AppDatabase(memoryConnection());
   return ProviderScope(
     overrides: [
@@ -59,7 +67,11 @@ Widget _harness(FakePlaybackEngine engine, FakeStreamResolver resolver) {
       streamResolverProvider.overrideWithValue(resolver),
       ...buildPlaylistOverrides(database: database),
     ],
-    child: app(const MiniPlayer()),
+    child: app(
+      anchored
+          ? Align(alignment: Alignment.bottomCenter, child: const MiniPlayer())
+          : const MiniPlayer(),
+    ),
   );
 }
 
@@ -315,6 +327,31 @@ void main() {
       );
     });
   }
+
+  uiTest('la barre mesure exactement la hauteur annoncée à la coquille', (
+    t,
+  ) async {
+    // `AppShell` réserve la hauteur du mini-lecteur dans la barre basse en
+    // verre via `MiniPlayer.barHeight(tokens)` : la mesure réelle au rendu
+    // DOIT égaler cette valeur, sinon le contenu passe sous la barre.
+    // Barre montée comme dans la coquille (slot du `Column(min)` → hauteur
+    // libre) : les contraintes tight de la racine de test écraseraient la
+    // boîte à la hauteur de la surface, comme le ferait un montage hors slot.
+    final engine = FakePlaybackEngine();
+    final resolver = FakeStreamResolver.resolving(kFakeStream);
+    await t.pumpWidget(_harness(engine, resolver, anchored: true));
+    await _startPlaying(t);
+
+    final tokens = AnymusicTokens.of(
+      t.element(find.byKey(const Key('mini-player'))),
+    );
+    expect(
+      t.getSize(find.byKey(const Key('mini-player'))).height,
+      MiniPlayer.barHeight(tokens),
+      reason: 'hauteur annoncée à la coquille = hauteur au rendu',
+    );
+    expect(t.takeException(), isNull);
+  });
 
   uiTest('sous Windows : cible play/pause ≥ 44 px (densité compacte)', (
     t,

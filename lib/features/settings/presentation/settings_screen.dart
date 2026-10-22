@@ -37,9 +37,11 @@ class SettingsScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final config = ref.watch(syncConfigProvider);
-    return Scaffold(
-      appBar: AppBar(title: const Text('Réglages')),
-      body: SafeArea(
+    // Chrome T6 : le Scaffold/AppBar ont disparu (ils vivent sur la
+    // coquille) — l'écran est un contenu nu (états + panneaux en verre).
+    return Material(
+      type: MaterialType.transparency,
+      child: SafeArea(
         child: config.when(
           loading: () =>
               const StateView.loading(label: 'Chargement des réglages…'),

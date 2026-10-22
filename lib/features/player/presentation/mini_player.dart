@@ -1,16 +1,21 @@
-/// Mini-lecteur persistant (plan Phase D, tâche 3 — spec §8.2).
+/// Mini-lecteur persistant (plan Phase D, tâche 3 — spec §8.2 ; refonte
+/// Liquid Glass 2026-10-20 : surface en verre).
 ///
-/// Peint dans l'emplacement [`AppShell.bottomSlot`] (`lib/app/shell/
-/// app_shell.dart`) : il survit aux changements d'onglet et suit
-/// l'utilisateur d'une branche à l'autre, tant que [playerControllerProvider]
-/// (non autoDispose) porte un morceau.
+/// Peint par [`AppShell.bottomSlot`] (`lib/app/shell/app_shell.dart`) : il
+/// survit aux changements d'onglet et suit l'utilisateur d'une branche à
+/// l'autre, tant que [playerControllerProvider] (non autoDispose) porte un
+/// morceau.
 ///
-/// Contenu, délibérément minimal (spec §8.2) : pochette (emplacement),
-/// titre/artiste, lecture/pause, et une **barre de progression fine non
-/// interactive** qui annonce position et durée au lecteur d'écran (durée
-/// inconnue → rien n'est annoncé). Le seek glissé, les précédente/suivante, la répétition et
-/// le mélange restent réservés au lecteur complet — jamais de commande
-/// fantôme ici. Toute la barre (hors bouton lecture/pause) ouvre `/player`.
+/// Contenu, délibérément minimal (spec §8.2) : pochette (`SongCover`, repli
+/// honnête sans URL), titre/artiste, lecture/pause, et une **barre de
+/// progression fine non interactive** qui annonce position et durée au
+/// lecteur d'écran (durée inconnue → rien n'est annoncé). Le seek glissé,
+/// les précédente/suivante, la répétition et le mélange restent réservés au
+/// lecteur complet — jamais de commande fantôme ici. Toute la barre (hors
+/// bouton lecture/pause) ouvre `/player`.
+///
+/// Matière : un [GlassContainer] unique — et DEDANS des contrôles standards
+/// (`IconButton`, `InkWell`) : jamais de verre dans verre (spec §4).
 ///
 /// Sémantique et cibles : la cible d'ouverture est un rôle `button` nommant
 /// le morceau, le bouton lecture/pause porte un libellé d'état explicite
@@ -19,22 +24,46 @@
 /// (reduced motion) le mini-lecteur se comporte exactement pareil.
 library;
 
+import 'dart:math' as math;
+
 import 'package:anymusic/core/theme/app_tokens.dart';
 import 'package:anymusic/domain/models/player_state.dart';
 import 'package:anymusic/domain/models/song.dart';
 import 'package:anymusic/features/player/player_controller.dart';
 import 'package:anymusic/shared/formats/clock_format.dart';
+import 'package:anymusic/shared/widgets/song_cover.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 
 /// Hauteur de la barre de progression fine (px) — plancher visuel, ni cible
 /// tactile (elle n'est pas interactive) ni hauteur de ligne de texte.
 const double _progressHeight = 4;
 
+/// Côté de la pochette carrée (px).
+const double _coverSide = 44;
+
+/// Hauteur minimale de la commande lecture/pause (px) — `IconButton`
+/// `minimumSize: Size(_controlSide, _controlSide)` ci-dessous, plancher de
+/// cible ≥ 44 px (spec §10).
+const double _controlSide = 48;
+
 /// Mini-lecteur : absent sans morceau, peint dès qu'un morceau est choisi.
 class MiniPlayer extends ConsumerWidget {
   const MiniPlayer({super.key});
+
+  /// Hauteur externe de la barre (avec un morceau chargé) — annoncée à la
+  /// coquille (`AppShell`) pour qu'elle réserve exactement la place dans la
+  /// barre basse compacte. La boîte externe du `GlassContainer` inclut sa
+  /// marge basse ([tokens.spaceSm], gap au-dessus des commandes de nav) :
+  /// la mesure au rendu doit égaler cette valeur
+  /// (test de mesure `mini_player_test.dart`).
+  static double barHeight(AnymusicTokens tokens) =>
+      math.max(_coverSide, _controlSide) +
+      tokens.spaceSm * 2 +
+      _progressHeight +
+      tokens.spaceSm;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -70,10 +99,13 @@ class _MiniPlayerBar extends ConsumerWidget {
     final notifier = ref.read(playerControllerProvider.notifier);
     final textTheme = Theme.of(context).textTheme;
 
-    return DecoratedBox(
+    return GlassContainer(
       key: const Key('mini-player'),
-      decoration: BoxDecoration(
-        border: Border(top: BorderSide(color: tokens.hairlineBorder)),
+      margin: EdgeInsets.fromLTRB(
+        tokens.spaceMd,
+        0,
+        tokens.spaceMd,
+        tokens.spaceSm,
       ),
       child: Material(
         color: tokens.surfaceGlass,
@@ -97,7 +129,7 @@ class _MiniPlayerBar extends ConsumerWidget {
                   padding: EdgeInsets.all(tokens.spaceSm),
                   child: Row(
                     children: [
-                      _Cover(song: song, tokens: tokens),
+                      _Cover(song: song),
                       SizedBox(width: tokens.spaceSm),
                       Expanded(
                         child: Column(
@@ -149,29 +181,20 @@ class _MiniPlayerBar extends ConsumerWidget {
   }
 }
 
-/// Pochette : emplacement carré du thème, icône de note (aucune image
-/// réseau, aucun contenu inventé), exclue de la sémantique (décorative — le
-/// titre juste à côté porte l'information).
+/// Pochette : [SongCover] avec le vrai URL du morceau (repli honnête sans
+/// URL), exclue de la sémantique (décorative — la cible d'ouverture nomme le
+/// morceau, la pochette n'ajoute rien).
 class _Cover extends StatelessWidget {
-  const _Cover({required this.song, required this.tokens});
+  const _Cover({required this.song});
 
   final Song song;
-  final AnymusicTokens tokens;
 
   @override
   Widget build(BuildContext context) {
-    return Semantics(
-      excludeSemantics: true,
-      child: SizedBox.square(
-        dimension: 44,
-        child: DecoratedBox(
-          key: const Key('mini-player-cover'),
-          decoration: BoxDecoration(
-            color: tokens.surfaceSmoked,
-            borderRadius: BorderRadius.circular(tokens.radiusSm),
-          ),
-          child: Icon(Icons.music_note, size: 24, color: tokens.goldAccent),
-        ),
+    return ExcludeSemantics(
+      child: KeyedSubtree(
+        key: const Key('mini-player-cover'),
+        child: SongCover(url: song.coverUrl, size: _coverSide),
       ),
     );
   }
@@ -262,7 +285,9 @@ class _PlayPauseButton extends StatelessWidget {
         onPressed: enabled ? onPressed : null,
         iconSize: 28,
         color: tokens.goldAccent,
-        style: IconButton.styleFrom(minimumSize: const Size(48, 48)),
+        style: IconButton.styleFrom(
+          minimumSize: const Size(_controlSide, _controlSide),
+        ),
         icon: Icon(playing ? Icons.pause : Icons.play_arrow),
       ),
     );

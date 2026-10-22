@@ -28,6 +28,8 @@ import 'package:anymusic/features/playlists/presentation/playlist_name_dialog.da
 import 'package:anymusic/shared/widgets/state_view.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 
 /// Plancher de cible ≥ 44 px pour les icônes du détail : sous Windows la
 /// densité compacte (−8 px) réduit une icône nue à 40 px mesurés (rouge du
@@ -51,39 +53,101 @@ class PlaylistDetailScreen extends ConsumerWidget {
     final state = ref.watch(playlistsControllerProvider);
     final playlist = state.byId(playlistId);
 
-    return Scaffold(
+    // Écran de HAUT niveau : il porte son propre chrome en verre (refonte
+    // T6, spec §3). `Material(transparency)` : ancêtre d'encrage des
+    // contrôles standards du corps, sans jamais peindre de fond.
+    return Material(
       key: const Key('playlist-detail-screen'),
-      appBar: AppBar(
-        title: Text(playlist?.name ?? 'Playlist'),
-        actions: [
-          if (playlist != null) ...[
-            Semantics(
-              button: true,
-              label: 'Renommer la playlist ${playlist.name}',
-              child: IconButton(
-                key: const Key('playlist-detail-rename'),
-                tooltip: 'Renommer la playlist',
-                style: _iconButtonTargetStyle,
-                onPressed: () => _rename(context, ref, playlist),
-                icon: Icon(Icons.edit_outlined, color: tokens.textSecondary),
-              ),
+      type: MaterialType.transparency,
+      child: GlassScaffold(
+        // `false` (contrairement au défaut du package) : le corps du détail
+        // doit commencer SOUS la barre titre — le défaut `true` du package
+        // place le corps en `Positioned.fill` derriÃ¨re la `GlassAppBar`
+        // (z-order du Stack), et les actions de la barre (renommer/
+        // supprimer) interceptent le tap du bouton « Ajouter » du corps.
+        extendBody: false,
+        appBar: GlassAppBar(
+          // Contrôles DANS la barre = widgets non réfractifs (pas de verre
+          // dans verre, spec §4) : IconButton standards dans un ancêtre
+          // `Material` transparent (encrage, sémantique native), jamais un
+          // composant en verre du package dans la barre.
+          leading: Material(
+            type: MaterialType.transparency,
+            child: IconButton(
+              key: const Key('playlist-detail-back'),
+              tooltip: 'Retour à la liste des playlists',
+              style: _iconButtonTargetStyle,
+              onPressed: () => _back(context),
+              icon: const Icon(Icons.arrow_back),
             ),
-            Semantics(
-              button: true,
-              label: 'Supprimer la playlist ${playlist.name}',
-              child: IconButton(
-                key: const Key('playlist-detail-delete'),
-                tooltip: 'Supprimer la playlist',
-                style: _iconButtonTargetStyle,
-                onPressed: () => _delete(context, ref),
-                icon: Icon(Icons.delete_outline, color: tokens.errorColor),
+          ),
+          title: Text(playlist?.name ?? 'Playlist'),
+          actions: [
+            if (playlist != null) ...[
+              Semantics(
+                button: true,
+                label: 'Renommer la playlist ${playlist.name}',
+                child: Material(
+                  type: MaterialType.transparency,
+                  child: IconButton(
+                    key: const Key('playlist-detail-rename'),
+                    tooltip: 'Renommer la playlist',
+                    style: _iconButtonTargetStyle,
+                    onPressed: () => _rename(context, ref, playlist),
+                    icon: Icon(
+                      Icons.edit_outlined,
+                      color: tokens.textSecondary,
+                    ),
+                  ),
+                ),
               ),
-            ),
+              Semantics(
+                button: true,
+                label: 'Supprimer la playlist ${playlist.name}',
+                child: Material(
+                  type: MaterialType.transparency,
+                  child: IconButton(
+                    key: const Key('playlist-detail-delete'),
+                    tooltip: 'Supprimer la playlist',
+                    style: _iconButtonTargetStyle,
+                    onPressed: () => _delete(context, ref),
+                    icon: Icon(Icons.delete_outline, color: tokens.errorColor),
+                  ),
+                ),
+              ),
+            ],
           ],
-        ],
+        ),
+        // Le corps est déjà positionné par GlassScaffold (topPad + hauteur
+        // de barre quand `extendBody: false`) : l'encart `padding.top` de
+        // MediaQuery est retiré du sous-arbre pour que la `SafeArea` du
+        // corps n'ajoute jamais le décalage une seconde fois — même logique
+        // de dédoublement que la coquille (`_shell-content`).
+        body: MediaQuery.removePadding(
+          context: context,
+          removeTop: true,
+          child: SafeArea(child: _body(context, ref)),
+        ),
       ),
-      body: SafeArea(child: _body(context, ref)),
     );
+  }
+
+  /// Retour vers la branche d'origine : pop quand une page est au-dessus
+  /// (carte des playlists, lecteur…) ; deep link direct → retour honnête à
+  /// la liste des playlists, jamais un cul-de-sac.
+  void _back(BuildContext context) {
+    final router = GoRouter.maybeOf(context);
+    if (router != null) {
+      if (router.canPop()) {
+        router.pop();
+        return;
+      }
+      router.goNamed('playlists');
+      return;
+    }
+    // Montage sans routeur (harnais de composant) : la même écran était
+    // poussée localement (fallback de `PlaylistTile._open`).
+    Navigator.maybePop(context);
   }
 
   /// Corps : chargement, playlist disparue (état d'erreur explicite), puis

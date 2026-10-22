@@ -54,9 +54,11 @@ class _DownloadsScreenState extends ConsumerState<DownloadsScreen> {
     final notifier = ref.read(downloadsControllerProvider.notifier);
     final textTheme = Theme.of(context).textTheme;
 
-    return Scaffold(
-      appBar: AppBar(title: const Text('Téléchargements')),
-      body: SafeArea(
+    // Chrome T6 : le Scaffold/AppBar ont disparu (ils vivent sur la
+    // coquille) — l'écran est un contenu nu (pull-to-refresh + slivers).
+    return Material(
+      type: MaterialType.transparency,
+      child: SafeArea(
         child: RefreshIndicator(
           onRefresh: notifier.load,
           child: CustomScrollView(
