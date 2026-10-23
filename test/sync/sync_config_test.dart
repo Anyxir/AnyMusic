@@ -114,4 +114,73 @@ void main() {
     await config.untrustDevice('dev-c');
     expect(config.trustedDevices, isNot(contains('dev-c')));
   });
+
+  test(
+    'préférences au type incohérent : défauts, jamais une exception',
+    () async {
+      // Repro du bug réglages mobile : un cast `as String?` lève un _TypeError
+      // quand la valeur stockée n'a pas le type attendu → tout le futur
+      // syncConfigProvider part en erreur → « Réglages indisponibles ».
+      // Chaque clé doit retomber sur son défaut documenté, indépendamment des
+      // autres — la clé corrompue ne casse pas le chargement.
+      SharedPreferences.setMockInitialValues({
+        'sync_device_id': 42, // int au lieu de String
+        'sync_device_name': 7, // int au lieu de String
+        'sync_paired_device_ip': true, // bool au lieu de String
+        'sync_paired_device_id': 1.5, // double au lieu de String
+        'sync_trusted_devices': '["a","b"]', // String au lieu de List<String>
+        'sync_enabled': 'true', // String au lieu de bool
+        'sync_sync_on_shutdown': 0, // int au lieu de bool
+        'sync_baseline': 42, // int au lieu de JSON String
+        'sync_last_sync_at': 'pas-un-int', // String au lieu de int
+      });
+
+      final config = await SyncConfig.load();
+
+      expect(
+        config.deviceId,
+        matches(
+          RegExp(
+            r'^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$',
+          ),
+        ),
+        reason: 'identifiant illisible → régénéré (et réécrit en String)',
+      );
+      expect(
+        config.deviceName,
+        isNotEmpty,
+        reason: 'défaut AnyMusic <plateforme>',
+      );
+      expect(
+        config.hasPairedDevice,
+        isFalse,
+        reason: 'pairing illisible → absent',
+      );
+      expect(config.trustedDevices, isEmpty);
+      expect(config.enabled, isFalse, reason: 'défaut documenté : synchro off');
+      expect(config.syncOnShutdown, isTrue, reason: 'défaut documenté : on');
+      expect(config.baseline, isNull);
+      expect(config.lastSyncAt, isNull);
+
+      // L'identifiant régénéré a réellement réécrit la clé corrompue :
+      // la prochaine lecture est stable.
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getString('sync_device_id'), config.deviceId);
+      expect((await SyncConfig.load()).deviceId, config.deviceId);
+    },
+  );
+
+  test('une clé saine reste lue à côté d une clé corrompue', () async {
+    SharedPreferences.setMockInitialValues({
+      'sync_enabled': true, // bool sain
+      'sync_device_name': 'Salon', // String sain
+      'sync_last_sync_at': 'zzz', // corrompue
+    });
+
+    final config = await SyncConfig.load();
+
+    expect(config.enabled, isTrue, reason: 'la clé saine n est pas affectée');
+    expect(config.deviceName, 'Salon');
+    expect(config.lastSyncAt, isNull);
+  });
 }

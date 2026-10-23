@@ -92,7 +92,7 @@ class SyncConfig {
   /// Crée une config en chargeant depuis `shared_preferences`.
   static Future<SyncConfig> load() async {
     final prefs = await SharedPreferences.getInstance();
-    var deviceId = prefs.getString(_SyncPrefsKeys.deviceId);
+    var deviceId = _read(() => prefs.getString(_SyncPrefsKeys.deviceId));
     if (deviceId == null || deviceId.isEmpty) {
       deviceId = const Uuid().v4();
       await prefs.setString(_SyncPrefsKeys.deviceId, deviceId);
@@ -100,18 +100,39 @@ class SyncConfig {
     return SyncConfig._(
       prefs: prefs,
       deviceId: deviceId,
-      pairedDeviceIp: _nonEmpty(prefs.getString(_SyncPrefsKeys.pairedDeviceIp)),
-      pairedDeviceId: _nonEmpty(prefs.getString(_SyncPrefsKeys.pairedDeviceId)),
+      pairedDeviceIp: _nonEmpty(
+        _read(() => prefs.getString(_SyncPrefsKeys.pairedDeviceIp)),
+      ),
+      pairedDeviceId: _nonEmpty(
+        _read(() => prefs.getString(_SyncPrefsKeys.pairedDeviceId)),
+      ),
       trustedDevices:
-          prefs.getStringList(_SyncPrefsKeys.trustedDevices)?.toSet() ?? {},
-      enabled: prefs.getBool(_SyncPrefsKeys.enabled) ?? false,
-      syncOnShutdown: prefs.getBool(_SyncPrefsKeys.syncOnShutdown) ?? true,
+          _read(() => prefs.getStringList(_SyncPrefsKeys.trustedDevices))
+              ?.toSet() ??
+          {},
+      enabled: _read(() => prefs.getBool(_SyncPrefsKeys.enabled)) ?? false,
+      syncOnShutdown:
+          _read(() => prefs.getBool(_SyncPrefsKeys.syncOnShutdown)) ?? true,
       deviceName:
-          _nonEmpty(prefs.getString(_SyncPrefsKeys.deviceName)) ??
+          _nonEmpty(_read(() => prefs.getString(_SyncPrefsKeys.deviceName))) ??
           _defaultDeviceName(),
       baseline: _loadBaseline(prefs),
-      lastSyncAt: prefs.getInt(_SyncPrefsKeys.lastSyncAt),
+      lastSyncAt: _read(() => prefs.getInt(_SyncPrefsKeys.lastSyncAt)),
     );
+  }
+
+  /// Lit une préférence en tolérant un type incohérent sur le disque (valeur
+  /// venue d'une autre build, restauration, fichier corrompu) : le cast
+  /// `as T?` lève un [TypeError] — ici la valeur illisible vaut **absente**
+  /// et la clé retombe sur son défaut documenté. Une clé corrompue ne casse
+  /// jamais le chargement de toute la config (bug « Réglages indisponibles »
+  /// sur mobile).
+  static T? _read<T>(T? Function() read) {
+    try {
+      return read();
+    } on TypeError {
+      return null;
+    }
   }
 
   SyncConfig._({
@@ -217,7 +238,7 @@ class SyncConfig {
   }
 
   static SyncBaseline? _loadBaseline(SharedPreferences prefs) {
-    final raw = prefs.getString(_SyncPrefsKeys.baseline);
+    final raw = _read(() => prefs.getString(_SyncPrefsKeys.baseline));
     if (raw == null || raw.isEmpty) return null;
     try {
       final decoded = jsonDecode(raw);

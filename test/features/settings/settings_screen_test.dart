@@ -261,4 +261,42 @@ void main() {
       expect(find.byType(AppLogo), findsOneWidget);
     });
   });
+
+  group('préférences corrompues (bug réglages mobile)', () {
+    // Symptôme reproduit : prefs au type incohérent sur le téléphone →
+    // `SyncConfig.load()` levait un _TypeError → syncConfigProvider en
+    // erreur → « Réglages indisponibles » au lieu du corps de l'écran.
+    // Ici le vrai syncConfigProvider (jamais surchargé par le harnais de
+    // production `buildSyncOverrides`) lit ces prefs : le corps doit s'afficher.
+    Widget realConfigScreen() => ProviderScope(
+      overrides: [
+        syncServerProvider.overrideWith((ref) async => null),
+        syncSchedulerProvider.overrideWithValue(null),
+      ],
+      child: app(const SettingsScreen()),
+    );
+
+    testWidgets(
+      'le corps des réglages s affiche malgré les types incohérents',
+      (tester) async {
+        SharedPreferences.setMockInitialValues({
+          'sync_device_id': 42,
+          'sync_enabled': 'true',
+          'sync_trusted_devices': '["a"]',
+          'sync_baseline': 7,
+        });
+
+        await tester.pumpWidget(realConfigScreen());
+        await tester.pumpAndSettle();
+
+        expect(
+          find.byKey(const Key('settings-config-error')),
+          findsNothing,
+          reason: 'une valeur illisible ne doit pas rendre tout l écran indisponible',
+        );
+        expect(find.text('Téléchargements'), findsOneWidget);
+        expect(find.byKey(const Key('downloads-auto-switch')), findsOneWidget);
+      },
+    );
+  });
 }
