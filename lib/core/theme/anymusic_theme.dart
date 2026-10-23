@@ -46,9 +46,12 @@ ThemeData buildAnymusicTheme(AnymusicAppearance appearance) {
     onError: tokens.backgroundDeep,
   );
 
+  // Corps et titres en clair (#F4F5F7) et jamais en noir pur : un champ de
+  // texte hérite de `bodyColor`, un `apply(bodyColor: neutral00)` peignait
+  // #000000 sur fond charbon (fix réglages/texte noir).
   final baseTextTheme = ThemeData.dark().textTheme.apply(
-    bodyColor: AppColors.neutral00,
-    displayColor: AppColors.neutral00,
+    bodyColor: AppColors.neutral97,
+    displayColor: AppColors.neutral97,
   );
   final textTheme = baseTextTheme.copyWith(
     bodyLarge: baseTextTheme.bodyLarge?.copyWith(fontFamily: 'Quicksand'),

@@ -161,6 +161,63 @@ void main() {
     );
   });
 
+  test('aucune couleur du textTheme n est du noir pur lisible sur le fond', () {
+    // Fix réglages/texte noir : ThemeData.dark().textTheme.apply(bodyColor:
+    // neutral00) peignait #000000 — invisible sur fond charbon. Chaque style
+    // hérité du thème doit rester lisible (>= 4.5:1) sur le fond réel.
+    final t = buildAnymusicTheme(AnymusicAppearance.standard);
+    final styles = <String, TextStyle?>{
+      'displayLarge': t.textTheme.displayLarge,
+      'displayMedium': t.textTheme.displayMedium,
+      'displaySmall': t.textTheme.displaySmall,
+      'headlineLarge': t.textTheme.headlineLarge,
+      'headlineMedium': t.textTheme.headlineMedium,
+      'headlineSmall': t.textTheme.headlineSmall,
+      'titleLarge': t.textTheme.titleLarge,
+      'titleMedium': t.textTheme.titleMedium,
+      'titleSmall': t.textTheme.titleSmall,
+      'bodyLarge': t.textTheme.bodyLarge,
+      'bodyMedium': t.textTheme.bodyMedium,
+      'bodySmall': t.textTheme.bodySmall,
+      'labelLarge': t.textTheme.labelLarge,
+      'labelMedium': t.textTheme.labelMedium,
+      'labelSmall': t.textTheme.labelSmall,
+    };
+    for (final entry in styles.entries) {
+      final color = entry.value?.color;
+      if (color == null) continue;
+      expect(
+        color,
+        isNot(const Color(0xFF000000)),
+        reason: '${entry.key} hérite du noir pur',
+      );
+      expect(
+        _contrast(color, t.scaffoldBackgroundColor),
+        greaterThanOrEqualTo(4.5),
+        reason: '${entry.key} contraste insuffisant sur le fond',
+      );
+    }
+  });
+
+  testWidgets('le texte saisi dans un champ hérite d une couleur claire', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildAnymusicTheme(AnymusicAppearance.standard),
+        home: const Scaffold(body: TextField()),
+      ),
+    );
+    await tester.enterText(find.byType(TextField), 'bonjour');
+    final editable = tester.widget<EditableText>(find.byType(EditableText));
+    expect(editable.style.color, isNotNull);
+    expect(
+      editable.style.color,
+      isNot(const Color(0xFF000000)),
+      reason: 'le texte tapé doit être clair sur fond sombre',
+    );
+  });
+
   testWidgets(
     'AnymusicTokens.of déclenche une assertion si les jetons sont absents',
     (tester) async {
