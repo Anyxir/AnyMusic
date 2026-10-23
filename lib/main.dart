@@ -8,11 +8,13 @@ import 'package:anymusic/core/theme/anymusic_theme.dart';
 import 'package:anymusic/data/audio/media_kit_playback_engine.dart';
 import 'package:anymusic/data/local/app_database.dart';
 import 'package:anymusic/data/local/connection.dart';
+import 'package:anymusic/data/media/flutter_media_session_port.dart';
 import 'package:anymusic/data/remote/listenfree_api_client.dart';
 import 'package:anymusic/data/repositories/music_catalog_repository_impl.dart';
 import 'package:anymusic/data/repositories/stream_resolver_impl.dart';
 import 'package:anymusic/features/downloads/lifecycle/auto_download_listener.dart';
 import 'package:anymusic/features/downloads/lifecycle/download_toast_listener.dart';
+import 'package:anymusic/features/player/media_session_listener.dart';
 import 'package:anymusic/features/player/player_controller.dart';
 import 'package:anymusic/features/search/search_controller.dart';
 import 'package:anymusic/core/theme/glass_theme.dart';
@@ -111,6 +113,11 @@ Future<void> main() async {
             ref.onDispose(engine.dispose);
             return engine;
           }),
+          // Pont média système (SMTC Windows / MediaSession Android) :
+          // effet de bord best-effort, jamais une condition de lecture.
+          mediaSessionPortProvider.overrideWith(
+            (ref) => FlutterMediaSessionPort(),
+          ),
         ],
         child: AutoDownloadListener(
           // Toasts de téléchargement (refonte T8) : le listener vit au-dessus
@@ -119,7 +126,12 @@ Future<void> main() async {
           child: DownloadToastListener(
             navigatorKey: navigatorKey,
             child: SyncInitializer(
-              child: AnymusicApp(showSplash: true, navigatorKey: navigatorKey),
+              child: MediaSessionListener(
+                child: AnymusicApp(
+                  showSplash: true,
+                  navigatorKey: navigatorKey,
+                ),
+              ),
             ),
           ),
         ),
