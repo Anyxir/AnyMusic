@@ -20,7 +20,6 @@ library;
 import 'dart:async';
 
 import 'package:anymusic/core/theme/app_tokens.dart';
-import 'package:anymusic/domain/models/song.dart';
 import 'package:anymusic/domain/repositories/download_repository.dart';
 import 'package:anymusic/features/downloads/downloads_controller.dart';
 import 'package:anymusic/features/downloads/presentation/download_messages.dart';
@@ -184,11 +183,12 @@ class _DownloadsScreenState extends ConsumerState<DownloadsScreen> {
 }
 
 /// Carte d'un morceau téléchargé (refonte T8, étape D) : la tuile commune
-/// [SongTile] (pochette, titre, artistes, album, année, durée) portée par la
-/// conversion locale [`_displaySong`, sans résolution] — l'écran de gestion
-/// ajoute qualité · taille réelle et la suppression (libellé explicite,
-/// cible ≥ 44 px). La lecture reste le chemin du lecteur : aucune cible
-/// fantôme ici (la ligne ne promet pas ce qu'elle ne fait pas).
+/// [SongTile] (pochette, titre, artistes, album, année, durée) portée par
+/// la conversion partagée du domaine [`DownloadedTrackToSong.toSong`, sans
+/// résolution] — l'écran de gestion ajoute qualité · taille réelle et la
+/// suppression (libellé explicite, cible ≥ 44 px). La lecture reste le
+/// chemin du lecteur : aucune cible fantôme ici (la ligne ne promet pas ce
+/// qu'elle ne fait pas).
 ///
 /// Les lignes d'une même liste partagent la clé constante `downloads-item`,
 /// la section progresse par index — l'enveloppe [Padding] non clé-unique
@@ -215,7 +215,7 @@ class _DownloadedTrackTile extends ConsumerWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              SongTile(song: _displaySong(track)),
+              SongTile(song: track.toSong()),
               Row(
                 children: [
                   Expanded(
@@ -253,21 +253,6 @@ class _DownloadedTrackTile extends ConsumerWidget {
       ),
     );
   }
-
-  /// Conversion `DownloadedTrack → Song`, **locale à l'écran de gestion** :
-  /// porte l'affichage (pochette, artistes + ids, album, année, durée) sans
-  /// `resolvedStream` — la lecture d'un titre téléchargé passe par le
-  /// résolveur local-d'abord, câblé au montage, jamais par ce mappage.
-  Song _displaySong(DownloadedTrack track) => Song(
-    id: track.id,
-    title: track.title,
-    artists: track.artists,
-    artistIds: track.artistIds,
-    albumName: track.albumName,
-    durationSeconds: track.durationSeconds,
-    coverUrl: track.coverUrl,
-    year: track.year,
-  );
 }
 
 /// Indicateur de file sur l'écran de gestion (refonte T8) : compteurs

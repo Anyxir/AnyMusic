@@ -35,8 +35,10 @@ Future<bool> showPlaylistNameSheet<T>(
 }) async {
   final confirmed = await GlassModalSheet.show<bool>(
     context: context,
-    // Un seul arrêt : la feuille s'ouvre à sa hauteur de contenu et se
-    // referme via sa barrière — aucun détent supplémentaire ici.
+    // Un seul arrêt : le detent `medium` ouvre la feuille à ≈ 45 % de la
+    // hauteur de l'écran (doc package 1.14.0 « typically 45 % of screen
+    // height »), la refermeture passe par la barrière de la modal — la
+    // hauteur de la feuille n'est PAS calée sur son contenu.
     detents: const {GlassSheetDetent.medium},
     builder: (_) => _NameSheet<T>(
       title: title,

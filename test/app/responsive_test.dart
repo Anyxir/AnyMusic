@@ -7,6 +7,10 @@
 // logique vaut taille physique (ratio 1) pour que les largeurs du brief
 // (360, 400, 800, 1440 px) soient exactes, quel que soit le ratio réel de la
 // machine qui exécute les tests.
+import 'dart:ui' show Tristate;
+
+import 'package:anymusic/app/shell/app_navigation.dart';
+import 'package:anymusic/core/theme/app_tokens.dart';
 import 'package:anymusic/domain/models/song.dart';
 import 'package:anymusic/features/playlists/presentation/playlists_screen.dart';
 import 'package:anymusic/features/player/player_controller.dart';
@@ -174,4 +178,150 @@ void main() {
     expect(find.byKey(const Key('search-field')), findsOneWidget);
     expect(t.takeException(), isNull);
   });
+
+  // ─── Mesure réelle (fix revue T10) ───────────────────────────────────────
+
+  shellTest('360 px : la barre basse rendue mesure EXACTEMENT '
+      'anymusicTabBarHeight (contrat annoncé à GlassScaffold, doc honnête)', (
+    t,
+  ) async {
+    await t.pumpWidget(appAtSize('/settings', const Size(360, 740)));
+    await t.pumpAndSettle();
+    final rendered = t.getSize(find.byType(GlassTabBar)).height;
+    expect(
+      rendered,
+      anymusicTabBarHeight,
+      reason:
+          'la constante annoncée au scaffold doit être VRAIE au rendu — '
+          'l’écart ferait glisser le corps derrière la barre',
+    );
+    expect(t.takeException(), isNull);
+  });
+
+  shellTest('1440 px : deux canaux de sélection du rail (revue T10) — pilule translucide '
+      'dérivée du jeton ET sémantique selected', (t) async {
+    await t.pumpWidget(appAtSize('/settings', const Size(1440, 900)));
+    await t.pumpAndSettle();
+    final tokens = AnymusicTokens.of(
+      t.element(find.byKey(const Key('nav-rail'))),
+    );
+    final pillColor = tokens.goldAccent.withValues(
+      alpha: 0.18,
+    ); // valeur du canal de forme (doc de _RailDestination)
+
+    // Canal FORME : uniquement la destination sélectionnée porte la
+    // pilule (géométrie distincte, perceptible en niveaux de gris).
+    final pills = find
+        .byWidgetPredicate(
+          (widget) =>
+              widget is Container &&
+              (widget.decoration as BoxDecoration?)?.color == pillColor,
+        )
+        .evaluate()
+        .toList();
+    expect(pills, hasLength(1), reason: 'UNE pilule : la sélection');
+    final pill =
+        t.widget<Container>(find.byWidget(pills.single.widget)).decoration!
+            as BoxDecoration;
+    expect(
+      pill.borderRadius,
+      BorderRadius.circular(tokens.radiusSm),
+      reason: 'rayon JETON, jamais une valeur en dur',
+    );
+    expect(
+      find.ancestor(
+        of: find.byWidget(pills.single.widget),
+        matching: find.byKey(const Key('nav-settings')),
+      ),
+      findsOneWidget,
+      reason: 'la pilule est portée par la destination sélectionnée',
+    );
+
+    // Canal SÉMANTIQUE : l'état de sélection est exposé aux lecteurs
+    // d'écran (selected combiné au bouton).
+    final selected = t.getSemantics(find.byKey(const Key('nav-settings')));
+    expect(
+      selected.flagsCollection.isButton,
+      isTrue,
+      reason: 'cible de navigation annoncée en bouton',
+    );
+    expect(
+      selected.flagsCollection.isSelected == Tristate.isTrue,
+      isTrue,
+      reason: 'l’onglet courant est exposé « sélectionné »',
+    );
+    // Le nœud fusionné porte aussi le titre d'AppBar — l'étiquette de la
+    // destination y figure au moins : 'Réglages\nRéglages'.
+    expect(selected.label, contains('Réglages'));
+    final unselected = t.getSemantics(find.byKey(const Key('nav-search')));
+    expect(
+      unselected.flagsCollection.isSelected == Tristate.isFalse,
+      isTrue,
+      reason: 'aucune autre destination n’annonce une sélection',
+    );
+    // Rayon jeton aussi sur le geste (le halo d’appui dessine le même
+    // rayon que la pilule).
+    final inkWell = t.widget<InkWell>(find.byKey(const Key('nav-settings')));
+    expect(inkWell.borderRadius, BorderRadius.circular(tokens.radiusSm));
+    expect(t.takeException(), isNull);
+  });
+
+  shellTest(
+    '1440 px + textScale 2 : le rail grandit (jamais FittedBox, jamais un '
+    'libellé réduit), cibles ≥ 44 px tenues',
+    (t) async {
+      t.platformDispatcher.textScaleFactorTestValue = 2.0;
+      addTearDown(t.platformDispatcher.clearTextScaleFactorTestValue);
+      await t.pumpWidget(appAtSize('/settings', const Size(1440, 900)));
+      await t.pumpAndSettle();
+
+      // AUCUNE réduction du libellé : le repli symétrique (FittedBox
+      // scaleDown) est banni dans le rail — le texte grandit parce que
+      // l'utilisateur le veut (spec §10).
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('nav-rail')),
+          matching: find.byType(FittedBox),
+        ),
+        findsNothing,
+        reason: 'jamais un scaleDown qui défait la taille demandée',
+      );
+      // Libellés toujours présents, complets.
+      for (final label in const [
+        'Recherche',
+        'Bibliothèque',
+        'Playlists',
+        'Téléchargements',
+        'Réglages',
+      ]) {
+        expect(find.text(label), findsWidgets, reason: label);
+      }
+      // La cellule grandit avec le textScale (plancher 64, jamais une
+      // limite) et la cible ≥ 44 px reste dépassée.
+      for (final key in const [
+        'nav-search',
+        'nav-library',
+        'nav-playlists',
+        'nav-downloads',
+        'nav-settings',
+      ]) {
+        final size = t.getSize(find.byKey(Key(key)));
+        expect(
+          size.height,
+          greaterThanOrEqualTo(44),
+          reason: '$key : cible de tap sous gros texte',
+        );
+      }
+      expect(
+        t.getSize(find.byKey(const Key('nav-search'))).height,
+        greaterThanOrEqualTo(64),
+        reason: 'plancher de cellule du rail tenu au rendu',
+      );
+      expect(
+        t.takeException(),
+        isNull,
+        reason: 'aucun débordement ne fait planter',
+      );
+    },
+  );
 }

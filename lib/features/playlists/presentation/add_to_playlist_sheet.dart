@@ -37,7 +37,9 @@ Future<void> showAddToPlaylistSheet(
   required Song song,
 }) => GlassModalSheet.show<void>(
   context: context,
-  // Un seul arrêt : hauteur de contenu, refermeture par barrière.
+  // Un seul arrêt : le detent `medium` ouvre la feuille à ≈ 45 % de la
+  // hauteur de l'écran (doc package 1.14.0 « typically 45 % of screen
+  // height ») — pas une hauteur de contenu.
   detents: const {GlassSheetDetent.medium},
   builder: (_) => Material(
     type: MaterialType.transparency,

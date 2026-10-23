@@ -37,18 +37,19 @@ void main() {
     await remote.close();
   });
 
-  SyncServer buildServer(String deviceId) => SyncServer(
-    engine: remote.engine,
-    deviceInfo: DeviceInfo(
-      deviceId: deviceId,
-      deviceName: 'Pair de test',
-      platform: 'windows',
-      appVersion: '1.0.0',
-      protocolVersion: kSyncProtocolVersion,
-    ),
-    port: kDefaultSyncPort,
-    address: InternetAddress.loopbackIPv4,
-  );
+  SyncServer buildServer(String deviceId, {int port = kDefaultSyncPort}) =>
+      SyncServer(
+        engine: remote.engine,
+        deviceInfo: DeviceInfo(
+          deviceId: deviceId,
+          deviceName: 'Pair de test',
+          platform: 'windows',
+          appVersion: '1.0.0',
+          protocolVersion: kSyncProtocolVersion,
+        ),
+        port: port,
+        address: InternetAddress.loopbackIPv4,
+      );
 
   test('une adresse invalide est refusée sans réseau', () async {
     final controller = container.read(syncStatusProvider.notifier);
@@ -61,17 +62,17 @@ void main() {
   });
 
   test('un appareil réel est appairé puis reconnu comme le même', () async {
-    server = buildServer('22222222-2222-4222-8222-222222222222');
+    // Port éphémère (`0` = port libre attribué par le système, réel lu
+    // via `boundPort` après `start()`) : jamais un skip « port 8899
+    // occupé » — un échec réel de socket reste un échec, pas un saut.
+    server = buildServer('22222222-2222-4222-8222-222222222222', port: 0);
     final started = await server!.start();
-    if (started is Err<int, Failure>) {
-      markTestSkipped(
-        'port 8899 occupé (${started.failure.code}) : appairage non testé',
-      );
-      return;
-    }
+    expect(started, isA<Ok<int, Failure>>());
+    final boundPort = server!.boundPort;
+    expect(boundPort, isNot(kDefaultSyncPort));
 
     final controller = container.read(syncStatusProvider.notifier);
-    expect(await controller.pair('127.0.0.1'), isNull);
+    expect(await controller.pair('127.0.0.1', port: boundPort), isNull);
     expect(config.pairedDeviceIp, '127.0.0.1');
     expect(config.pairedDeviceId, '22222222-2222-4222-8222-222222222222');
     expect(
@@ -82,11 +83,14 @@ void main() {
     // Le même pair relancé avec l'identité de cet appareil : refus explicite.
     await server!.stop();
     await config.unpair();
-    server = buildServer(config.deviceId);
+    server = buildServer(config.deviceId, port: 0);
     final restarted = await server!.start();
     expect(restarted, isA<Ok<int, Failure>>());
 
-    expect(await controller.pair('127.0.0.1'), 'sync_same_device');
+    expect(
+      await controller.pair('127.0.0.1', port: server!.boundPort),
+      'sync_same_device',
+    );
     expect(config.hasPairedDevice, isFalse);
   });
 }

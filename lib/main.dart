@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:flutter/services.dart';
 import 'package:anymusic/app/composition.dart';
 import 'package:anymusic/app/router.dart';
 import 'package:anymusic/app/splash_gate.dart';
@@ -133,25 +134,69 @@ Future<void> main() async {
 /// l'application** (refonte 2026-10-20, §6) : jamais le stockage public,
 /// jamais MediaStore.
 ///
-/// endroits possibles selon l'hôte, via `path_provider` :
+/// Localisation via `path_provider` :
 /// - Android → `/data/user/0/<package>/files/AnyMusic` (app-privé, invisible
 ///   du gestionnaire de fichiers et des autres apps, aucune permission de
 ///   stockage) ;
-/// - Windows → dossier de support de l'application (`%APPDATA%`), sous-dossier
-///   `AnyMusic` ;
-/// - repli (tests, hôte sans plugin) : `%LOCALAPPDATA%\AnyMusic`, puis le
-///   répertoire courant.
+/// - Windows → dossier de support de l'application (sous `%USERPROFILE%`
+///   partagé via Roaming/AppData au niveau OS), sous-dossier `AnyMusic`.
+///
+/// Il n'existe **aucun** repli : un hôte sans implémentation `path_provider`
+/// ne peut pas proposer honnêtement un autre emplacement (écrire la base ou
+/// les téléchargements ailleurs transformerait un problème d'environnement
+/// en perte de données muette) — toute défaillance est remontée typée
+/// [StorageInitializationException] et coupe le démarrage avec un message
+/// lisible (voir [productionStorageDirectory]).
 ///
 /// Créé au montage, de façon idempotente : `fileConnection` et le dépôt de
 /// téléchargements l'attendent ouvert. Les tests n'appellent **pas** cette
-/// fonction : ils injectent un dossier temporaire (inchangé).
+/// fonction avec un hôte normal : ceux qui l'éprouvent vérifient l'échec
+/// typé, les autres injectent un dossier temporaire.
+///
+/// Le plugin `path_provider` ne dépend pas du code applicatif : un hôte sans
+/// plugin (canal manquant) ou un système de fichiers qui refuse la création
+/// du dossier rend le démarrage impossible, car le stockage privé est une
+/// condition de lancement. L'échec est remonté **typé**
+/// ([StorageInitializationException], cause originale conservée avec sa
+/// trace), lisible dans les journaux de crash, au lieu d'une
+/// `MissingPluginException` brute dont le message (« No implementation
+/// found … ») ne dit rien d'AnyMusic.
 Future<Directory> productionStorageDirectory() async {
-  final support = await getApplicationSupportDirectory();
-  final directory = Directory(
-    '${support.path}${Platform.pathSeparator}AnyMusic',
-  );
-  if (!directory.existsSync()) directory.createSync(recursive: true);
+  Directory directory;
+  try {
+    final support = await getApplicationSupportDirectory();
+    directory = Directory('${support.path}${Platform.pathSeparator}AnyMusic');
+    if (!directory.existsSync()) directory.createSync(recursive: true);
+  } on MissingPluginException catch (error, stackTrace) {
+    Error.throwWithStackTrace(
+      StorageInitializationException(error),
+      stackTrace,
+    );
+  } on IOException catch (error, stackTrace) {
+    Error.throwWithStackTrace(
+      StorageInitializationException(error),
+      stackTrace,
+    );
+  }
   return directory;
+}
+
+/// Échec de mise en place du stockage privé au démarrage : cause originale
+/// dans [cause], message complet dans tout rapport de crash.
+///
+/// Typage de la défaillance de [productionStorageDirectory] uniquement : la
+/// doctrine « exactement deux error handlers » reste en vigueur — ceci n'est
+/// pas un troisième handler, c'est une failure de bootstrap restée typée.
+final class StorageInitializationException implements Exception {
+  const StorageInitializationException(this.cause);
+
+  /// Erreur originelle (plugin absent, système de fichiers refusant…).
+  final Object cause;
+
+  @override
+  String toString() =>
+      'StorageInitializationException : AnyMusic ne peut pas démarrer sans son '
+      'stockage privé (téléchargements + base). Cause : $cause';
 }
 
 /// Application AnyMusic — un seul routeur ([AnymusicRouter.create]) derrière

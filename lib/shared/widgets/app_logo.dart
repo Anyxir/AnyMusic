@@ -31,6 +31,19 @@ class AppLogo extends StatelessWidget {
   static const double sizeTile = 48;
   static const double sizeSplash = 72;
 
+  /// Pixels sources de l'asset (`assets/images/logo.png`, 1254×1254) :
+  /// décoder plus grand que la source chercherait du sur-échantillonnage
+  /// pour rien (plafond du `build` ci-dessous).
+  static const int sourcePixels = 1254;
+
+  /// Largeur de décodage de la vignette : `size × ratio` plafonnée **aux
+  /// pixels sources de l'asset** — au-delà, sur-échantillonner ne peut pas
+  /// ajouter de détail (1254 px de source) et triple la mémoire du cache
+  /// pour un même visuel. Statique et testée : la formule est un contrat
+  /// (spec §10, `cacheWidth` adapté à la taille affichée).
+  static int decodeWidthFor({required double size, required double ratio}) =>
+      math.min((size * ratio).round(), sourcePixels);
+
   const AppLogo({super.key, this.size = sizeInline, this.asset});
 
   /// Côté du carré affiché, en pixels logiques.
@@ -42,10 +55,11 @@ class AppLogo extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = AnymusicTokens.of(context);
-    // Calé sur le ratio de l'écran AUTANT QUE POSSIBLE : au-delà des pixels
-    // sources, inutile de sur-échantillonner (plafond au wallpaper source).
+    // Calé sur le ratio de l'écran, plafonné aux pixels sources de l'asset :
+    // au-delà des 1254 px sources, sur-échantillonner ne sert qu'à la mémoire
+    // du cache, jamais au détail ([decodeWidthFor] : contrat testé).
     final ratio = MediaQuery.devicePixelRatioOf(context);
-    final decodeWidth = (size * ratio).round();
+    final decodeWidth = decodeWidthFor(size: size, ratio: ratio);
 
     return ClipRRect(
       borderRadius: BorderRadius.circular(math.min(tokens.radiusSm, size / 4)),

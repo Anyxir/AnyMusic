@@ -15,6 +15,7 @@ import 'package:anymusic/data/local/connection.dart';
 import 'package:anymusic/data/local/drift_playlist_repository.dart';
 import 'package:anymusic/domain/models/song.dart';
 import 'package:anymusic/domain/repositories/download_repository.dart';
+import 'package:anymusic/domain/repositories/playlist_repository.dart';
 import 'package:anymusic/features/downloads/downloads_controller.dart';
 import 'package:anymusic/features/library/library_controller.dart';
 import 'package:anymusic/features/playlists/playlists_controller.dart';
@@ -23,6 +24,9 @@ import 'package:flutter_test/flutter_test.dart';
 
 import '../downloads/downloads_controller_test.dart'
     show FakeDownloadRepository;
+
+// La conversion `DownloadedTrack → Song` est désormais l'extension partagée
+// `toSong()` du domaine (helper unique bibliothèque + téléchargements).
 
 const Song kLiked = Song(
   id: 'liked-a',
@@ -49,13 +53,16 @@ const DownloadedTrack kDownloaded = DownloadedTrack(
   year: '2010',
 );
 
-ProviderContainer _container({FakeDownloadRepository? downloads}) {
+ProviderContainer _container({
+  FakeDownloadRepository? downloads,
+  PlaylistRepository? playlistRepository,
+}) {
   final database = AppDatabase(memoryConnection());
   addTearDown(database.close);
   return ProviderContainer(
     overrides: [
       playlistRepositoryProvider.overrideWithValue(
-        DriftPlaylistRepository(database),
+        playlistRepository ?? DriftPlaylistRepository(database),
       ),
       downloadsRepositoryProvider.overrideWithValue(
         downloads ?? FakeDownloadRepository(),
@@ -70,6 +77,65 @@ T ok<T>(Result<T, Failure> source) => switch (source) {
   Ok<T, Failure>(:final value) => value,
   Err<T, Failure>(:final failure) => fail('échec inattendu : ${failure.code}'),
 };
+
+/// Contexte du « red » visé (correction revue T10) : avant le fix, `load()`
+/// ne re-souscrivait que downloads ; un échec d'origine playlists restait
+/// affiché derrière un « Réessayer » qui ne rejouait que le disque. Ici, le
+/// test échoue tant que `load()` n'invalide pas `playlistsControllerProvider`.
+class FlakyPlaylistRepository implements PlaylistRepository {
+  /// Nombre de tentatives de watch consommées (1re = échec, suivantes OK).
+  int watchAttempts = 0;
+
+  static const _failure = PlaylistFailure(PlaylistFailureReason.unknown);
+
+  @override
+  Stream<List<Playlist>> watchAll() {
+    watchAttempts += 1;
+    if (watchAttempts == 1) {
+      // Première souscription : le flux meurt d'un échec typé.
+      return Stream<List<Playlist>>.error(_failure);
+    }
+    return Stream.value(const []);
+  }
+
+  @override
+  Future<Result<Playlist, Failure>> create(String name) async =>
+      const Err<Playlist, Failure>(_failure);
+
+  @override
+  Future<Result<Playlist, Failure>> rename(String id, String name) async =>
+      const Err<Playlist, Failure>(_failure);
+
+  @override
+  Future<Result<bool, Failure>> remove(String id) async =>
+      const Ok<bool, Failure>(false);
+
+  @override
+  Future<Result<Playlist, Failure>> addSong(
+    String playlistId,
+    Song song,
+  ) async => const Err<Playlist, Failure>(_failure);
+
+  @override
+  Future<Result<Playlist, Failure>> removeSong(
+    String playlistId,
+    String songId,
+  ) async => const Err<Playlist, Failure>(_failure);
+
+  @override
+  Future<Result<Playlist, Failure>> reorder(
+    String playlistId,
+    int from,
+    int to,
+  ) async => const Err<Playlist, Failure>(_failure);
+
+  @override
+  Future<Result<Playlist, Failure>> getOrCreateLikedSongs() async =>
+      const Err<Playlist, Failure>(_failure);
+
+  @override
+  Stream<List<Song>> songs(String playlistId) => Stream.value(const []);
+}
 
 void main() {
   group('dérivation (aucun stockage dupliqué)', () {
@@ -132,7 +198,7 @@ void main() {
     test(
       'porte pochette, artistes, album, année, durée, ids — jamais dérivés',
       () {
-        final song = downloadedTrackToSong(kDownloaded);
+        final song = kDownloaded.toSong();
         expect(
           song,
           const Song(
@@ -160,7 +226,7 @@ void main() {
       await pumpEventQueue();
 
       final state = container.read(libraryControllerProvider);
-      expect(state.downloaded, [downloadedTrackToSong(kDownloaded)]);
+      expect(state.downloaded, [kDownloaded.toSong()]);
     });
   });
 
@@ -220,6 +286,63 @@ void main() {
       final state = container.read(libraryControllerProvider);
       expect(state.failure, isNull);
       expect(state.downloaded.map((s) => s.id), ['down-a']);
+    });
+  });
+
+  group('« Réessayer » rejoue le watch playlists (revue T10)', () {
+    test('load() invalide le watch playlists : un échec d’origine playlists '
+        'devient résoluble, jamais insoluble', () async {
+      final flaky = FlakyPlaylistRepository();
+      final container = _container(playlistRepository: flaky);
+      final library = container.read(libraryControllerProvider.notifier);
+
+      // Premier passage : le watch playlists meurt d'un échec typé —
+      // dérivé tel quel (l'écran le rend en erreur plein écran). L'échec
+      // est lu AVANT toute relance : load() invalide le watch et
+      // consommerait déjà la 2e tentative (réussie) du dépôt instable.
+      await pumpEventQueue();
+      final failed = container.read(libraryControllerProvider);
+      expect(
+        failed.failure?.code,
+        'playlist_unknown',
+        reason: 'l’échec playlists est dérivé, jamais avalé',
+      );
+      expect(failed.isLoading, isFalse);
+
+      // « Réessayer » : load() doit rejouer le watch playlists (même
+      // chemin que l'écran Playlists onRetry), pas seulement le disque —
+      // la 2e souscription du dépôt instable réussit alors.
+      await library.load();
+      // Le rebuild du provider invalidé est LAZY : il ne court qu'à la
+      // prochaine souscription — les drains s'intercalent donc d'une
+      // lecture (pattern `pumpFirstEmission` des tests du listener).
+      var tours = 0;
+      while (container.read(playlistsControllerProvider).isLoading) {
+        await pumpEventQueue();
+        tours += 1;
+        expect(
+          tours,
+          lessThan(50),
+          reason: 'la 2e émission du watch doit arriver',
+        );
+      }
+      await pumpEventQueue();
+
+      final state = container.read(libraryControllerProvider);
+      expect(
+        state.failure,
+        isNull,
+        reason: 'le « Réessayer » rejoue le watch playlists',
+      );
+      expect(
+        state.isLoading,
+        isFalse,
+        reason: 'la 2e émission du watch est une vraie émission',
+      );
+      expect(state.liked, isEmpty);
+      // Le « Réessayer » a bien REJOUÉ le watch (2e souscription), pas un
+      // simple refresh inerte du disque.
+      expect(flaky.watchAttempts, 2);
     });
   });
 }

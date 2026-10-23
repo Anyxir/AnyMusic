@@ -241,8 +241,16 @@ void main() {
         findsOneWidget,
         reason: 'message lisible issu de la table de la feature',
       );
+      // Un seul nœud d'état annoncé : le refus ci-dessous couvre le libellé
+      // via la sémantique (`player-status` enveloppe le Text 'Échec de
+      // lecture') — jamais une assertion de texte redondante sur le même
+      // contenu rendu une seule fois.
       expect(find.byKey(const Key('player-status')), findsOneWidget);
-      expect(find.text('Échec de lecture'), findsOneWidget);
+      expect(
+        t.getSemantics(find.byKey(const Key('player-status'))).label,
+        contains('Échec de lecture'),
+        reason: 'région vivante : état annoncé aux lecteurs d’écran',
+      );
 
       // Sans flux lisible, il n'y a rien à positionner : le panneau d'erreur
       // remplace la barre (plancher de hauteur tenu sur fenêtre compacte) et
@@ -590,7 +598,7 @@ void main() {
       expect(t.takeException(), isNull);
     });
 
-    uiTest('cibles ≥ 44 px : bouton de téléchargement + play/pause', (t) async {
+    uiTest('cible ≥ 44 px : bouton de téléchargement du lecteur', (t) async {
       final f = _fakes();
       final repository = FakeDownloadRepository();
       await t.pumpWidget(

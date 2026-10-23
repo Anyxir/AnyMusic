@@ -333,9 +333,16 @@ class DownloadsNotifier extends Notifier<DownloadsState> {
         );
       case Err(:final failure):
         // Annulation volontaire : retour à `idle`, jamais un échec publié.
+        //
+        // Fenêtre (~50 ms) : le dépôt teste le jeton ENTRE les chunks ; une
+        // annulation posée pendant que le transfert courant part en panne
+        // réseau peut remonter NoConnection/Timeout — le jeton annulé EST
+        // la volonté de l'utilisateur, il prend quelle que soit la remontée
+        // (jamais un faux « échec réseau » derrière « Annuler »).
         final cancelled =
-            failure is DownloadFailure &&
-            failure.reason == DownloadFailureReason.cancelled;
+            token.isCancelled ||
+            (failure is DownloadFailure &&
+                failure.reason == DownloadFailureReason.cancelled);
         _setSong(
           song.id,
           cancelled
@@ -346,8 +353,9 @@ class DownloadsNotifier extends Notifier<DownloadsState> {
   }
 
   /// Progression d'un transfert : publiée seulement au changement de
-  /// pourcent ≥ 1 **ou** d'un delta ≥ 256 Ko — la progression finale (100 %)
-  /// est toujours publiée. Sans total connu, le seuil d'octets fait foi.
+  /// pourcent ≥ 1 **ou** d'un delta ≥ 256 Ko. Avec un total connu, [100 %]
+  /// est toujours publié (fraction finale) ; **sans** total connu, le seuil
+  /// d'octets fait foi (jamais de « 100 %'' inventé sans vérité a côté).
   void _onProgress(String id, DownloadProgress progress) {
     final last = _lastPublished[id];
     if (!_shouldRepublish(last, progress)) return;
@@ -358,18 +366,18 @@ class DownloadsNotifier extends Notifier<DownloadsState> {
     );
   }
 
-  /// Décision de publication (throttle) : premier état, finale (fraction
-  /// ≥ 1), ou franchissement des seuils du contrat refonte (§6).
+  /// Décision de publication (throttle) : premier état, finale (total couvert),
+  /// ou franchissement des seuils du contrat refonte (§6). Comparaisons en
+  /// pourcent ENTIER (même calcul que l'affichage, `DownloadProgress.percent`)
+  /// — jamais le float où `0.29 × 100` vaut `28.999…`.
   bool _shouldRepublish(DownloadProgress? last, DownloadProgress progress) {
     if (last == null) return true;
     if (progress.receivedBytes == last.receivedBytes) return false;
-    final fraction = progress.fraction;
-    if (fraction != null && fraction >= 1) return true;
-    final lastFraction = last.fraction;
-    if (lastFraction != null && fraction != null) {
-      final lastPercent = (lastFraction * 100).floor();
-      final percent = (fraction * 100).floor();
-      if (lastPercent != percent) return true;
+    final percent = progress.percent;
+    if (percent != null && percent >= 100) return true;
+    final lastPercent = last.percent;
+    if (lastPercent != null && percent != null && lastPercent != percent) {
+      return true;
     }
     return progress.receivedBytes - last.receivedBytes >=
         kProgressPublishBytesThreshold;

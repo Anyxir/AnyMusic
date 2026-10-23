@@ -143,8 +143,14 @@ class SyncStatusController extends Notifier<SyncStatusState> {
   /// Appaire un pair à l'adresse [ip] (handshake `/device-info`), puis
   /// reconstruit les providers dépendants.
   ///
+  /// [port] vaut le port obligatoire de production ([kDefaultSyncPort]) :
+  /// seul un test de boucle locale le déroute sur un port éphémère
+  /// (`0` réservé côté serveur, port réel lu après `start()`) — aucun skip
+  /// possible, jamais un test sauté parce que 8899 est occupé (correction
+  /// revue T6/T10).
+  ///
   /// Retourne `null` en cas de succès, sinon le code d'échec stable.
-  Future<String?> pair(String ip) async {
+  Future<String?> pair(String ip, {int port = kDefaultSyncPort}) async {
     final trimmed = ip.trim();
     if (!_isValidHost(trimmed)) return 'sync_invalid_address';
     if (state.busy) return null;
@@ -152,7 +158,7 @@ class SyncStatusController extends Notifier<SyncStatusState> {
     state = SyncStatusState(busy: true, last: state.last);
     final config = await ref.read(syncConfigProvider.future);
     final client = SyncClient(
-      baseUrl: 'http://$trimmed:8899',
+      baseUrl: 'http://$trimmed:$port',
       deviceId: config.deviceId,
     );
     try {

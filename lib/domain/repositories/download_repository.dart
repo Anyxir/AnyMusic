@@ -51,6 +51,19 @@ class DownloadProgress {
     return value > 1 ? 1.0 : value;
   }
 
+  /// Pourcentage **entier** (0..100) — `null` sans [totalBytes] exploitable.
+  ///
+  /// Calcul par entiers (`receivedBytes × 100 ~/ total`) : jamais l'artefact
+  /// du float où `0.29 × 100` vaut `28.999…` et affiche 28 % pour 29 %
+  /// (harmonise le throttle du contrôleur et l'affichage du bouton, correction
+  /// revue T5/T10). Plafonnée à 100 si le total est dépassé.
+  int? get percent {
+    final total = totalBytes;
+    if (total == null || total <= 0 || receivedBytes < 0) return null;
+    if (receivedBytes >= total) return 100;
+    return receivedBytes * 100 ~/ total;
+  }
+
   @override
   bool operator ==(Object other) =>
       other is DownloadProgress &&
@@ -146,7 +159,7 @@ class DownloadedTrack {
   /// Libellé de qualité réellement téléchargé (ex. `'320kbps'`).
   final String qualityLabel;
 
-  /// Débit réellement téléchargé en kbps, `null` si la source le tait taire.
+  /// Débit réellement téléchargé en kbps, `null` si la source se tait.
   final int? bitrateKbps;
 
   /// Taille réelle du fichier sur le disque, en octets.
@@ -298,4 +311,28 @@ bool _listEquals<T>(List<T> a, List<T> b) {
     if (a[i] != b[i]) return false;
   }
   return true;
+}
+
+/// Conversion `DownloadedTrack → Song` **partagée** par toutes les vues qui
+/// affichent un morceau téléchargé (Bibliothèque, écran de gestion des
+/// téléchargements) — le helper unique du domaine, jamais recopié par
+/// écran (correction revue T8).
+///
+/// Porte uniquement l'affichage : pochette, artistes + ids, album, année,
+/// durée et l'identifiant source commun. `resolvedStream` reste `null` — la
+/// lecture d'un titre téléchargé repasse par le résolveur **local-d'abord**
+/// (câblé au montage) : ce mappage n'est pas le chemin de lecture, uniquement
+/// celui de l'affichage.
+extension DownloadedTrackToSong on DownloadedTrack {
+  /// Vue [Song] du morceau téléchargé, sans flux résolu.
+  Song toSong() => Song(
+    id: id,
+    title: title,
+    artists: artists,
+    artistIds: artistIds,
+    albumName: albumName,
+    durationSeconds: durationSeconds,
+    coverUrl: coverUrl,
+    year: year,
+  );
 }

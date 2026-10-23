@@ -52,8 +52,6 @@ import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 /// - `success`/`warning`/`info` du glow restent `null` : la palette du design
 ///   system ne porte pas de vert/orange/bleu, et toute couleur ajoutée ici
 ///   serait un `Color(0x…)` hors `app_colors.dart`.
-///   system ne porte pas de vert/orange/bleu, et toute couleur ajoutée ici
-///   serait un `Color(0x…)` hors `app_colors.dart`.
 /// - `brightness` n'est pas figé : la cascade du package (override → Cupertino
 ///   → `ThemeMode` via `brightnessResolver: Theme.maybeBrightnessOf` →
 ///   système) suffit — le thème Material est sombre, donc la variante sombre

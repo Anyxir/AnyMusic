@@ -98,8 +98,14 @@ class _AutoDownloadListenerState extends ConsumerState<AutoDownloadListener> {
       return;
     }
     final added = ids.difference(_seen);
+    if (added.isEmpty) {
+      // Défense en profondeur : l'instantané n'est avancé QUE si les ajouts
+      // ont été lus. Une émission écourtée (exception sous le watch, paint
+      // manqué…) laisse `_seen` introuvable en arrière : rien ne peut passer
+      // inaperçu (« jamais un retéléchargement, jamais un ajout avalé »).
+      return;
+    }
     _seen = ids;
-    if (added.isEmpty) return;
     final additions = [
       for (final song in songs)
         if (added.contains(song.id)) song,
@@ -110,10 +116,20 @@ class _AutoDownloadListenerState extends ConsumerState<AutoDownloadListener> {
   /// Télécharge [songs] seulement si la préférence est active. La relecture
   /// passe par le `future` du provider : la préférence est bien **lue à
   /// chaque émission** (toggle à chaud), jamais cachée dans un champ.
+  ///
+  /// Le disque fait foi : un id déjà téléchargé (émission écourtée puis
+  /// restaurée du watch playlists, favori retiré puis remis…) n'est JAMAIS
+  /// retéléchargé — même pattern que la file [DownloadsNotifier.downloadAll]
+  /// (`statusOf == downloaded` ⇒ sauter), défense en profondeur contre les
+  /// émissions partielles de la source d'affichage.
   Future<void> _maybeDownload(List<Song> songs) async {
     for (final song in songs) {
       final preferences = await ref.read(downloadPreferencesProvider.future);
       if (!preferences.autoDownloadLikes) continue;
+      if (ref.read(downloadsControllerProvider).statusOf(song.id) ==
+          SongDownloadStatus.downloaded) {
+        continue;
+      }
       await ref.read(downloadsControllerProvider.notifier).downloadSong(song);
     }
   }

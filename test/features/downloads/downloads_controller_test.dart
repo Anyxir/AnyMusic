@@ -418,6 +418,75 @@ void main() {
       );
     });
 
+    test(
+      'pourcent ENTIER : jamais l’artefact float du floor (0.29 → 28 %)',
+      () {
+        // 290 / 1000 : le float fait 0.29 × 100 = 28.999… (floor → 28) ;
+        // le calcul entier du domaine donne 29 (revues T5/T10).
+        const progress = DownloadProgress(receivedBytes: 290, totalBytes: 1000);
+        expect(progress.percent, 29);
+        expect(
+          DownloadProgress(receivedBytes: 200, totalBytes: 1000).percent,
+          20,
+        );
+        expect(
+          DownloadProgress(receivedBytes: 1002, totalBytes: 1000).percent,
+          100,
+        );
+        expect(DownloadProgress(receivedBytes: 512).percent, isNull);
+        expect(
+          DownloadProgress(receivedBytes: 0, totalBytes: 0).percent,
+          isNull,
+        );
+      },
+    );
+
+    test(
+      'throttle : le pourcent entier décide (280 → 290 / 1000 publiés)',
+      () async {
+        // Deltas < 256 Ko : seul le changement de pourcent ENTIER peut
+        // publier. Sous l'ancien float-floor, 290/1000 donnait 28 (identique
+        // à 280) et n'était jamais publié — l'ancien bug, verrouillé ici.
+        final h = _harness();
+        h.repository.onDownloadAsync = (song, {cancelToken, onProgress}) async {
+          onProgress?.call(
+            const DownloadProgress(receivedBytes: 0, totalBytes: 1000),
+          );
+          onProgress?.call(
+            const DownloadProgress(receivedBytes: 280, totalBytes: 1000),
+          );
+          onProgress?.call(
+            const DownloadProgress(receivedBytes: 290, totalBytes: 1000),
+          );
+          onProgress?.call(
+            const DownloadProgress(receivedBytes: 291, totalBytes: 1000),
+          );
+          await pumpEventQueue();
+          return const Ok<DownloadedTrack, Failure>(kTrack);
+        };
+        final notifier = h.container.read(downloadsControllerProvider.notifier);
+        final progressions = <DownloadProgress>[];
+        final sub = h.container.listen(
+          downloadsControllerProvider.select((s) => s.progressOf(kSong.id)),
+          (previous, next) {
+            if (next != null) progressions.add(next);
+          },
+        );
+        addTearDown(sub.close);
+
+        await notifier.downloadSong(kSong);
+        await pumpEventQueue();
+
+        expect(
+          progressions.map((p) => p.receivedBytes),
+          [0, 280, 290],
+          reason:
+              '280 → 28 % et 290 → 29 % (calcul entier) : publié ; '
+              '291 reste 29 % : pas republished (delta < 256 Ko)',
+        );
+      },
+    );
+
     test('garde : un seul téléchargement par id à la fois', () async {
       final h = _harness();
       final gate = Completer<void>();
@@ -513,6 +582,44 @@ void main() {
         expect(state.failure, isNull);
       },
     );
+
+    test('annulation rattrapée par une panne réseau (fenêtre ~50 ms) : idle '
+        'sans faux « échec réseau » derrière « Annuler »', () async {
+      final h = _harness();
+      final cancelSeen = Completer<void>();
+      h.repository.onDownloadAsync = (song, {cancelToken, onProgress}) async {
+        // Annulation posée, alors que le dépôt sort déjà en panne réseau
+        // (aucune nouvelle lecture du jeton possible) : l'échec remonte
+        // NoConnection et non `cancelled` — la vraie fenêtre tempestive.
+        while (cancelToken?.isCancelled != true) {
+          await pumpEventQueue();
+        }
+        cancelSeen.complete();
+        return const Err<DownloadedTrack, Failure>(NoConnectionFailure());
+      };
+      final notifier = h.container.read(downloadsControllerProvider.notifier);
+
+      final running = notifier.downloadSong(kSong);
+      await pumpEventQueue();
+      notifier.cancelDownload(kSong.id);
+      await cancelSeen.future;
+      await running;
+      await pumpEventQueue();
+
+      final state = h.container.read(downloadsControllerProvider);
+      expect(
+        state.statusOf(kSong.id),
+        SongDownloadStatus.idle,
+        reason:
+            'le jeton annulé PREND quel que soit l’échec remonté — jamais '
+            'un faux failed « réseau »',
+      );
+      expect(
+        state.errorOf(kSong.id),
+        isNull,
+        reason: 'aucun échec publié pour une annulation volontaire',
+      );
+    });
   });
 
   group('DownloadsNotifier — file (downloadAll, T4)', () {

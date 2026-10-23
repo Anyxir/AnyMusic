@@ -36,6 +36,26 @@ void main() {
     );
   });
 
+  group('plafond de décodage (fix revue T10, spec §10)', () {
+    test('decodeWidthFor : size × ratio, plafonné aux pixels sources', () {
+      // Cas nominaux : la formule suit la taille affichée.
+      expect(AppLogo.decodeWidthFor(size: 72, ratio: 1.0), 72);
+      expect(AppLogo.decodeWidthFor(size: 72, ratio: 2.0), 144);
+      expect(AppLogo.decodeWidthFor(size: 48, ratio: 2.5), 120);
+      // Plafond : au-delà des 1254 px sources (splash sur écran haute
+      // densité), sur-échantillonner ne servirait qu'à la mémoire du cache.
+      expect(
+        AppLogo.decodeWidthFor(size: 512, ratio: 3.0),
+        AppLogo.sourcePixels,
+        reason: 'jamais de décodage au-delà de la source',
+      );
+      expect(
+        AppLogo.decodeWidthFor(size: 1024, ratio: 2.0),
+        AppLogo.sourcePixels,
+      );
+    });
+  });
+
   group('rendu', () {
     testWidgets('décode assets/images/logo.png à la taille demandée', (
       tester,

@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Splash sur Android 12+ (API 31+) EN MODE SOMBRE : sur v31+, les
+     attributs windowSplashScreen* du système priment sur launch_background ;
+     éléments qualifiés avec night, values-night-v31 prime sur values-v31
+     (AAPT2 : ressource redéclarée = remplacement complet). LaunchTheme et
+     NormalTheme sont donc redéfinis en entier ici, dans l'esprit de
+     values-night (parent Theme.Black) et à l'identique des attributs v31 du
+     thème clair (tâche 2, correction revue T10). -->
+<resources>
+    <!-- Theme applied to the Android Window while the process is starting when the OS's Dark Mode setting is on -->
+    <style name="LaunchTheme" parent="@android:style/Theme.Black.NoTitleBar">
+        <!-- Fond de la fenêtre de splash système : #101114 (values/colors.xml). -->
+        <item name="android:windowSplashScreenBackground">@color/splash_background</item>
+        <!-- Logo centré dans le rond du splash système : bitmap 288px généré. -->
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/launch_logo</item>
+        <!-- Fond du post-splash (premier frame Flutter pas encore peint) :
+             même layer-list que sous API 31, continuité visuelle garantie. -->
+        <item name="android:windowBackground">@drawable/launch_background</item>
+    </style>
+    <!-- Theme applied to the Android Window as soon as the process has started.
+         This theme determines the color of the Android Window while your
+         Flutter UI initializes, as well as behind your Flutter UI while its
+         running.
+
+         This Theme is only used starting with V2 of Flutter's Android embedding. -->
+    <style name="NormalTheme" parent="@android:style/Theme.Black.NoTitleBar">
+        <item name="android:windowBackground">?android:colorBackground</item>
+    </style>
+</resources>

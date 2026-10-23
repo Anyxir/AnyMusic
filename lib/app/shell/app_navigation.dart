@@ -28,29 +28,27 @@ const List<({Key key, IconData icon, String label})> anymusicDestinations = [
   (key: Key('nav-settings'), icon: Icons.settings_outlined, label: 'Réglages'),
 ];
 
-const int anymusicDestinationCount = 5;
-// anymusicDestinations.length dans une expression const refuse un accès
-// `.length` : un compteur redondant à jour du tableau ci-dessus, gardé
-// cohérant par le test routeur (cinquede destinations).
-
 /// Hauteur de la barre basse annoncée à `GlassScaffold` : la barre basse
 /// (`GlassTabBar.bottom`) mesure 64 px (`barHeight`) + 2 × 20 px
-/// (`verticalPadding`), valeurs par défaut du package 1.14.0 — maintenues
-/// en phase par le test de mesure de `responsive_test.dart`.
+/// (`verticalPadding`), valeurs par défaut du package 1.14.0. La constance
+/// doit être vraie au rendu : c'est le test de mesure de
+/// `responsive_test.dart` qui mesure le `GlassTabBar` rendu à 360 px et
+/// échoue au moindre écart avec cette valeur.
 const double anymusicTabBarHeight = 104;
 
 /// Largeur du rail vertical (≥ 600 px) : une colonne d'icônes + libellés,
 /// posée à gauche du contenu.
 const double _railWidth = 96;
 
-/// Hauteur d'une destination du rail : le plancher de cible (spec §10, ≥ 44 px)
-/// est largement dépassé par une cellule 64 px de haut.
+/// Hauteur une destination du rail : la cellule fait **au minimum** 64 px de
+/// haut (le plancher de cible de spec §10, ≥ 44 px, est dépassé) et grandit
+/// avec le textScale — c'est un plancher, pas une limite.
 const double _railDestinationHeight = 64;
 
 /// Rail vertical en verre (fenêtres ≥ 600 px) : un seul composant en verre
 /// ([GlassContainer]) et, DEDANS, des destinations **non réfractives**
 /// ([Icon]/[Text]/[InkWell]) — jamais de verre dans verre (spec §4). Chaque
-/// destination est une cible entière (clé `nav-*` sur l' InkWell) ≥ 44 px.
+/// destination est une cible entière (clé `nav-*` sur l'[InkWell]) ≥ 44 px.
 class AnymusicGlassRail extends StatelessWidget {
   const AnymusicGlassRail({
     super.key,
@@ -61,7 +59,8 @@ class AnymusicGlassRail extends StatelessWidget {
   /// Branche courante (index) — pilote l'état visuel de sélection.
   final int selectedIndex;
 
-  /// Sélection d'une destination : [switche leStatefulNavigationShell.goBranch].
+  /// Sélection d'une destination : garantit la branche au routeur
+  /// ([StatefulNavigationShell.goBranch]).
   final void Function(int index) onSelect;
 
   @override
@@ -91,8 +90,19 @@ class AnymusicGlassRail extends StatelessWidget {
 }
 
 /// Une destination du rail : icône + libellé complet — jamais d'ellipsis sur
-/// un nom de destination (spec §10) ; [FittedBox] réduit le texte seulement
-/// s'il dépasse réellement la cellule, sans le couper.
+/// un nom de destination (spec §10) ; **pas de [FittedBox] `scaleDown`
+/// symmétrique** : il rétrécirait le libellé juste sous gros textScale, en
+/// défaisant le choix de l'utilisateur (le texte grandit parce qu'il le
+/// veut). À la place : `maxLines: 2` + `overflow: visible` — le libellé peut
+/// passer sur deux lignes (jamais de troncature écrite) et la cellule grandit
+/// avec le textScale, de sorte à garder au-dessus du plancher de hauteur, la
+/// sous-cible reste ≥ 44 px.
+///
+/// Deux canaux de sélection (jamais la couleur seule, revue T6/T10) :
+/// 1. **forme** — pilule translucide derrière l'item sélectionné (géométrie
+///    distincte d'une rangée non sélectionnée, perceptible en niveaux de
+///    gris) ;
+/// 2. **couleur** — icône et libellé passent à l'or.
 class _RailDestination extends StatelessWidget {
   const _RailDestination({
     required this.destination,
@@ -116,27 +126,43 @@ class _RailDestination extends StatelessWidget {
       label: destination.label,
       child: InkWell(
         key: destination.key,
+        borderRadius: BorderRadius.circular(tokens.radiusSm),
         onTap: onTap,
         child: SizedBox(
-          height: _railDestinationHeight,
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(destination.icon, color: accent),
-              SizedBox(height: tokens.spaceXs),
-              FittedBox(
-                fit: BoxFit.scaleDown,
-                alignment: Alignment.center,
-                child: Text(
+          // La cellule grandit avec le textScale (jamais d'ellipsis ni de
+          // réduction du libellé, spec §10) ; 64 px restent un plancher
+          // (`_railDestinationHeight`), jamais une limite de plafond — la
+          // cible ≥ 44 px reste tenue et dépassée.
+          child: Container(
+            constraints: const BoxConstraints(
+              minHeight: _railDestinationHeight,
+            ),
+            // Canal de FORME : pilule translucide de sélection — la teinte
+            // or 18 % est dérivée du jeton (`goldAccent.withValues`),
+            // aucune couleur littérale ici.
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(tokens.radiusSm),
+              color: selected
+                  ? tokens.goldAccent.withValues(alpha: 0.18)
+                  : null,
+            ),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(destination.icon, color: accent),
+                SizedBox(height: tokens.spaceXs),
+                Text(
                   destination.label,
-                  maxLines: 1,
+                  maxLines: 2,
+                  softWrap: true,
+                  overflow: TextOverflow.visible,
                   textAlign: TextAlign.center,
                   style: Theme.of(context).textTheme.labelMedium
                       ?.copyWith(color: accent),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),

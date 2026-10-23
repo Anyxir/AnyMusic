@@ -66,6 +66,15 @@ class _DownloadToastListenerState extends ConsumerState<DownloadToastListener> {
   /// File suivie : total demandé, succès constatés, échecs constatés.
   ({int total, int completed, int failed})? _queueTracker;
 
+  /// Handle de rejet de la toast en cours (propriété du listener —
+  /// `GlassToast.show` retourne la fermeture : appelée exactement une fois,
+  /// par le remplacement de [_showToast] ou par le minuteur de vie).
+  void Function()? _toastDismissal;
+
+  /// Minuteur de fin de vie de la toast en cours (la durée vaut zéro côté
+  /// package : le listener est l'unique maître de son retrait).
+  Timer? _toastTimer;
+
   /// Messages des notifications (un seul coin de texte, jamais une
   /// reformulation ailleurs).
   static const String _singleCompletedMessage = 'Téléchargement terminé.';
@@ -94,6 +103,13 @@ class _DownloadToastListenerState extends ConsumerState<DownloadToastListener> {
   @override
   void dispose() {
     _subscription?.close();
+    // Propriété exclusive : la toast en cours est retirée avec le listener
+    // (jamais d'entry orpheline dans l'Overlay après démontage).
+    _toastTimer?.cancel();
+    _toastTimer = null;
+    final dismissal = _toastDismissal;
+    _toastDismissal = null;
+    if (dismissal != null) dismissal();
     super.dispose();
   }
 
@@ -167,17 +183,55 @@ class _DownloadToastListenerState extends ConsumerState<DownloadToastListener> {
   /// SOUS le théâtre, seul endroit où `Overlay.of` trouve le marqueur de
   /// l'Overlay — déclenche l'affichage dans une microtâche (jamais pendant
   /// le build : `insert` fait un `setState`) puis l'entrée se retire.
+  ///
+  /// ## UNE seule toast à la fois (correction revue T10)
+  ///
+  /// Le package 1.14.0 n'a **pas** de file malgré la promesse de sa doc
+  /// (« Toasts are automatically queued », vérifié à la source : chaque
+  /// `show` insère sa propre entry — deux toasts simultanées se superposent
+  /// à la même position). Politique du listener (décision documentée,
+  /// balayage T10) : **remplacer** — une toast déjà en cours est fermée par
+  /// son propriétaire unique (le listener, qui garde le handle de rejet),
+  /// puis la nouvelle la remplace : un échec ne s'empile jamais sur un
+  /// succès. Le rejet étant une propriété exclusive (durée zéro côté
+  /// package, aucun minuteur du package en concurrence), aucune double
+  /// suppression n'est possible.
+  ///
+  /// La fin de vie est managée ici : `_toastTimer` retire la toast ~3,5 s
+  /// après l'affichage (délai du package 3 s + sa durée de retrait 500 ms,
+  /// marge tournée). Compromis assumé : pas d'animation de retrait du
+  /// package — la fermeture est instantanée, jamais un empilement.
   void _showToast(String message, GlassToastType type) {
     final overlay = widget.navigatorKey?.currentState?.overlay;
     if (overlay == null) return;
+    final prior = _toastDismissal;
+    final timer = _toastTimer;
+    _toastDismissal = null;
+    _toastTimer = null;
+    if (timer != null) timer.cancel();
+    // Propriétaire unique : la toast en cours est fermée AVANT l'insertion
+    // de la suivante (jamais deux entries du package à la fois).
+    if (prior != null) prior();
     late final OverlayEntry entry;
     entry = OverlayEntry(
       opaque: false,
       builder: (context) {
         scheduleMicrotask(() {
-          GlassToast.show(context, message: message, type: type);
-          // La toast vit sa propre vie (auto-retrait du package) ; l'amorce
-          // se retire dès son travail accompli.
+          _toastDismissal = GlassToast.show(
+            context,
+            message: message,
+            type: type,
+            duration: Duration.zero,
+          );
+          _toastTimer = Timer(const Duration(milliseconds: 3500), () {
+            final dismissal = _toastDismissal;
+            _toastDismissal = null;
+            _toastTimer = null;
+            dismissal?.call();
+          });
+          // La toast vit sous [DownloadToastListenerState] (minuteur + handle
+          // de rejet propriétaires) ; l'amorce se retire dès son travail
+          // accompli.
           if (entry.mounted) entry.remove();
         });
         return const SizedBox.shrink();

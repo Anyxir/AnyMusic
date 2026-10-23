@@ -239,7 +239,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
   }
 
   /// Tuiles d'une section : chaque ligne est la tuile commune [SongTile]
-  /// (pochette, métadonnées, bouton de téléchargement) — la lectureFile de
+  /// (pochette, métadonnées, bouton de téléchargement) — la lecture de la
   /// section part de l'index touché, les actions portent leur libellé
   /// « action + morceau » en Semantics.
   List<Widget> _tiles(
@@ -325,7 +325,7 @@ class _LibraryTile extends ConsumerWidget {
 
     // Composition éprouvée du détail playlist : la tuile reste elle-même
     // (pochette, métadonnées, durée, bouton de téléchargement dans sa propre
-    // rangée — jamas d'action dans la ligne, source de débordement à 360 px
+    // rangée — jamais d'action dans la ligne, source de débordement à 360 px
     // sous dense), les actions vivent sur une rangée propre, alignées à
     // droite. Jamais de couleur seule : chaque action est une icône allant
     // avec un label Semantics et un tooltip lisibles.

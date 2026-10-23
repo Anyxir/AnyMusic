@@ -160,8 +160,12 @@ class _DownloadingArea extends ConsumerWidget {
     final progress = ref.watch(
       downloadsControllerProvider.select((s) => s.progressOf(song.id)),
     );
+    // Barre : fraction (indéterminée sans `Content-Length`, jamais un
+    // pourcentage inventé). Pourcentage : calcul ENTIER partagé du domaine
+    // (`DownloadProgress.percent`) — jamais `(fraction * 100).floor()` et
+    // son artefact float (`0.29 → 28 %`).
     final fraction = progress?.fraction;
-    final percent = fraction == null ? null : (fraction * 100).floor();
+    final percent = progress?.percent;
 
     return Row(
       mainAxisSize: MainAxisSize.min,

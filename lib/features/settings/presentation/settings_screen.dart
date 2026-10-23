@@ -646,8 +646,8 @@ class _SummaryView extends StatelessWidget {
 /// Panneau « À propos » : logo et un horizon lisible de ce que l'application
 /// promet réellement — jamais une icône factice, jamais un réglage
 /// fantôme. Aucun titre dans la surface (le titre de section « À propos »
-/// est affiché au-dessus par [ _SettingsBody]), tient lieu d'identité
-/// visuelle légale de l'app.
+/// est affiché au-dessus par [_SettingsBody]) ; le logo et la phrase du
+/// panel constituent l'identité visuelle légale de l'app.
 class _AboutPanel extends StatelessWidget {
   const _AboutPanel();
 

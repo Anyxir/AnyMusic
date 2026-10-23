@@ -10,15 +10,16 @@
 ///
 /// Jamais de stockage dupliqué, jamais de recomptage à la main : quand un
 /// favori est ajouté, retiré, ou qu'un téléchargement change, l'état
-/// [LibraryState] en dérive seul. [load()] ne fait que déclencher la lecture
-/// du dépôt downloads — il ne crée **pas** la playlist "Liked Songs"
-/// (l'écran Playlists la garantit à son montage ; créer ici risque une course
-/// avec les autres vues et masquerait un échec réel).
+/// [LibraryState] en dérive seul. [load()] relit le dépôt downloads **et
+/// ré-évalue le watch playlists** (aucune lecture divergente à la main, voir
+/// sa doc) — il ne crée **pas** la playlist "Liked Songs" (l'écran Playlists
+/// la garantit à son montage ; créer ici risque une course avec les autres
+/// vues et masquerait un échec réel).
 ///
-/// La conversion `DownloadedTrack → Song` est **locale** à cette feature :
-/// elle alimente l'affichage (pochette, artistes, album, année, durée, ids)
-/// mais ne rattache aucun flux résolu — la lecture passe par le résolveur
-/// local-d'abord, déjà câblé au montage.
+/// La conversion `DownloadedTrack → Song` est **partagée** : l'extension
+/// `DownloadedTrackToSong.toSong` du domaine (helper unique avec l'écran
+/// de gestion des téléchargements), l'affichage n'attache aucun flux résolu
+/// — la lecture passe par le résolveur local-d'abord, déjà câblé au montage.
 library;
 
 import 'package:anymusic/core/errors/failures.dart';
@@ -58,10 +59,6 @@ class LibraryState {
 
   /// Les deux sections sont vides : état vide honnête de l'écran.
   bool get isEmpty => liked.isEmpty && downloaded.isEmpty;
-
-  bool contains(String songId) =>
-      liked.any((song) => song.id == songId) ||
-      downloaded.any((song) => song.id == songId);
 
   @override
   bool operator ==(Object other) =>
@@ -118,37 +115,29 @@ class LibraryNotifier extends Notifier<LibraryState> {
 
     return LibraryState(
       liked: likedPlaylist?.songs ?? const <Song>[],
-      downloaded: [for (final track in tracks) downloadedTrackToSong(track)],
+      downloaded: [for (final track in tracks) track.toSong()],
       isLoading: playlistsState.isLoading || downloadsLoading,
       failure: failure,
     );
   }
 
-  /// Chargement initial et rafraîchissement : relit le dépôt downloads. Aucun
-  /// effet sur les playlists (la création de Liked Songs reste la
-  /// responsabilité de l'écran Playlists — jamais dupliquée ici).
+  /// Chargement initial et rafraîchissement : relit le dépôt downloads **et
+  /// ré-évalue la source playlists** (correction revue T8/T10 : un échec
+  /// d'origine playlists — rendu en erreur plein écran côté bibliothèque —
+  /// ne devait pas rester insoluble derrière un bouton « Réessayer » qui ne
+  /// retentait que le disque). L'invalidation rejoue le watch playlists tel
+  /// quel (même chemin que l'écran Playlists `onRetry`) : jamais une
+  /// relecture divergente à la main. Aucune création de Liked Songs ici
+  /// (responsabilité de l'écran Playlists).
   Future<void> load() async {
+    ref.invalidate(playlistsControllerProvider);
     await ref.read(downloadsControllerProvider.notifier).load();
   }
 }
 
-/// Conversion `DownloadedTrack → Song`, **locale à la Bibliothèque**.
-///
-/// Porte uniquement l'affichage : pochette, artistes + ids, album, année,
-/// durée et l'identifiant source commun.`resolvedStream` reste `null` — la
-/// lecture d'un titre téléchargé repasse par le résolveur **local-d'abord**
-/// (propre au montage, jamais ici) : ce mappage n'est pas le chemin de
-/// lecture, uniquement celui de l'affichage.
-Song downloadedTrackToSong(DownloadedTrack track) => Song(
-  id: track.id,
-  title: track.title,
-  artists: track.artists,
-  artistIds: track.artistIds,
-  albumName: track.albumName,
-  durationSeconds: track.durationSeconds,
-  coverUrl: track.coverUrl,
-  year: track.year,
-);
+/// Conversion `DownloadedTrack → Song` : **partagée** (helper du domaine,
+/// extension `DownloadedTrackToSong.toSong`), jamais dupliquée ici —
+/// la bibliothèque et l'écran de gestion consomment le même [Song] d'affichage.
 
 /// Égalité de contenu pour les listes immuables.
 bool _listEquals<T>(List<T> a, List<T> b) {

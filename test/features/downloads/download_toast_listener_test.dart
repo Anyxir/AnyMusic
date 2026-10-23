@@ -214,6 +214,46 @@ void main() {
     await drainToasts(tester);
   });
 
+  testWidgets('deux toasts en concurrence : la nouvelle REMPLACE la précédente '
+      '(une seule à la fois, jamais empilées)', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final repository = ScriptedDownloadRepository();
+    final container = ProviderContainer(
+      overrides: [downloadsRepositoryProvider.overrideWithValue(repository)],
+    );
+    addTearDown(container.dispose);
+    await mount(tester, container: container);
+
+    // Deux téléchargements directs concurrents (hors file : le diff du
+    // listener reste `downloading → downloaded/failed`, `queue == null`).
+    unawaited(
+      container.read(downloadsControllerProvider.notifier).downloadSong(kSongA),
+    );
+    await tester.pump();
+    unawaited(
+      container.read(downloadsControllerProvider.notifier).downloadSong(kSongB),
+    );
+    await tester.pump();
+
+    // Fin du premier : une toast de succès s'affiche.
+    repository.completeSong(kSongA.id);
+    await tester.pumpAndSettle();
+    expect(find.text('Téléchargement terminé.'), findsOneWidget);
+
+    // Échec du second pendant que la toast de succès vit encore : le
+    // listener la ferme (handle propriétaire) AVANT d'insérer la sienne —
+    // jamais deux entries du package sur l'Overlay à la même position.
+    repository.failSong(kSongB.id);
+    await tester.pumpAndSettle();
+    expect(
+      find.text('Téléchargement terminé.'),
+      findsNothing,
+      reason: 'la toast remplacée est fermée par son propriétaire unique',
+    );
+    expect(find.text('Échec du téléchargement.'), findsOneWidget);
+    await drainToasts(tester);
+  });
+
   testWidgets('file de 2 en succès : UNE SEULE toast, jamais une par morceau', (
     tester,
   ) async {

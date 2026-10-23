@@ -255,4 +255,32 @@ void main() {
       reason: 'le retrait côté Liked Songs ne touche pas le disque',
     );
   });
+
+  testWidgets(
+    'favori retiré puis remis : JAMAIS de retéléchargement (le disque '
+    'fait foi — sous-clic de revue T9)',
+    (tester) async {
+      final h = await mount(
+        tester,
+        prefs: {'downloads.autoDownloadLikes': true},
+      );
+      await pumpFirstEmission(tester, h.container);
+
+      final liked = await h.playlists.getOrCreateLikedSongs();
+      await h.playlists.addSong(playlistId(liked), kSongA);
+      await tester.pumpAndSettle();
+      expect(h.downloads.downloads.map((song) => song.id), ['AAA111']);
+
+      // Retrait puis remise du MÊME favori : le fichier existe déjà sur le
+      // disque (`tracks`), la remise ne doit jamais relancer le transfert.
+      await h.playlists.removeSong(playlistId(liked), kSongA.id);
+      await tester.pumpAndSettle();
+      await h.playlists.addSong(playlistId(liked), kSongA);
+      await tester.pumpAndSettle();
+
+      expect(h.downloads.downloads.map((song) => song.id), [
+        'AAA111',
+      ], reason: 'un morceau déjà sur le disque n’est jamais retéléchargé');
+    },
+  );
 }
