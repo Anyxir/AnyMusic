@@ -60,9 +60,16 @@ Failure playbackFailureFromLibmpv(String message) {
 /// Implémentation `media_kit` du contrat [PlaybackEngine].
 class MediaKitPlaybackEngine implements PlaybackEngine {
   /// Moteur prêt : media_kit initialisé, `Player` natif créé.
+  ///
+  /// Le titre de configuration n'est pas cosmétique : c'est lui que Windows
+  /// expose au mélangeur / à la barre des tâches (SMTC) et que le pont
+  /// média republie — sans lui l'app y figure sous « anymusic.exe » ou
+  /// reste sans nom.
   factory MediaKitPlaybackEngine() {
     ensureMediaKitInitialized();
-    return MediaKitPlaybackEngine._(Player());
+    return MediaKitPlaybackEngine._(
+      Player(configuration: const PlayerConfiguration(title: 'AnyMusic')),
+    );
   }
 
   MediaKitPlaybackEngine._(this._player) {
