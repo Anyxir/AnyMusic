@@ -19,14 +19,18 @@ import 'package:flutter_test/flutter_test.dart';
 /// dépendances `media_kit` du moteur unique, approuvé par le
 /// commanditaire, spec §8.1/§8.3, + Phase E : UI + sync + Tâche 1 de la
 /// refonte Liquid Glass 2026-10-20 : `liquid_glass_widgets` et
-/// `path_provider`). Toute autre clé fait échouer la garde.
+/// `path_provider` + vague 2026-10-23 : pont média système
+/// `flutter_media_session` et SF Symbols `flutter_sficon`, approuvés par le
+/// commanditaire). Toute autre clé fait échouer la garde.
 const List<String> _allowlistedDependencies = [
   'cupertino_icons',
   'dio',
   'drift',
   'drift_flutter',
   'flutter',
+  'flutter_media_session',
   'flutter_riverpod',
+  'flutter_sficon',
   'go_router',
   'http',
   'liquid_glass_widgets',
@@ -69,6 +73,17 @@ const Map<String, String> _approvedAudioDependencies = {
 const Map<String, String> _approvedGlassDependencies = {
   'liquid_glass_widgets': '^1.14.0',
   'path_provider': '^2.1.5',
+};
+
+/// Dépendances de la vague 2026-10-23 approuvées par le commanditaire, au
+/// gamut exact — `flutter_media_session` (pont SMTC / MediaSession Windows +
+/// Android, MIT) et `flutter_sficon` (SF Symbols 7.1, Apache-2.0). La
+/// version réellement résolue est tenue par `pubspec.lock` committé :
+/// aujourd'hui `flutter_media_session` se résout en 3.0.9 et
+/// `flutter_sficon` en 1.3.0.
+const Map<String, String> _approvedWave2Dependencies = {
+  'flutter_media_session': '^3.0.9',
+  'flutter_sficon': '^1.3.0',
 };
 
 /// Dépendances audio retirées du pubspec par le commanditaire (Phase D,
@@ -146,6 +161,15 @@ void main() {
         );
       }
       for (final entry in _approvedGlassDependencies.entries) {
+        expect(
+          dependencies[entry.key],
+          entry.value,
+          reason:
+              "pubspec.yaml doit déclarer ${entry.key}: ${entry.value} "
+              "(cadrage exact approuvé, aucune autre version)",
+        );
+      }
+      for (final entry in _approvedWave2Dependencies.entries) {
         expect(
           dependencies[entry.key],
           entry.value,
