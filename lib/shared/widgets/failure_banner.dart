@@ -16,6 +16,7 @@ library;
 
 import 'package:anymusic/core/theme/app_tokens.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_sficon/flutter_sficon.dart';
 
 /// Échec affiché au-dessus du contenu d'un écran, message lisible [message].
 class FailureBanner extends StatelessWidget {
@@ -51,7 +52,10 @@ class FailureBanner extends StatelessWidget {
           padding: EdgeInsets.all(tokens.spaceSm),
           child: Row(
             children: [
-              Icon(Icons.error_outline, color: tokens.errorColor),
+              SFIcon(
+                SFIcons.sf_exclamationmark_circle,
+                color: tokens.errorColor,
+              ),
               SizedBox(width: tokens.spaceSm),
               Expanded(
                 child: Text(

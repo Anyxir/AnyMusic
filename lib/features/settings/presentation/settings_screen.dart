@@ -32,6 +32,7 @@ import 'package:anymusic/sync/sync_feature.dart';
 import 'package:anymusic/sync/transport/sync_server.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_sficon/flutter_sficon.dart';
 
 /// Adresses locales affichées pour faciliter la saisie sur le pair.
 final _localAddressesProvider = FutureProvider<List<String>>(
@@ -412,7 +413,7 @@ class _PairPanel extends ConsumerWidget {
           key: const Key('sync-unpair-button'),
           onPressed: () =>
               unawaited(ref.read(syncStatusProvider.notifier).unpair()),
-          icon: const Icon(Icons.link_off),
+          icon: const SFIcon(SFIcons.sf_scissors),
           label: const Text('Dissocier'),
         ),
       ],
@@ -474,7 +475,7 @@ class _PairFormState extends ConsumerState<_PairForm> {
             FilledButton.icon(
               key: const Key('sync-pair-button'),
               onPressed: status.busy ? null : () => unawaited(_pair()),
-              icon: const Icon(Icons.link),
+              icon: const SFIcon(SFIcons.sf_link),
               label: const Text('Associer'),
             ),
           ],
@@ -541,7 +542,7 @@ class _SyncPanel extends ConsumerWidget {
                       height: 16,
                       child: CircularProgressIndicator(strokeWidth: 2),
                     )
-                  : const Icon(Icons.sync),
+                  : const SFIcon(SFIcons.sf_arrow_clockwise),
               label: Text(
                 status.busy ? 'Synchronisation…' : 'Synchroniser maintenant',
               ),

@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:anymusic/core/theme/app_tokens.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_sficon/flutter_sficon.dart';
 
 /// Logo AnyMusic (spec §9, tâche 2) — l'asset unique 1254×1254, coins
 /// transparents, décodé à la taille réellement affichée.
@@ -85,10 +86,10 @@ class AppLogo extends StatelessWidget {
               return DecoratedBox(
                 decoration: BoxDecoration(color: tokens.backgroundDeep),
                 child: Center(
-                  child: Icon(
-                    Icons.music_note,
+                  child: SFIcon(
+                    SFIcons.sf_music_note,
                     color: tokens.goldAccent,
-                    size: size * 0.6,
+                    fontSize: size * 0.6,
                   ),
                 ),
               );

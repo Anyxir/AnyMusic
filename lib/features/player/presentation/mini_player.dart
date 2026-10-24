@@ -34,6 +34,7 @@ import 'package:anymusic/shared/formats/clock_format.dart';
 import 'package:anymusic/shared/widgets/song_cover.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_sficon/flutter_sficon.dart';
 import 'package:go_router/go_router.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 
@@ -288,7 +289,7 @@ class _PlayPauseButton extends StatelessWidget {
         style: IconButton.styleFrom(
           minimumSize: const Size(_controlSide, _controlSide),
         ),
-        icon: Icon(playing ? Icons.pause : Icons.play_arrow),
+        icon: SFIcon(playing ? SFIcons.sf_pause_fill : SFIcons.sf_play_fill),
       ),
     );
   }

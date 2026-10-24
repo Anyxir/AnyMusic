@@ -30,6 +30,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../helpers/app.dart';
+import '../../shared/find_sficon.dart';
 import '../downloads/downloads_controller_test.dart'
     show FakeDownloadRepository;
 import '../player/fake_playback_engine.dart';
@@ -189,19 +190,14 @@ void main() {
     ).read(libraryControllerProvider.notifier).load();
     await _flush(t);
 
-    // Tuile aimée : titre + album source. Le titre est le premier Text de
-    // la tuile — l'album de kLikedA porte aussi « Skyfall » dans la ligne
-    // de métadonnées, donc la donnée complète figure deux fois.
+    // Tuile aimée : titre + album source. Le titre est le premier Text hors
+    // glyphe d'icône de la tuile — l'album de kLikedA porte aussi « Skyfall »
+    // dans la ligne de métadonnées, donc la donnée complète figure deux fois.
     expect(find.byKey(const Key('library-liked-item')), findsOneWidget);
     expect(
       t
           .widget<Text>(
-            find
-                .descendant(
-                  of: find.byKey(const Key('library-liked-item')),
-                  matching: find.byType(Text),
-                )
-                .first,
+            firstRealText(find.byKey(const Key('library-liked-item'))),
           )
           .data,
       'Skyfall',

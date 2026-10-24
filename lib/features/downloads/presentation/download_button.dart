@@ -22,6 +22,7 @@ import 'package:anymusic/features/downloads/downloads_controller.dart';
 import 'package:anymusic/features/downloads/presentation/download_messages.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_sficon/flutter_sficon.dart';
 
 /// Bouton de téléchargement du morceau [song].
 class DownloadButton extends ConsumerWidget {
@@ -65,7 +66,7 @@ class DownloadButton extends ConsumerWidget {
         semanticsKey: action.semanticsKey,
         label: 'Télécharger',
         tooltip: 'Télécharger ${song.title}',
-        icon: Icons.download_outlined,
+        icon: SFIcons.sf_arrow_down_to_line,
         onPressed: () =>
             ref.read(downloadsControllerProvider.notifier).downloadSong(song),
         tokens: tokens,
@@ -77,7 +78,7 @@ class DownloadButton extends ConsumerWidget {
         semanticsKey: action.semanticsKey,
         label: 'En attente',
         tooltip: 'Téléchargement de ${song.title} en file d\'attente',
-        icon: Icons.schedule,
+        icon: SFIcons.sf_clock,
         // En attente dans la file : la cible est neutralisée, la file
         // séquentielle déclenchera seule le transfert.
         onPressed: null,
@@ -108,7 +109,7 @@ class DownloadButton extends ConsumerWidget {
                 onPressed: () => ref
                     .read(downloadsControllerProvider.notifier)
                     .removeDownload(song.id),
-                icon: const Icon(Icons.delete_outline),
+                icon: const SFIcon(SFIcons.sf_trash),
               ),
             ),
           ],
@@ -119,7 +120,7 @@ class DownloadButton extends ConsumerWidget {
         semanticsKey: action.semanticsKey,
         label: failure == null ? 'Réessayer' : 'Réessayer le téléchargement',
         tooltip: 'Réessayer le téléchargement de ${song.title}',
-        icon: Icons.refresh,
+        icon: SFIcons.sf_arrow_clockwise,
         onPressed: () =>
             ref.read(downloadsControllerProvider.notifier).downloadSong(song),
         tokens: tokens,
@@ -206,7 +207,7 @@ class _DownloadingArea extends ConsumerWidget {
             onPressed: () => ref
                 .read(downloadsControllerProvider.notifier)
                 .cancelDownload(song.id),
-            icon: const Icon(Icons.close_outlined),
+            icon: const SFIcon(SFIcons.sf_xmark),
           ),
         ),
       ],
@@ -274,7 +275,7 @@ class _DownloadAction extends StatelessWidget {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   // Taille de l'icône : jeton mesuré (revue T5).
-                  Icon(icon, size: tokens.iconAction),
+                  SFIcon(icon, fontSize: tokens.iconAction),
                   SizedBox(width: tokens.spaceXs),
                   Flexible(
                     child: Text(
@@ -307,10 +308,10 @@ class _DownloadedBadge extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(
-            Icons.check_circle_outline,
+          SFIcon(
+            SFIcons.sf_checkmark_circle,
             // Taille du jeton d'icône d'action (revue T5).
-            size: tokens.iconAction,
+            fontSize: tokens.iconAction,
             color: tokens.goldAccent,
           ),
           SizedBox(width: tokens.spaceXs),

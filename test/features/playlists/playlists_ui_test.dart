@@ -39,6 +39,7 @@ import 'package:flutter_test/flutter_test.dart';
 import '../../helpers/app.dart';
 import '../downloads/downloads_controller_test.dart'
     show FakeDownloadRepository;
+import '../../shared/find_sficon.dart';
 import '../player/fake_playback_engine.dart';
 
 const Song kSongA = Song(id: 'song-a', title: 'Skyfall', artists: ['Adele']);
@@ -195,20 +196,12 @@ Future<void> _flush(WidgetTester t) async {
 
 /// Titres des morceaux affichés, dans l'ordre de l'arbre (= ordre de liste).
 /// Chaque rangée est une `PlaylistSongTile` : son premier [Text] descendant
-/// est le **titre** (la pochette ne rend aucun texte, la ligne de
-/// métadonnées suit).
+/// qui n'est **pas** un glyphe d'icône est le **titre** (SFIcon rend un
+/// `Text` de glyphe privé — jamais un titre —, la ligne de métadonnées
+/// suit).
 List<String> _titles(WidgetTester t) => [
   for (var i = 0; i < find.byType(PlaylistSongTile).evaluate().length; i++)
-    t
-            .widget<Text>(
-              find
-                  .descendant(
-                    of: find.byType(PlaylistSongTile).at(i),
-                    matching: find.byType(Text),
-                  )
-                  .first,
-            )
-            .data ??
+    t.widget<Text>(firstRealText(find.byType(PlaylistSongTile).at(i))).data ??
         '',
 ];
 
@@ -308,7 +301,10 @@ void main() {
           '0 morceau',
         );
         expect(
-          find.descendant(of: likedTile, matching: find.byIcon(Icons.favorite)),
+          find.descendant(
+            of: likedTile,
+            matching: findSfIcon(SFIcons.sf_heart_fill),
+          ),
           findsOneWidget,
           reason: 'Liked Songs sans pochette → cœur doré (spec §5)',
         );
@@ -926,7 +922,10 @@ void main() {
       final screen = find.byKey(const Key('playlist-detail-screen'));
       expect(screen, findsOneWidget);
       expect(
-        find.descendant(of: screen, matching: find.byIcon(Icons.favorite)),
+        find.descendant(
+          of: screen,
+          matching: findSfIcon(SFIcons.sf_heart_fill),
+        ),
         findsOneWidget,
         reason: 'en-tête Liked : cœur-or ( jamais de case vide )',
       );

@@ -22,6 +22,7 @@ import 'package:anymusic/features/player/player_controller.dart';
 import 'package:anymusic/shared/widgets/state_view.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_sficon/flutter_sficon.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 
 /// Ouvre la feuille « ajouter [song] à une playlist ».
@@ -257,8 +258,10 @@ class _PlaylistChoiceTile extends StatelessWidget {
             ),
             child: Row(
               children: [
-                Icon(
-                  alreadyThere ? Icons.check_circle_outline : Icons.music_note,
+                SFIcon(
+                  alreadyThere
+                      ? SFIcons.sf_checkmark_circle
+                      : SFIcons.sf_music_note,
                   color: alreadyThere
                       ? tokens.textSecondary
                       : tokens.goldAccent,

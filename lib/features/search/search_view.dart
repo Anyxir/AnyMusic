@@ -40,6 +40,7 @@ import 'package:anymusic/shared/widgets/song_tile.dart';
 import 'package:anymusic/shared/widgets/state_view.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_sficon/flutter_sficon.dart';
 import 'package:go_router/go_router.dart';
 
 /// Plancher de cible ≥ 44 px pour l'affordance d'ajout : sous Windows la
@@ -74,7 +75,7 @@ class SearchView extends ConsumerWidget {
                   ref.read(searchControllerProvider.notifier).query(value),
               decoration: const InputDecoration(
                 hintText: 'Rechercher un morceau, un artiste…',
-                prefixIcon: Icon(Icons.search),
+                prefixIcon: SFIcon(SFIcons.sf_magnifyingglass),
               ),
             ),
           ),
@@ -179,7 +180,7 @@ class _SearchResultRow extends StatelessWidget {
           style: _iconButtonTargetStyle,
           visualDensity: VisualDensity.standard,
           onPressed: () => showAddToPlaylistSheet(context, song: song),
-          icon: Icon(Icons.playlist_add, color: tokens.textSecondary),
+          icon: SFIcon(SFIcons.sf_text_badge_plus, color: tokens.textSecondary),
         ),
       ),
     );

@@ -23,6 +23,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import '../../helpers/app.dart';
 import 'fake_playback_engine.dart';
+import '../../shared/find_sficon.dart';
 
 /// Wrapper de test Drift-compatible (pattern T5, playlists_ui_test) :
 /// après le corps du test, on démonte l'arbre (pump SizedBox.shrink) puis
@@ -114,7 +115,11 @@ void main() {
     expect(find.byKey(const Key('mini-player-artist')), findsOneWidget);
     expect(find.text('Adele'), findsOneWidget);
     expect(find.byKey(const Key('mini-player-play-toggle')), findsOneWidget);
-    expect(find.byIcon(Icons.pause), findsOneWidget, reason: 'en lecture');
+    expect(
+      findSfIcon(SFIcons.sf_pause_fill),
+      findsOneWidget,
+      reason: 'en lecture',
+    );
     expect(
       find.byKey(const Key('mini-player-progress')),
       findsOneWidget,
@@ -135,7 +140,11 @@ void main() {
 
     engine.emitPlaying(false);
     await t.pump();
-    expect(find.byIcon(Icons.play_arrow), findsOneWidget, reason: 'en pause');
+    expect(
+      findSfIcon(SFIcons.sf_play_fill),
+      findsOneWidget,
+      reason: 'en pause',
+    );
 
     await t.tap(find.byKey(const Key('mini-player-play-toggle')));
     await t.pump();
@@ -231,10 +240,10 @@ void main() {
     await _startPlaying(t);
 
     expect(find.byType(Slider), findsNothing, reason: 'pas de seek glissé');
-    expect(find.byIcon(Icons.skip_previous), findsNothing);
-    expect(find.byIcon(Icons.skip_next), findsNothing);
-    expect(find.byIcon(Icons.repeat), findsNothing);
-    expect(find.byIcon(Icons.shuffle), findsNothing);
+    expect(findSfIcon(SFIcons.sf_backward_fill), findsNothing);
+    expect(findSfIcon(SFIcons.sf_forward_fill), findsNothing);
+    expect(findSfIcon(SFIcons.sf_repeat), findsNothing);
+    expect(findSfIcon(SFIcons.sf_shuffle), findsNothing);
     expect(
       find.byKey(const Key('player-seek-bar')),
       findsNothing,

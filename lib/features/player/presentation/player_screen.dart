@@ -39,6 +39,7 @@ import 'package:anymusic/shared/widgets/song_metadata_line.dart';
 import 'package:anymusic/shared/widgets/state_view.dart';
 import 'package:flutter/material.dart' hide RepeatMode;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_sficon/flutter_sficon.dart';
 import 'package:go_router/go_router.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 
@@ -79,7 +80,7 @@ class PlayerScreen extends ConsumerWidget {
               tooltip: 'Retour',
               style: _iconButtonTargetStyle,
               onPressed: () => _back(context),
-              icon: const Icon(Icons.arrow_back),
+              icon: const SFIcon(SFIcons.sf_chevron_left),
             ),
           ),
         ),
@@ -267,12 +268,15 @@ class _StatusLine extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final (icon, label) = switch (status) {
-      PlayerStatus.idle => (Icons.music_off_outlined, 'Aucun morceau'),
-      PlayerStatus.loading => (Icons.hourglass_top, 'Chargement…'),
-      PlayerStatus.playing => (Icons.graphic_eq, 'En lecture'),
-      PlayerStatus.paused => (Icons.pause_circle_outline, 'En pause'),
-      PlayerStatus.completed => (Icons.check_circle_outline, 'Terminé'),
-      PlayerStatus.failed => (Icons.error_outline, 'Échec de lecture'),
+      PlayerStatus.idle => (SFIcons.sf_music_note_slash, 'Aucun morceau'),
+      PlayerStatus.loading => (SFIcons.sf_hourglass, 'Chargement…'),
+      PlayerStatus.playing => (SFIcons.sf_waveform, 'En lecture'),
+      PlayerStatus.paused => (SFIcons.sf_pause_circle, 'En pause'),
+      PlayerStatus.completed => (SFIcons.sf_checkmark_circle, 'Terminé'),
+      PlayerStatus.failed => (
+        SFIcons.sf_exclamationmark_circle,
+        'Échec de lecture',
+      ),
     };
     final textTheme = Theme.of(context).textTheme;
     return Semantics(
@@ -283,7 +287,7 @@ class _StatusLine extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          Icon(icon, size: 18, color: tokens.textSecondary),
+          SFIcon(icon, fontSize: 18, color: tokens.textSecondary),
           SizedBox(width: tokens.spaceXs),
           Text(
             label,
@@ -410,7 +414,7 @@ class _LikeButton extends StatelessWidget {
         iconSize: 24,
         color: isLiked ? tokens.goldAccent : tokens.textSecondary,
         style: IconButton.styleFrom(minimumSize: const Size(48, 48)),
-        icon: Icon(isLiked ? Icons.favorite : Icons.favorite_border),
+        icon: SFIcon(isLiked ? SFIcons.sf_heart_fill : SFIcons.sf_heart),
       ),
     );
   }
@@ -485,7 +489,7 @@ class _ControlRow extends StatelessWidget {
         // Repeat (gauche)
         _IconControlButton(
           key: const Key('player-repeat'),
-          icon: Icons.repeat,
+          icon: SFIcons.sf_repeat,
           active: isRepeating,
           activeColor: tokens.goldAccent,
           inactiveColor: tokens.textSecondary,
@@ -502,7 +506,7 @@ class _ControlRow extends StatelessWidget {
             // Previous
             _IconControlButton(
               key: const Key('player-previous'),
-              icon: Icons.skip_previous,
+              icon: SFIcons.sf_backward_fill,
               active: true,
               activeColor: tokens.textPrimary,
               inactiveColor: tokens.textSecondary,
@@ -523,7 +527,7 @@ class _ControlRow extends StatelessWidget {
             // Next
             _IconControlButton(
               key: const Key('player-next'),
-              icon: Icons.skip_next,
+              icon: SFIcons.sf_forward_fill,
               active: true,
               activeColor: tokens.textPrimary,
               inactiveColor: tokens.textSecondary,
@@ -537,7 +541,7 @@ class _ControlRow extends StatelessWidget {
         // Shuffle (droite)
         _IconControlButton(
           key: const Key('player-shuffle'),
-          icon: Icons.shuffle,
+          icon: SFIcons.sf_shuffle,
           active: isShuffling,
           activeColor: tokens.goldAccent,
           inactiveColor: tokens.textSecondary,
@@ -586,7 +590,7 @@ class _IconControlButton extends StatelessWidget {
         iconSize: iconSize,
         color: color,
         style: IconButton.styleFrom(minimumSize: const Size(48, 48)),
-        icon: Icon(icon),
+        icon: SFIcon(icon),
       ),
     );
   }
@@ -619,7 +623,7 @@ class _PlayPauseButton extends StatelessWidget {
         iconSize: 32,
         color: tokens.goldAccent,
         style: IconButton.styleFrom(minimumSize: const Size(48, 48)),
-        icon: Icon(playing ? Icons.pause : Icons.play_arrow),
+        icon: SFIcon(playing ? SFIcons.sf_pause_fill : SFIcons.sf_play_fill),
       ),
     );
   }

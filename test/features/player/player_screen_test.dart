@@ -27,6 +27,7 @@ import '../../features/downloads/downloads_controller_test.dart'
     show FakeDownloadRepository;
 import '../../helpers/app.dart';
 import 'fake_playback_engine.dart';
+import '../../shared/find_sficon.dart';
 
 /// Wrapper de test Drift-compatible (pattern T5, playlists_ui_test) :
 /// après le corps du test, on démonte l'arbre (pump SizedBox.shrink) puis
@@ -171,7 +172,7 @@ void main() {
     await _startPlaying(t);
 
     expect(
-      find.byIcon(Icons.pause),
+      findSfIcon(SFIcons.sf_pause_fill),
       findsOneWidget,
       reason: 'en lecture : pause affichée',
     );
@@ -183,7 +184,7 @@ void main() {
     f.engine.emitPlaying(false);
     await t.pump();
     expect(
-      find.byIcon(Icons.play_arrow),
+      findSfIcon(SFIcons.sf_play_fill),
       findsOneWidget,
       reason: 'en pause : lecture affichée',
     );
@@ -295,7 +296,7 @@ void main() {
 
     // État transmis par texte + icône, jamais par la couleur seule.
     expect(find.text('En lecture'), findsOneWidget);
-    expect(find.byIcon(Icons.graphic_eq), findsOneWidget);
+    expect(findSfIcon(SFIcons.sf_waveform), findsOneWidget);
   });
 
   uiTest('cibles ≥ 44 px sur les contrôles', (t) async {
@@ -424,7 +425,7 @@ void main() {
       // La pochette du lecteur : le composant du kit, côté affiché lisible à
       // la taille réelle (le repli note-dorée signifie "pas de pochette").
       expect(t.widget<SongCover>(cover).url, isNull);
-      expect(find.byIcon(Icons.music_note), findsOneWidget);
+      expect(findSfIcon(SFIcons.sf_music_note), findsOneWidget);
       expect(t.takeException(), isNull);
     });
 

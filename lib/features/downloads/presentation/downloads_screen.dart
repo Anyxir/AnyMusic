@@ -28,6 +28,7 @@ import 'package:anymusic/shared/widgets/song_tile.dart';
 import 'package:anymusic/shared/widgets/state_view.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_sficon/flutter_sficon.dart';
 
 /// Écran de gestion — route `/downloads`.
 class DownloadsScreen extends ConsumerStatefulWidget {
@@ -242,7 +243,7 @@ class _DownloadedTrackTile extends ConsumerWidget {
                       onPressed: () => ref
                           .read(downloadsControllerProvider.notifier)
                           .removeDownload(track.id),
-                      icon: const Icon(Icons.delete_outline),
+                      icon: const SFIcon(SFIcons.sf_trash),
                     ),
                   ),
                 ],
@@ -273,10 +274,10 @@ class _QueueIndicator extends ConsumerWidget {
     return Row(
       key: const Key('downloads-queue'),
       children: [
-        Icon(
-          Icons.download_for_offline_outlined,
+        SFIcon(
+          SFIcons.sf_square_and_arrow_down,
           color: tokens.goldAccent,
-          semanticLabel:
+          semanticsLabel:
               'Téléchargement en file : ${queue.done} sur ${queue.total}',
         ),
         SizedBox(width: tokens.spaceSm),
@@ -301,7 +302,7 @@ class _QueueIndicator extends ConsumerWidget {
             ),
             onPressed: () =>
                 ref.read(downloadsControllerProvider.notifier).cancelQueue(),
-            icon: Icon(Icons.cancel_outlined, color: tokens.errorColor),
+            icon: SFIcon(SFIcons.sf_xmark_circle, color: tokens.errorColor),
           ),
         ),
       ],

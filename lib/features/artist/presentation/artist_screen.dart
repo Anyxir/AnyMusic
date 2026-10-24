@@ -38,6 +38,7 @@ import 'package:anymusic/shared/widgets/song_tile.dart';
 import 'package:anymusic/shared/widgets/state_view.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_sficon/flutter_sficon.dart';
 import 'package:go_router/go_router.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 
@@ -78,7 +79,7 @@ class ArtistScreen extends ConsumerWidget {
               tooltip: 'Retour',
               style: _iconButtonTargetStyle,
               onPressed: () => _back(context),
-              icon: const Icon(Icons.arrow_back),
+              icon: const SFIcon(SFIcons.sf_chevron_left),
             ),
           ),
           // La barre reste discrète : titre = nom de l'artiste uniquement
@@ -256,7 +257,7 @@ class _Body extends ConsumerWidget {
                             .read(downloadsControllerProvider.notifier)
                             .downloadAll(songs)
                       : null,
-                  icon: const Icon(Icons.download_outlined),
+                  icon: const SFIcon(SFIcons.sf_arrow_down_to_line),
                   label: const Text('Télécharger les morceaux'),
                 ),
               ),
@@ -325,10 +326,10 @@ class _QueueIndicator extends ConsumerWidget {
     return Row(
       key: const Key('artist-queue'),
       children: [
-        Icon(
-          Icons.download_for_offline_outlined,
+        SFIcon(
+          SFIcons.sf_square_and_arrow_down,
           color: tokens.goldAccent,
-          semanticLabel:
+          semanticsLabel:
               'Téléchargement en file : ${queue.done} sur ${queue.total}',
         ),
         SizedBox(width: tokens.spaceSm),
@@ -350,7 +351,7 @@ class _QueueIndicator extends ConsumerWidget {
             style: _iconButtonTargetStyle,
             onPressed: () =>
                 ref.read(downloadsControllerProvider.notifier).cancelQueue(),
-            icon: Icon(Icons.cancel_outlined, color: tokens.errorColor),
+            icon: SFIcon(SFIcons.sf_xmark_circle, color: tokens.errorColor),
           ),
         ),
       ],

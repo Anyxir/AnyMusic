@@ -10,6 +10,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../helpers/app.dart';
+import '../find_sficon.dart';
 
 /// Nœud de sémantique du bandeau (région vive) — clé posée par le composant.
 const Key kBannerSemantics = Key('failure-banner-semantics');
@@ -35,7 +36,7 @@ void main() {
     );
 
     // Visible : icône ET message (jamais la couleur seule).
-    expect(find.byIcon(Icons.error_outline), findsOneWidget);
+    expect(findSfIcon(SFIcons.sf_exclamationmark_circle), findsOneWidget);
     expect(find.byKey(const Key('banner-message')), findsOneWidget);
 
     // Sémantique : région vive portant le message — l'apparition est

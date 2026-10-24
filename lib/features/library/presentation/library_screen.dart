@@ -43,6 +43,7 @@ import 'package:anymusic/shared/widgets/song_tile.dart';
 import 'package:anymusic/shared/widgets/state_view.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_sficon/flutter_sficon.dart';
 
 /// Écran Bibliothèque — contenu nu de la branche `/library`.
 class LibraryScreen extends ConsumerStatefulWidget {
@@ -356,7 +357,7 @@ class _LibraryTile extends ConsumerWidget {
                         onPressed: () => unawaited(
                           showAddToPlaylistSheet(context, song: song),
                         ),
-                        icon: const Icon(Icons.playlist_add),
+                        icon: const SFIcon(SFIcons.sf_text_badge_plus),
                       ),
                     ),
                   Semantics(
@@ -380,11 +381,11 @@ class _LibraryTile extends ConsumerWidget {
                                   .removeDownload(song.id),
                             ),
                       icon: likedSection
-                          ? Icon(
-                              Icons.favorite_rounded,
+                          ? SFIcon(
+                              SFIcons.sf_heart_fill,
                               color: tokens.goldAccent,
                             )
-                          : const Icon(Icons.delete_outline),
+                          : const SFIcon(SFIcons.sf_trash),
                     ),
                   ),
                 ],

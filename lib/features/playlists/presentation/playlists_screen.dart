@@ -47,6 +47,7 @@ import 'package:anymusic/shared/widgets/song_cover.dart';
 import 'package:anymusic/shared/widgets/state_view.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_sficon/flutter_sficon.dart';
 import 'package:go_router/go_router.dart';
 
 /// Plancher de cible ≥ 44 px pour les icônes de la liste des playlists : sous
@@ -108,7 +109,7 @@ class _PlaylistsScreenState extends ConsumerState<PlaylistsScreen> {
                     title: 'Créer une playlist',
                     initialName: '',
                   ),
-                  child: const Icon(Icons.add),
+                  child: const SFIcon(SFIcons.sf_plus),
                 ),
               ),
             ),
@@ -326,8 +327,8 @@ class PlaylistTile extends StatelessWidget {
                     tooltip: 'Renommer la playlist',
                     style: _iconButtonTargetStyle,
                     onPressed: onRename,
-                    icon: Icon(
-                      Icons.edit_outlined,
+                    icon: SFIcon(
+                      SFIcons.sf_pencil,
                       color: tokens.textSecondary,
                     ),
                   ),
@@ -342,7 +343,7 @@ class PlaylistTile extends StatelessWidget {
                     tooltip: 'Supprimer la playlist',
                     style: _iconButtonTargetStyle,
                     onPressed: onDelete,
-                    icon: Icon(Icons.delete_outline, color: tokens.errorColor),
+                    icon: SFIcon(SFIcons.sf_trash, color: tokens.errorColor),
                   ),
                 ),
               ],
@@ -385,7 +386,11 @@ class PlaylistCover extends StatelessWidget {
     // Liked Songs sans pochette → cœur-or (spec §5 : « Liked Songs sans
     // morceau → cœur doré sur dégradé »).
     final child = playlist.isLikedSongs
-        ? Icon(Icons.favorite, color: tokens.goldAccent, size: side * 0.45)
+        ? SFIcon(
+            SFIcons.sf_heart_fill,
+            color: tokens.goldAccent,
+            fontSize: side * 0.45,
+          )
         : Text(
             playlist.name.isEmpty ? '' : playlist.name[0].toUpperCase(),
             style: Theme.of(context).textTheme.titleLarge

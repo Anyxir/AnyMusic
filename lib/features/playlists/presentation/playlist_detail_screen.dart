@@ -50,6 +50,7 @@ import 'package:anymusic/shared/widgets/song_tile.dart';
 import 'package:anymusic/shared/widgets/state_view.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_sficon/flutter_sficon.dart';
 import 'package:go_router/go_router.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 
@@ -100,7 +101,7 @@ class PlaylistDetailScreen extends ConsumerWidget {
               tooltip: 'Retour à la liste des playlists',
               style: _iconButtonTargetStyle,
               onPressed: () => _back(context),
-              icon: const Icon(Icons.arrow_back),
+              icon: const SFIcon(SFIcons.sf_chevron_left),
             ),
           ),
           title: Text(playlist?.name ?? 'Playlist'),
@@ -116,8 +117,8 @@ class PlaylistDetailScreen extends ConsumerWidget {
                     tooltip: 'Renommer la playlist',
                     style: _iconButtonTargetStyle,
                     onPressed: () => _rename(context, ref, playlist),
-                    icon: Icon(
-                      Icons.edit_outlined,
+                    icon: SFIcon(
+                      SFIcons.sf_pencil,
                       color: tokens.textSecondary,
                     ),
                   ),
@@ -133,7 +134,7 @@ class PlaylistDetailScreen extends ConsumerWidget {
                     tooltip: 'Supprimer la playlist',
                     style: _iconButtonTargetStyle,
                     onPressed: () => _delete(context, ref, playlist.name),
-                    icon: Icon(Icons.delete_outline, color: tokens.errorColor),
+                    icon: SFIcon(SFIcons.sf_trash, color: tokens.errorColor),
                   ),
                 ),
               ),
@@ -271,7 +272,7 @@ class PlaylistDetailScreen extends ConsumerWidget {
                           foregroundColor: tokens.backgroundDeep,
                         ),
                         onPressed: () => notifier.playPlaylist(playlistId),
-                        icon: const Icon(Icons.play_arrow),
+                        icon: const SFIcon(SFIcons.sf_play_fill),
                         label: const Text('Lire la playlist'),
                       ),
                     ),
@@ -317,7 +318,7 @@ class PlaylistDetailScreen extends ConsumerWidget {
                                   .read(downloadsControllerProvider.notifier)
                                   .downloadAll(songs)
                             : null,
-                        icon: const Icon(Icons.download_outlined),
+                        icon: const SFIcon(SFIcons.sf_arrow_down_to_line),
                         label: const Text('Télécharger la playlist'),
                       ),
                     ),
@@ -411,10 +412,10 @@ class _QueueIndicator extends ConsumerWidget {
     return Row(
       key: const Key('playlist-queue'),
       children: [
-        Icon(
-          Icons.download_for_offline_outlined,
+        SFIcon(
+          SFIcons.sf_square_and_arrow_down,
           color: tokens.goldAccent,
-          semanticLabel:
+          semanticsLabel:
               'Téléchargement en file : '
               '${queue.done} sur ${queue.total}',
         ),
@@ -436,7 +437,7 @@ class _QueueIndicator extends ConsumerWidget {
             style: _iconButtonTargetStyle,
             onPressed: () =>
                 ref.read(downloadsControllerProvider.notifier).cancelQueue(),
-            icon: Icon(Icons.cancel_outlined, color: tokens.errorColor),
+            icon: SFIcon(SFIcons.sf_xmark_circle, color: tokens.errorColor),
           ),
         ),
       ],
@@ -509,8 +510,8 @@ class PlaylistSongTile extends ConsumerWidget {
                             position,
                             position - 1,
                           ),
-                    icon: Icon(
-                      Icons.keyboard_arrow_up,
+                    icon: SFIcon(
+                      SFIcons.sf_chevron_up,
                       color: tokens.textSecondary,
                     ),
                   ),
@@ -531,8 +532,8 @@ class PlaylistSongTile extends ConsumerWidget {
                             position,
                             position + 1,
                           ),
-                    icon: Icon(
-                      Icons.keyboard_arrow_down,
+                    icon: SFIcon(
+                      SFIcons.sf_chevron_down,
                       color: tokens.textSecondary,
                     ),
                   ),
@@ -545,7 +546,7 @@ class PlaylistSongTile extends ConsumerWidget {
                     tooltip: 'Retirer de la playlist',
                     style: _iconButtonTargetStyle,
                     onPressed: () => notifier.removeSong(playlistId, song.id),
-                    icon: Icon(Icons.close, color: tokens.errorColor),
+                    icon: SFIcon(SFIcons.sf_xmark, color: tokens.errorColor),
                   ),
                 ),
               ],
