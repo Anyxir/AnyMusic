@@ -4,6 +4,7 @@
 // vrai thème AnyMusic, moteur et résolveur surchargés par les faux (jamais
 // media_kit, jamais réseau).
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:anymusic/app/composition.dart';
 import 'package:anymusic/core/errors/failures.dart';
@@ -100,6 +101,21 @@ Widget _harnessWithDownloads(
     ],
     child: app(const PlayerScreen()),
   );
+}
+
+/// Ratio de contraste WCAG 2.2 : `(L1 + 0.05) / (L2 + 0.05)` où L est la
+/// luminance relative sRGB. Helper de test — voir le même calcul dans
+/// `responsive_test.dart` et `theme_test.dart`.
+double _contrast(Color a, Color b) {
+  double channel(double s) =>
+      s <= 0.04045 ? s / 12.92 : math.pow((s + 0.055) / 1.055, 2.4).toDouble();
+
+  double luminance(Color c) =>
+      0.2126 * channel(c.r) + 0.7152 * channel(c.g) + 0.0722 * channel(c.b);
+
+  final la = luminance(a);
+  final lb = luminance(b);
+  return (math.max(la, lb) + 0.05) / (math.min(la, lb) + 0.05);
 }
 
 /// Pousse la lecture jusqu'à l'état « en lecture » sur le harnais donné.
@@ -313,6 +329,36 @@ void main() {
       t.getSize(find.byKey(const Key('player-seek-bar'))).height,
       greaterThanOrEqualTo(44),
       reason: 'barre de progression',
+    );
+    expect(t.takeException(), isNull);
+  });
+
+  uiTest('contraste : l’icône du play/pause reste lisible sur sa pastille', (
+    t,
+  ) async {
+    final f = _fakes();
+    await t.pumpWidget(_harness(f.engine, f.resolver));
+    await _startPlaying(t);
+
+    // Le bouton play/pause est un `IconButton.filled` : sa pastille est
+    // peinte avec `colorScheme.primary` (défaut M3 du variant filled) et
+    // l’icône hérite de `color` si posé, sinon du défaut `onPrimary`.
+    final context = t.element(find.byKey(const Key('player-play-toggle')));
+    final scheme = Theme.of(context).colorScheme;
+    final button = t.widget<IconButton>(
+      find.byKey(const Key('player-play-toggle')),
+    );
+    final iconColor = button.color ?? scheme.onPrimary;
+
+    // Contraste non-texte WCAG 2.2 (1.4.11) : ≥ 3:1 entre l’icône et la
+    // couleur compositée de la pastille qui la porte. Le couple
+    // icône/fond est mesuré, pas décrété : « or sur or » tombe à 1.0.
+    expect(
+      _contrast(iconColor, scheme.primary),
+      greaterThanOrEqualTo(3.0),
+      reason:
+          'icône play/pause sur pastille primary : contraste mesuré '
+          '${_contrast(iconColor, scheme.primary).toStringAsFixed(2)}',
     );
     expect(t.takeException(), isNull);
   });

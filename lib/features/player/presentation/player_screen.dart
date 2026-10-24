@@ -521,7 +521,6 @@ class _ControlRow extends StatelessWidget {
               playing: state.status == PlayerStatus.playing,
               enabled: enabled,
               onPressed: onPlayPause,
-              tokens: tokens,
             ),
             SizedBox(width: tokens.spaceMd),
             // Next
@@ -598,18 +597,22 @@ class _IconControlButton extends StatelessWidget {
 
 /// Bouton lecture/pause unique : rôle `button` + libellé explicite (« Lire »
 /// / « Mettre en pause »), icône redondante (forme), cible 48 px.
+///
+/// Variante `filled` du thème : pastille `primary` (or), icône héritée
+/// d’`onPrimary` (charbon) — jamais de couleur d’icône écrasée ici, le
+/// couple foreground/background est celui du `ColorScheme` (contraste
+/// mesuré ≥ 3:1 par le test de contraste ; « or sur or » rendait l’icône
+/// invisible).
 class _PlayPauseButton extends StatelessWidget {
   const _PlayPauseButton({
     required this.playing,
     required this.enabled,
     required this.onPressed,
-    required this.tokens,
   });
 
   final bool playing;
   final bool enabled;
   final VoidCallback onPressed;
-  final AnymusicTokens tokens;
 
   @override
   Widget build(BuildContext context) {
@@ -621,7 +624,6 @@ class _PlayPauseButton extends StatelessWidget {
         key: const Key('player-play-toggle'),
         onPressed: enabled ? onPressed : null,
         iconSize: 32,
-        color: tokens.goldAccent,
         style: IconButton.styleFrom(minimumSize: const Size(48, 48)),
         icon: SFIcon(playing ? SFIcons.sf_pause_fill : SFIcons.sf_play_fill),
       ),
