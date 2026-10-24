@@ -24,8 +24,10 @@ import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 ///   barre basse (compact) ou en bas de la zone de contenu (rail).
 ///
 /// Les destinations (rail et barre) sont non réfractives à l'intérieur —
-/// pas de verre dans verre (spec §4) ; libellés complets et clés `nav-*``
-/// sont posés dans [AnymusicGlassRail]/[AnymusicGlassTabBar].
+/// pas de verre dans verre (spec §4) ; libellés complets dans le rail,
+/// **onglets icônes seules** en compact (le titre de branche ci-dessus en
+/// tient lieu, sémantique conservée) et clés `nav-*` posés dans
+/// [AnymusicGlassRail]/[AnymusicGlassTabBar].
 class AppShell extends ConsumerWidget {
   const AppShell({super.key, required this.shell, this.bottomSlot});
 

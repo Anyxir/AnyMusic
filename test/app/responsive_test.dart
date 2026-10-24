@@ -198,6 +198,42 @@ void main() {
     expect(t.takeException(), isNull);
   });
 
+  shellTest(
+    '360 px : onglets icônes seules (aucun libellé visible — le titre de '
+    'branche vit dans la barre du haut) mais sémantique conservée',
+    (t) async {
+      await t.pumpWidget(appAtSize('/settings', const Size(360, 740)));
+      await t.pumpAndSettle();
+
+      final bar = find.byType(GlassTabBar);
+      for (final label in const [
+        'Recherche',
+        'Bibliothèque',
+        'Playlists',
+        'Téléchargements',
+        'Réglages',
+      ]) {
+        expect(
+          find.descendant(of: bar, matching: find.text(label)),
+          findsNothing,
+          reason: '$label : jamais de libellé visible dans la barre compacte',
+        );
+      }
+      // Libellé a11y toujours présent : l'onglet reste nommé pour les
+      // lecteurs d'écran (`.first` = la copie portant la sémantique, voir
+      // composition_test, mode < 600 px).
+      final semantics = t.getSemantics(
+        find.byKey(const Key('nav-settings')).first,
+      );
+      expect(
+        semantics.label,
+        contains('Réglages'),
+        reason: 'l’onglet muet reste nommé pour le lecteur d’écran',
+      );
+      expect(t.takeException(), isNull);
+    },
+  );
+
   shellTest('1440 px : deux canaux de sélection du rail (revue T10) — pilule translucide '
       'dérivée du jeton ET sémantique selected', (t) async {
     await t.pumpWidget(appAtSize('/settings', const Size(1440, 900)));

@@ -34,12 +34,12 @@ const List<({Key key, IconData icon, String label})> anymusicDestinations = [
 ];
 
 /// Hauteur de la barre basse annoncée à `GlassScaffold` : la barre basse
-/// (`GlassTabBar.bottom`) mesure 64 px (`barHeight`) + 2 × 20 px
-/// (`verticalPadding`), valeurs par défaut du package 1.14.0. La constance
-/// doit être vraie au rendu : c'est le test de mesure de
+/// icônes seules ([AnymusicGlassTabBar]) mesure 56 px (`barHeight`) + 2 × 8 px
+/// (`verticalPadding`), paramètres passés au `GlassTabBar.bottom`. La
+/// constance doit être vraie au rendu : c'est le test de mesure de
 /// `responsive_test.dart` qui mesure le `GlassTabBar` rendu à 360 px et
 /// échoue au moindre écart avec cette valeur.
-const double anymusicTabBarHeight = 104;
+const double anymusicTabBarHeight = 72;
 
 /// Largeur du rail vertical (≥ 600 px) : une colonne d'icônes + libellés,
 /// posée à gauche du contenu.
@@ -176,9 +176,13 @@ class _RailDestination extends StatelessWidget {
 }
 
 /// Barre basse en verre (fenêtres < 600 px) : [GlassTabBar.bottom] du package
-/// avec les cinq destinations. Les clés `nav-*` vivent sur l'icône emballée :
+/// avec les cinq destinations, **icônes seules** (décision commanditaire
+/// 2026-10-24) : aucun libellé visible — le titre de la branche courante est
+/// déjà affiché par la [GlassAppBar] du shell, jamais le texte en double —
+/// mais chaque onglet garde son `semanticLabel` (le lecteur d'écran nomme
+/// toujours la cible). Les clés `nav-*` vivent sur l'icône emballée :
 /// `GlassTab` n'expose pas de clé — l'emballage [KeyedSubtree] garde la clé
-/// dans l'arbre et le geste remonte à l'onglet entier (cible 64 px de haut).
+/// dans l'arbre et le geste remonte à l'onglet entier (cible 56 px de haut).
 class AnymusicGlassTabBar extends StatelessWidget {
   const AnymusicGlassTabBar({
     super.key,
@@ -203,19 +207,26 @@ class AnymusicGlassTabBar extends StatelessWidget {
               key: destination.key,
               child: SFIcon(destination.icon),
             ),
-            label: destination.label,
+            // Canal a11y : l'onglet muet reste nommé pour les lecteurs
+            // d'écran (le package l'applique à l'icône : `semanticLabel`
+            // prime sur `label` — jamais d'onglet anonyme).
             semanticLabel: destination.label,
           ),
       ],
       selectedIndex: selectedIndex,
       onTabSelected: onSelect,
+      // Icônes seules : la barre n'a plus à porter deux lignes de texte —
+      // 56 px de cellule (≥ 44 px de cible, spec §10) + 2 × 8 px de marge.
+      // Somme = [anymusicTabBarHeight] (72 px), mesurée au rendu par
+      // `responsive_test.dart`.
+      barHeight: 56,
+      verticalPadding: 8,
       // Or du design system pour la pilule de sélection et le glow — les
-      // couleurs de la navigation suivent les jetons du thème.
+      // couleurs de la navigation suivent les jetons du thème. Aucun paramètre
+      // de couleur de libellé : il n'y a plus de libellé à teinter.
       indicatorColor: tokens.goldAccent,
       selectedIconColor: tokens.goldAccent,
       unselectedIconColor: tokens.textSecondary,
-      selectedLabelColor: tokens.goldAccent,
-      unselectedLabelColor: tokens.textSecondary,
     );
   }
 }
