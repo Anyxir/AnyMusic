@@ -221,10 +221,13 @@ class AnymusicGlassTabBar extends StatelessWidget {
       // `responsive_test.dart`.
       barHeight: 56,
       verticalPadding: 8,
-      // Or du design system pour la pilule de sélection et le glow — les
-      // couleurs de la navigation suivent les jetons du thème. Aucun paramètre
-      // de couleur de libellé : il n'y a plus de libellé à teinter.
-      indicatorColor: tokens.goldAccent,
+      // Canal de FORME + canal de COULEUR, dans le langage du rail (revue
+      // T6/T10) : pilule **translucide** or 18 % (dérivée du jeton) sur le
+      // verre sombre, icône active en or — l'onglet courant reste lisible
+      // (contraste non-texte ≥ 3:1 mesuré par responsive_test) au lieu d'une
+      // icône or posée sur une pilule or opaque (bug 2026-10-24 : l'onglet
+      // actif disparaissait sous sa pilule).
+      indicatorColor: tokens.goldAccent.withValues(alpha: 0.18),
       selectedIconColor: tokens.goldAccent,
       unselectedIconColor: tokens.textSecondary,
     );

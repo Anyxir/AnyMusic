@@ -7,6 +7,7 @@
 // logique vaut taille physique (ratio 1) pour que les largeurs du brief
 // (360, 400, 800, 1440 px) soient exactes, quel que soit le ratio réel de la
 // machine qui exécute les tests.
+import 'dart:math' as math;
 import 'dart:ui' show Tristate;
 
 import 'package:anymusic/app/shell/app_navigation.dart';
@@ -59,6 +60,30 @@ extension on WidgetTester {
     assert(padding is EdgeInsets, 'shell-content doit porter un EdgeInsets.');
     return (padding as EdgeInsets).bottom;
   }
+}
+
+/// Couleur [fg] (possiblement translucide) compositée sur l'opaque [bg] —
+/// la teinte réellement perçue à l'écran.
+Color _over(Color fg, Color bg) => Color.from(
+  alpha: 1,
+  red: fg.a * fg.r + (1 - fg.a) * bg.r,
+  green: fg.a * fg.g + (1 - fg.a) * bg.g,
+  blue: fg.a * fg.b + (1 - fg.a) * bg.b,
+);
+
+/// Ratio de contraste WCAG 2.2 : `(L1 + 0.05) / (L2 + 0.05)` où L est la
+/// luminance relative sRGB. Helper de test — voir le même calcul dans
+/// `theme_test.dart`.
+double _contrast(Color a, Color b) {
+  double channel(double s) =>
+      s <= 0.04045 ? s / 12.92 : math.pow((s + 0.055) / 1.055, 2.4).toDouble();
+
+  double luminance(Color c) =>
+      0.2126 * channel(c.r) + 0.7152 * channel(c.g) + 0.0722 * channel(c.b);
+
+  final la = luminance(a);
+  final lb = luminance(b);
+  return (math.max(la, lb) + 0.05) / (math.min(la, lb) + 0.05);
 }
 
 Future<void> _playSkyfall(WidgetTester t) async {
@@ -233,6 +258,38 @@ void main() {
       expect(t.takeException(), isNull);
     },
   );
+
+  shellTest('360 px : contraste de la sélection — l’icône active reste lisible '
+      'sur sa pilule (deux canaux : forme + couleur)', (t) async {
+    await t.pumpWidget(appAtSize('/settings', const Size(360, 740)));
+    await t.pumpAndSettle();
+
+    final bar = t.widget<GlassTabBar>(find.byType(GlassTabBar));
+    final selectedIconColor = bar.selectedIconColor;
+    final indicatorColor = bar.indicatorColor;
+    expect(selectedIconColor, isNotNull, reason: 'couleur d’icône active');
+    expect(indicatorColor, isNotNull, reason: 'couleur de pilule');
+    final tokens = AnymusicTokens.of(t.element(find.byType(GlassTabBar)));
+    // Ce que l'œil voit : la pilule (souvent translucide, comme la pilule du
+    // rail) est composée sur le fond sombre de la barre — le contraste se
+    // mesure sur la couleur COMPOSÉE, pas sur le brut à l'alpha.
+    final pillOverBar = _over(indicatorColor!, tokens.backgroundDeep);
+    // Contraste non-texte WCAG 2.2 : une icône active sur sa pilule doit
+    // rester perceptible (≥ 3:1) — or sur or opaque (1:1) masquait l'onglet
+    // courant sur l'appareil (bug 2026-10-24).
+    expect(
+      _contrast(selectedIconColor!, pillOverBar),
+      greaterThanOrEqualTo(3.0),
+      reason: 'l’onglet actif doit être lisible sur sa pilule',
+    );
+    // Même exigence pour les icônes inactives sur la barre (verre sombre).
+    expect(
+      _contrast(bar.unselectedIconColor!, tokens.backgroundDeep),
+      greaterThanOrEqualTo(3.0),
+      reason: 'les onglets inactifs doivent rester lisibles sur la barre',
+    );
+    expect(t.takeException(), isNull);
+  });
 
   shellTest('1440 px : deux canaux de sélection du rail (revue T10) — pilule translucide '
       'dérivée du jeton ET sémantique selected', (t) async {
