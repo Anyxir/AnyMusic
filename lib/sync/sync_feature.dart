@@ -26,9 +26,19 @@ import 'package:anymusic/sync/transport/sync_client.dart';
 import 'package:anymusic/sync/transport/sync_server.dart';
 
 /// Configuration de synchronisation (chargée depuis `shared_preferences`).
-final syncConfigProvider = FutureProvider<SyncConfig>(
-  (ref) => SyncConfig.load(),
-);
+///
+/// Un échec de la plateforme (pilote de préférences, R8, valeur corrompue) est
+/// journalisé avec sa stack ici — c'est la seule trace exploitable, l'écran
+/// Réglages n'affichant qu'un message générique — puis relâché : c'est la
+/// branche `error` de l'écran qui pilote le rendu.
+final syncConfigProvider = FutureProvider<SyncConfig>((ref) async {
+  try {
+    return await SyncConfig.load();
+  } catch (error, stackTrace) {
+    debugPrint('SyncConfig : chargement impossible — $error\n$stackTrace');
+    rethrow;
+  }
+});
 
 /// Moteur de synchronisation — **doit** être surchargé au montage
 /// (`buildSyncOverrides`). Le placeholder lève : aucun état factice.
