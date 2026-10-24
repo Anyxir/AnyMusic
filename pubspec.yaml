@@ -109,9 +109,10 @@ flutter:
   # https://flutter.dev/to/asset-from-package
 
   # Police embarquée (aucune requête réseau, aucun `google_fonts`) :
-  # Quicksand variable — l'axe `wght` couvre 300 à 700, les styles du thème
-  # sélectionnent leur graisse. Licence OFL, fichier dans le dépôt.
+  # Fredoka variable — l'axe `wght` couvre 300 à 700, les styles du thème
+  # sélectionnent leur graisse. Licence OFL (fichier `OFL.txt` du projet
+  # Fredoka, dans le dépôt).
   fonts:
-    - family: Quicksand
+    - family: Fredoka
       fonts:
-        - asset: assets/fonts/Quicksand-Variable.ttf
+        - asset: assets/fonts/Fredoka-Variable.ttf

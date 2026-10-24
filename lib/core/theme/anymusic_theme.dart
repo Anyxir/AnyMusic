@@ -11,6 +11,14 @@ enum AnymusicAppearance {
   oled,
 }
 
+/// Famille typographique embarquée — Fredoka variable, licence OFL
+/// (`assets/fonts/Fredoka-Variable.ttf` + `OFL.txt`). Source unique du nom
+/// de famille côté Dart : le bloc `fonts:` du `pubspec.yaml` doit déclarer
+/// la même chaîne (garde croisée par `theme_test.dart`, signature TTF
+/// incluse — une déclaration cassée retomberait en silence sur la police
+/// système).
+const String anymusicFontFamily = 'Fredoka';
+
 /// Thème « Liquid Glass » : sombre, or doux, verre fumé.
 ///
 /// Le `ColorScheme` est écrit à la main, rôle par rôle — jamais
@@ -21,8 +29,9 @@ enum AnymusicAppearance {
 /// Seule [AnymusicAppearance] change : le fond. Toute la matière (verre, or,
 /// motion) est la même d'une apparence à l'autre, portée par les jetons.
 ///
-/// Police : **Quicksand** (fichier embarqué, licence OFL) — arrondie, lisible,
-/// moderne, identique hors-ligne sur Windows et Android.
+/// Police : [anymusicFontFamily] (Fredoka variable, fichier embarqué,
+/// licence OFL) — arrondie, lisible, moderne, identique hors-ligne sur
+/// Windows et Android.
 ThemeData buildAnymusicTheme(AnymusicAppearance appearance) {
   final backgroundDeep = switch (appearance) {
     AnymusicAppearance.standard => AppColors.neutral18,
@@ -54,29 +63,51 @@ ThemeData buildAnymusicTheme(AnymusicAppearance appearance) {
     displayColor: AppColors.neutral97,
   );
   final textTheme = baseTextTheme.copyWith(
-    bodyLarge: baseTextTheme.bodyLarge?.copyWith(fontFamily: 'Quicksand'),
-    bodyMedium: baseTextTheme.bodyMedium?.copyWith(fontFamily: 'Quicksand'),
-    bodySmall: baseTextTheme.bodySmall?.copyWith(fontFamily: 'Quicksand'),
-    displayLarge: baseTextTheme.displayLarge?.copyWith(fontFamily: 'Quicksand'),
-    displayMedium: baseTextTheme.displayMedium?.copyWith(
-      fontFamily: 'Quicksand',
+    bodyLarge: baseTextTheme.bodyLarge?.copyWith(
+      fontFamily: anymusicFontFamily,
     ),
-    displaySmall: baseTextTheme.displaySmall?.copyWith(fontFamily: 'Quicksand'),
+    bodyMedium: baseTextTheme.bodyMedium?.copyWith(
+      fontFamily: anymusicFontFamily,
+    ),
+    bodySmall: baseTextTheme.bodySmall?.copyWith(
+      fontFamily: anymusicFontFamily,
+    ),
+    displayLarge: baseTextTheme.displayLarge?.copyWith(
+      fontFamily: anymusicFontFamily,
+    ),
+    displayMedium: baseTextTheme.displayMedium?.copyWith(
+      fontFamily: anymusicFontFamily,
+    ),
+    displaySmall: baseTextTheme.displaySmall?.copyWith(
+      fontFamily: anymusicFontFamily,
+    ),
     headlineLarge: baseTextTheme.headlineLarge?.copyWith(
-      fontFamily: 'Quicksand',
+      fontFamily: anymusicFontFamily,
     ),
     headlineMedium: baseTextTheme.headlineMedium?.copyWith(
-      fontFamily: 'Quicksand',
+      fontFamily: anymusicFontFamily,
     ),
     headlineSmall: baseTextTheme.headlineSmall?.copyWith(
-      fontFamily: 'Quicksand',
+      fontFamily: anymusicFontFamily,
     ),
-    labelLarge: baseTextTheme.labelLarge?.copyWith(fontFamily: 'Quicksand'),
-    labelMedium: baseTextTheme.labelMedium?.copyWith(fontFamily: 'Quicksand'),
-    labelSmall: baseTextTheme.labelSmall?.copyWith(fontFamily: 'Quicksand'),
-    titleLarge: baseTextTheme.titleLarge?.copyWith(fontFamily: 'Quicksand'),
-    titleMedium: baseTextTheme.titleMedium?.copyWith(fontFamily: 'Quicksand'),
-    titleSmall: baseTextTheme.titleSmall?.copyWith(fontFamily: 'Quicksand'),
+    labelLarge: baseTextTheme.labelLarge?.copyWith(
+      fontFamily: anymusicFontFamily,
+    ),
+    labelMedium: baseTextTheme.labelMedium?.copyWith(
+      fontFamily: anymusicFontFamily,
+    ),
+    labelSmall: baseTextTheme.labelSmall?.copyWith(
+      fontFamily: anymusicFontFamily,
+    ),
+    titleLarge: baseTextTheme.titleLarge?.copyWith(
+      fontFamily: anymusicFontFamily,
+    ),
+    titleMedium: baseTextTheme.titleMedium?.copyWith(
+      fontFamily: anymusicFontFamily,
+    ),
+    titleSmall: baseTextTheme.titleSmall?.copyWith(
+      fontFamily: anymusicFontFamily,
+    ),
   );
 
   return ThemeData(
@@ -85,7 +116,7 @@ ThemeData buildAnymusicTheme(AnymusicAppearance appearance) {
     colorScheme: scheme,
     scaffoldBackgroundColor: tokens.backgroundDeep,
     textTheme: textTheme,
-    fontFamily: 'Quicksand',
+    fontFamily: anymusicFontFamily,
     extensions: [tokens],
   );
 }

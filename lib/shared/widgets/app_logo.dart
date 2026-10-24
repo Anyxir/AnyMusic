@@ -19,7 +19,7 @@ import 'package:flutter_sficon/flutter_sficon.dart';
 ///   un asset manquant dégrade l'apparence, jamais un crash.
 ///
 /// Aucune valeur de style hors `lib/core/theme/` : couleurs et rayon via
-/// [AnymusicTokens.of], polices via le thème (Quicksand).
+/// [AnymusicTokens.of], polices via le thème (Fredoka).
 class AppLogo extends StatelessWidget {
   /// Chemin d'asset du logo — la source d'identité d'AnyMusic, déclarée
   /// dans `pubspec.yaml`.

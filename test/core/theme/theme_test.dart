@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:anymusic/core/theme/anymusic_theme.dart';
 import 'package:anymusic/core/theme/app_tokens.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 /// Ratio de contraste WCAG 2.2 : `(L1 + 0.05) / (L2 + 0.05)` où L est la
@@ -198,6 +199,53 @@ void main() {
       );
     }
   });
+
+  test('toute la typographie du thème porte la famille Fredoka', () {
+    // Item (f) de la vague 2026-10-24 (décision commanditaire : « une police
+    // plus belle ») : la famille embarquée Fredoka (OFL, fichier dans le
+    // dépôt — aucun `google_fonts`, aucune requête réseau) remplace Quicksand.
+    // Chaque style du textTheme doit la porter, sans exception.
+    final t = buildAnymusicTheme(AnymusicAppearance.standard);
+    final styles = <String, TextStyle?>{
+      'displayLarge': t.textTheme.displayLarge,
+      'displayMedium': t.textTheme.displayMedium,
+      'displaySmall': t.textTheme.displaySmall,
+      'headlineLarge': t.textTheme.headlineLarge,
+      'headlineMedium': t.textTheme.headlineMedium,
+      'headlineSmall': t.textTheme.headlineSmall,
+      'titleLarge': t.textTheme.titleLarge,
+      'titleMedium': t.textTheme.titleMedium,
+      'titleSmall': t.textTheme.titleSmall,
+      'bodyLarge': t.textTheme.bodyLarge,
+      'bodyMedium': t.textTheme.bodyMedium,
+      'bodySmall': t.textTheme.bodySmall,
+      'labelLarge': t.textTheme.labelLarge,
+      'labelMedium': t.textTheme.labelMedium,
+      'labelSmall': t.textTheme.labelSmall,
+    };
+    for (final entry in styles.entries) {
+      expect(
+        entry.value?.fontFamily,
+        'Fredoka',
+        reason: '${entry.key} ne porte pas la famille Fredoka',
+      );
+    }
+  });
+
+  testWidgets(
+    'assets/fonts/Fredoka-Variable.ttf est présent dans le bundle et signé TTF',
+    (tester) async {
+      final Uint8List bytes = (await rootBundle.load(
+        'assets/fonts/Fredoka-Variable.ttf',
+      )).buffer.asUint8List();
+      expect(bytes.lengthInBytes, greaterThan(0));
+      // Signature TTF : 00 01 00 00 — un asset mal déclaré (chemin déplacé,
+      // bloc `fonts:` cassé) retomberait en silence sur la police système :
+      // le test attrape le déplacement ici même (même garde-fou que le PNG
+      // du logo).
+      expect(bytes.sublist(0, 4), [0x00, 0x01, 0x00, 0x00]);
+    },
+  );
 
   testWidgets('le texte saisi dans un champ hérite d une couleur claire', (
     tester,

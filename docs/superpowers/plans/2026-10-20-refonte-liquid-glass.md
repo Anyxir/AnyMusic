@@ -12,7 +12,7 @@
 - **Tests** : `flutter test` complet vert avant chaque commit (sauf test vivant sans `LIVE_TESTS`, qui doit être *skipped*).
 - **Git** : staging fichier par fichier, jamais `git add -A`. Un commit par tâche, message en français, préfixe conventionnel.
 - **Secrets / builds** : aucun livrable distribué, aucun keystore ; les builds de fin sont autorisés (Windows release + APK debug-signé).
-- **UI** : français, Quicksand, jetons `AnymusicTokens`, aucune valeur de style en dur hors `lib/core/theme/`.
+- **UI** : français, Fredoka (remplace Quicksand, vague 2026-10-24), jetons `AnymusicTokens`, aucune valeur de style en dur hors `lib/core/theme/`.
 - **Liquid Glass** : API publique de `liquid_glass_widgets` uniquement ; vérifier les signatures dans la source du package (`%LOCALAPPDATA%\Pub\Cache\hosted\pub.dev\liquid_glass_widgets-*`) avant usage.
 - **Architecture** : features descendantes, un Notifier par feature, `Result`/`Failure` aux frontières, pas d'exception au-delà d'une frontière.
 

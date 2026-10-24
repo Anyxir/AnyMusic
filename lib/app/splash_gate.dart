@@ -122,7 +122,7 @@ class _SplashGateState extends State<SplashGate> {
               SizedBox(height: tokens.spaceMd),
               Text(
                 'AnyMusic',
-                // Police (Quicksand) et corps (`headlineMedium`) viennent du
+                // Police (Fredoka) et corps (`headlineMedium`) viennent du
                 // thème — la couleur seule passe par le jeton.
                 style: TextStyle(
                   color: tokens.textPrimary,
