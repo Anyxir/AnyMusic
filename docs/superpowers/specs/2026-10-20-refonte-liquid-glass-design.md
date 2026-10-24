@@ -182,7 +182,7 @@ Nouvelle feature `features/library` :
 ## 9. Logo, icônes, splash
 
 - Asset `assets/images/logo.png` (copie du logo fourni, 1254×1254, coins transparents).
-- `AppLogo` : image redimensionnée, `semanticLabel: 'AnyMusic'`, tailles 24/28/48/72, clip arrondi.
+- `AppLogo` : image redimensionnée, `semanticLabel: 'AnyMusic'`, tailles 32/36/64/96 (agrandies le 2026-10-24 avec le nouveau logo), clip arrondi.
 - Icônes générées par `tool/generate_app_icons.ps1` (System.Drawing, déterministe) :
   - Android legacy `mipmap-{mdpi,hdpi,xhdpi,xxhdpi,xxxhdpi}/ic_launcher.png` (48/72/96/144/192) ;
   - icône adaptative Android (`mipmap-anydpi-v26/ic_launcher.xml`, fond `#101114`, foreground 66 %) ;

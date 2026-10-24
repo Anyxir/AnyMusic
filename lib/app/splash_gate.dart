@@ -106,7 +106,7 @@ class _SplashGateState extends State<SplashGate> {
   }
 
   /// La surface de splash reprend l'identité unique d'AnyMusic : le même
-  /// [AnymusicBackground], le logo 72 côté [AppLogo.sizeSplash], le titre
+  /// [AnymusicBackground], le logo 96 côté [AppLogo.sizeSplash], le titre
   /// en police du thème, coloré par le jeton textPrimary.
   Widget _buildSplash(BuildContext context) {
     final tokens = AnymusicTokens.of(context);

@@ -46,6 +46,13 @@ void main() {
       // réelle avance pendant le splash).
       expect(find.text('contenu app'), findsOneWidget);
       expect(find.byType(AppLogo), findsOneWidget);
+      // Splash : le logo est rendu à la taille d’identité agrandie
+      // (agrandissement 2026-10-24), pas à l’ancienne taille.
+      expect(
+        tester.getSize(find.byType(AppLogo)).shortestSide,
+        AppLogo.sizeSplash,
+        reason: 'splash : logo à la taille d’identité agrandie',
+      );
       expect(find.text('AnyMusic'), findsOneWidget);
       // Le titre est l'UNIQUE autre Text de l'arbre (ni libellé semantique
       // dupliqué en widget, ni texte fantôme).

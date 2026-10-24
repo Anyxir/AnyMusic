@@ -57,6 +57,26 @@ void main() {
     });
   });
 
+  group('tailles agrandies (identité, agrandissement 2026-10-24)', () {
+    test('les tailles d’identité sont bien celles décidées (logo agrandi)', () {
+      expect(AppLogo.sizeInline, 32, reason: 'en-tête de l’app');
+      expect(AppLogo.sizeRail, 36, reason: 'rail de navigation');
+      expect(AppLogo.sizeTile, 64, reason: 'états vides / tuiles d’artwork');
+      expect(AppLogo.sizeSplash, 96, reason: 'splash d’ouverture');
+    });
+
+    testWidgets('par défaut (slot d’en-tête) : rendu à sizeInline', (
+      tester,
+    ) async {
+      await pumpGlass(tester, const Center(child: AppLogo()));
+      expect(
+        tester.getSize(find.byType(AppLogo)).shortestSide,
+        AppLogo.sizeInline,
+        reason: 'le logo par défaut suit la taille d’en-tête agrandie',
+      );
+    });
+  });
+
   group('rendu', () {
     testWidgets('décode assets/images/logo.png à la taille demandée', (
       tester,

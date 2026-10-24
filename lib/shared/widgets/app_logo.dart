@@ -26,11 +26,13 @@ class AppLogo extends StatelessWidget {
   static const String assetName = 'assets/images/logo.png';
 
   /// Tailles d'identité exposées par la spec (en-tête, rail, splash) ;
-  /// `size` reste libre pour tout autre contexte.
-  static const double sizeInline = 24;
-  static const double sizeRail = 28;
-  static const double sizeTile = 48;
-  static const double sizeSplash = 72;
+  /// `size` reste libre pour tout autre contexte. Agrandies d'environ un
+  /// tiers le 2026-10-24 avec le nouveau logo (test contractuel des
+  /// valeurs dans `app_logo_test.dart`).
+  static const double sizeInline = 32;
+  static const double sizeRail = 36;
+  static const double sizeTile = 64;
+  static const double sizeSplash = 96;
 
   /// Pixels sources de l'asset (`assets/images/logo.png`, 1254×1254) :
   /// décoder plus grand que la source chercherait du sur-échantillonnage
