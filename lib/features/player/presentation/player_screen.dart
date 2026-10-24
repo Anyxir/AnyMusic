@@ -521,6 +521,7 @@ class _ControlRow extends StatelessWidget {
               playing: state.status == PlayerStatus.playing,
               enabled: enabled,
               onPressed: onPlayPause,
+              tokens: tokens,
             ),
             SizedBox(width: tokens.spaceMd),
             // Next
@@ -598,21 +599,28 @@ class _IconControlButton extends StatelessWidget {
 /// Bouton lecture/pause unique : rôle `button` + libellé explicite (« Lire »
 /// / « Mettre en pause »), icône redondante (forme), cible 48 px.
 ///
-/// Variante `filled` du thème : pastille `primary` (or), icône héritée
-/// d’`onPrimary` (charbon) — jamais de couleur d’icône écrasée ici, le
-/// couple foreground/background est celui du `ColorScheme` (contraste
-/// mesuré ≥ 3:1 par le test de contraste ; « or sur or » rendait l’icône
-/// invisible).
+/// La couleur d’icône est posée EXPLICITEMENT en `onPrimary` (charbon) —
+/// jamais héritée. Le corps de la route /player est un `CupertinoPageScaffold`
+/// (package verre, glass_scaffold.dart:709) sous un `CupertinoTheme` qui
+/// implique `IconTheme(color: primaryColor)` (SDK cupertino/theme.dart:126),
+/// ce `primaryColor` valant `colorScheme.primary` or (theme_data.dart:3000).
+/// Cet IconTheme ambiant **écrase** le défaut M3 `onPrimary` du
+/// `IconButton.filled` (icon_button.dart:1031-1043) et peignait l’icône or
+/// sur la pastille or (invisible, contraste 1.0). La propriété du widget est
+/// la plus haute priorité de la cascade Material — elle bat l’héritage.
+/// Mesuré par le test de contraste (couleur peinte, pas déclarée).
 class _PlayPauseButton extends StatelessWidget {
   const _PlayPauseButton({
     required this.playing,
     required this.enabled,
     required this.onPressed,
+    required this.tokens,
   });
 
   final bool playing;
   final bool enabled;
   final VoidCallback onPressed;
+  final AnymusicTokens tokens;
 
   @override
   Widget build(BuildContext context) {
@@ -624,6 +632,8 @@ class _PlayPauseButton extends StatelessWidget {
         key: const Key('player-play-toggle'),
         onPressed: enabled ? onPressed : null,
         iconSize: 32,
+        // onPrimary (charbon) sur pastille primary (or) : contraste ~9:1.
+        color: tokens.backgroundDeep,
         style: IconButton.styleFrom(minimumSize: const Size(48, 48)),
         icon: SFIcon(playing ? SFIcons.sf_pause_fill : SFIcons.sf_play_fill),
       ),

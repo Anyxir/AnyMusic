@@ -340,24 +340,27 @@ void main() {
     await t.pumpWidget(_harness(f.engine, f.resolver));
     await _startPlaying(t);
 
-    // Le bouton play/pause est un `IconButton.filled` : sa pastille est
-    // peinte avec `colorScheme.primary` (défaut M3 du variant filled) et
-    // l’icône hérite de `color` si posé, sinon du défaut `onPrimary`.
-    final context = t.element(find.byKey(const Key('player-play-toggle')));
-    final scheme = Theme.of(context).colorScheme;
-    final button = t.widget<IconButton>(
-      find.byKey(const Key('player-play-toggle')),
+    // La couleur DÉCLARÉE ne prouve pas le rendu : sous le
+    // `CupertinoPageScaffold` du verre, le `CupertinoTheme` implique un
+    // `IconTheme(color: primaryColor)` (SDK cupertino/theme.dart:126) dont
+    // la valeur est `colorScheme.primary` or (theme_data.dart:3000) ; cet
+    // IconTheme ambiant **écrase** le défaut M3 `onPrimary` du
+    // `IconButton.filled` (icon_button.dart:1031-1043). On mesure donc la
+    // couleur RÉELLEMENT reçue par le Text de SFIcon — « or sur or » tombe.
+    final toggle = find.byKey(const Key('player-play-toggle'));
+    final text = t.widget<Text>(
+      find.descendant(of: toggle, matching: find.byType(Text)).first,
     );
-    final iconColor = button.color ?? scheme.onPrimary;
+    final iconColor = text.style!.color!;
+    final scheme = Theme.of(t.element(toggle)).colorScheme;
 
     // Contraste non-texte WCAG 2.2 (1.4.11) : ≥ 3:1 entre l’icône et la
-    // couleur compositée de la pastille qui la porte. Le couple
-    // icône/fond est mesuré, pas décrété : « or sur or » tombe à 1.0.
+    // couleur compositée de la pastille qui la porte.
     expect(
       _contrast(iconColor, scheme.primary),
       greaterThanOrEqualTo(3.0),
       reason:
-          'icône play/pause sur pastille primary : contraste mesuré '
+          'icône play/pause peinte sur pastille primary : contraste mesuré '
           '${_contrast(iconColor, scheme.primary).toStringAsFixed(2)}',
     );
     expect(t.takeException(), isNull);
