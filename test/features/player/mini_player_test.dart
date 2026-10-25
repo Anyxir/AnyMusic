@@ -16,6 +16,7 @@ import 'package:anymusic/domain/models/song.dart';
 import 'package:anymusic/features/player/player_controller.dart';
 import 'package:anymusic/features/player/presentation/mini_player.dart';
 import 'package:anymusic/features/player/presentation/player_screen.dart';
+import 'package:anymusic/shared/icons/control_icons.dart';
 import 'package:flutter/foundation.dart';
 // `hide RepeatMode` : le domaine porte le seul `RepeatMode` utile ici (celui
 // de Flutter concerne `RepeatingAnimationBuilder`, jamais monté dans ces
@@ -805,6 +806,119 @@ void main() {
       greaterThanOrEqualTo(tokens.spaceMd + tokens.spaceLg - 0.1),
       reason: 'duree a gouttiere spaceLg du cadre',
     );
+    expect(t.takeException(), isNull);
+  });
+
+  uiTest('shuffle : bascule trois fois sans jamais perdre l’icône', (t) async {
+    // Retour utilisateur (P4) : « première fois c'est bon, deuxième il
+    // disparaît » — contrat de toggle complet : à chaque état, l'icône est
+    // rendue, la sémantique nomme l'état et la pastille (canal forme) suit.
+    final engine = FakePlaybackEngine();
+    final resolver = FakeStreamResolver.resolving(kFakeStream);
+    await t.pumpWidget(_harness(engine, resolver));
+    await _startPlaying(t);
+
+    final shuffle = find.byKey(const Key('mini-player-shuffle'));
+    final dot = find.descendant(
+      of: shuffle,
+      matching: find.byKey(const Key('icon-control-active-dot')),
+    );
+    final glyph = findSfIcon(ControlIcons.shuffle);
+
+    expect(t.getSemantics(shuffle).label, 'Activer le mode aléatoire');
+    expect(dot, findsNothing, reason: 'inactif : pas de pastille');
+
+    await t.tap(shuffle);
+    await t.pump();
+    expect(t.getSemantics(shuffle).label, 'Désactiver le mode aléatoire');
+    expect(dot, findsOneWidget, reason: 'actif : pastille presente');
+    expect(glyph, findsWidgets, reason: 'icône rendue a l activation');
+
+    await t.tap(shuffle);
+    await t.pump();
+    expect(t.getSemantics(shuffle).label, 'Activer le mode aléatoire');
+    expect(dot, findsNothing, reason: 'retour inactif : pastille retiree');
+    expect(glyph, findsWidgets, reason: 'icône TOUJOURS rendue (le bug)');
+
+    await t.tap(shuffle);
+    await t.pump();
+    expect(t.getSemantics(shuffle).label, 'Désactiver le mode aléatoire');
+    expect(dot, findsOneWidget);
+    expect(glyph, findsWidgets);
+    expect(t.takeException(), isNull);
+  });
+
+  uiTest('muet et répétition exposent leur état en pastille', (t) async {
+    final engine = FakePlaybackEngine();
+    final resolver = FakeStreamResolver.resolving(kFakeStream);
+    await t.pumpWidget(_harness(engine, resolver));
+    await _startPlaying(t);
+
+    Future<Finder> dotOf(String key) async {
+      final button = find.byKey(Key(key));
+      return find.descendant(
+        of: button,
+        matching: find.byKey(const Key('icon-control-active-dot')),
+      );
+    }
+
+    expect(await dotOf('mini-player-repeat'), findsNothing);
+    await t.tap(find.byKey(const Key('mini-player-repeat')));
+    await t.pump();
+    expect(await dotOf('mini-player-repeat'), findsOneWidget);
+
+    expect(await dotOf('mini-player-mute'), findsNothing);
+    await t.tap(find.byKey(const Key('mini-player-mute')));
+    await t.pump();
+    expect(await dotOf('mini-player-mute'), findsOneWidget);
+    expect(t.takeException(), isNull);
+  });
+
+  uiTest('contrôles désactivés : couleur lisible, jamais de fantôme', (
+    t,
+  ) async {
+    // P4 : statut hors playing/paused/completed → commandes neutralisées —
+    // la couleur désactivée doit rester la secondaire du DA (lecture d'un
+    // morceau sans démarrer le moteur = statut `loading`).
+    final engine = FakePlaybackEngine();
+    final resolver = FakeStreamResolver.resolving(kFakeStream);
+    await t.pumpWidget(_harness(engine, resolver));
+    final container = ProviderScope.containerOf(
+      t.element(find.byType(MiniPlayer)),
+    );
+    await container.read(playerControllerProvider.notifier).playSong(_song);
+    await t.pump();
+
+    final tokens = AnymusicTokens.of(
+      t.element(find.byKey(const Key('mini-player'))),
+    );
+    const disabled = {WidgetState.disabled};
+    // Le bouton lecture/pause EST l'IconButton porteur de la clé.
+    final play = t.widget<IconButton>(
+      find.byKey(const Key('mini-player-play-toggle')),
+    );
+    expect(
+      play.style?.foregroundColor?.resolve(disabled),
+      tokens.textSecondary,
+      reason: 'lecture/pause desactivee = secondaire lisible',
+    );
+    for (final key in const [
+      'mini-player-shuffle',
+      'mini-player-repeat',
+      'mini-player-mute',
+    ]) {
+      final iconButton = t.widget<IconButton>(
+        find.descendant(
+          of: find.byKey(Key(key)),
+          matching: find.byType(IconButton),
+        ),
+      );
+      expect(
+        iconButton.style?.foregroundColor?.resolve(disabled),
+        tokens.textSecondary,
+        reason: '$key desactive = secondaire lisible',
+      );
+    }
     expect(t.takeException(), isNull);
   });
 

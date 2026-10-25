@@ -535,6 +535,7 @@ class _TransportControls extends StatelessWidget {
           key: const Key('mini-player-shuffle'),
           icon: ControlIcons.shuffle,
           active: state.shuffle,
+          toggle: true,
           activeColor: tokens.goldAccent,
           inactiveColor: tokens.textSecondary,
           onPressed: enabled ? onShuffleToggle : null,
@@ -581,6 +582,7 @@ class _TransportControls extends StatelessWidget {
               ? ControlIcons.repeatOne
               : ControlIcons.repeatAll,
           active: repeatMode != RepeatMode.off,
+          toggle: true,
           activeColor: tokens.goldAccent,
           inactiveColor: tokens.textSecondary,
           onPressed: enabled ? onRepeatToggle : null,
@@ -619,6 +621,7 @@ class _MuteButton extends StatelessWidget {
       key: const Key('mini-player-mute'),
       icon: muted ? ControlIcons.volumeOff : ControlIcons.volumeOn,
       active: muted,
+      toggle: true,
       activeColor: tokens.goldAccent,
       inactiveColor: tokens.textSecondary,
       onPressed: enabled ? onPressed : null,
@@ -655,9 +658,18 @@ class _PlayPauseButton extends StatelessWidget {
         onPressed: enabled ? onPressed : null,
         iconSize: 28,
         color: tokens.goldAccent,
-        style: IconButton.styleFrom(
-          minimumSize: const Size(_controlSide, _controlSide),
-        ),
+        style:
+            IconButton.styleFrom(
+              minimumSize: const Size(_controlSide, _controlSide),
+            ).copyWith(
+              // Désactivé = secondaire lisible (spec retours P4), idem partagé —
+              // résolution complète pour ne jamais écraser l'or déclaré.
+              foregroundColor: WidgetStateProperty.resolveWith(
+                (states) => states.contains(WidgetState.disabled)
+                    ? tokens.textSecondary
+                    : tokens.goldAccent,
+              ),
+            ),
         icon: SFIcon(playing ? ControlIcons.pause : ControlIcons.play),
       ),
     );

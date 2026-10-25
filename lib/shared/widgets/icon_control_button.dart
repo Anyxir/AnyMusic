@@ -16,6 +16,15 @@ import 'package:flutter_sficon/flutter_sficon.dart';
 /// (`minimumSize` 48 px). État : [active] porte la couleur d'accent (or du
 /// thème) face à la couleur secondaire — la couleur ne dit jamais rien
 /// d'autre qu'un état déjà nommé par le libellé.
+///
+/// Visibilité (spec retours 2026-10-25, P4) :
+/// - [toggle] = true marque une **bascule** (mélange, répétition, muet) : son
+///   état actif s'exprime aussi par une **pastille or sous l'icône** — canal
+///   forme (présent/absent), jamais la couleur seule ; l'espace est réservé
+///   en permanence, aucun décalage au toggle. Les boutons momentanables
+///   (précédente, suivante) ne la portent pas.
+/// - Désactivé ([onPressed] null) : couleur secondaire du DA — jamais le
+///   fantôme `onSurface` 38 % de Material sur verre sombre.
 class IconControlButton extends StatelessWidget {
   const IconControlButton({
     super.key,
@@ -26,6 +35,7 @@ class IconControlButton extends StatelessWidget {
     required this.onPressed,
     required this.semanticsLabel,
     required this.tokens,
+    this.toggle = false,
     this.iconSize = 20,
   });
 
@@ -34,6 +44,10 @@ class IconControlButton extends StatelessWidget {
 
   /// État actif (pastille d'accent) ou non.
   final bool active;
+
+  /// Bascule (mélange, répétition, muet) : expose l'état actif par la
+  /// pastille sous l'icône. `false` = bouton momentanable.
+  final bool toggle;
 
   /// Couleur de l'état actif.
   final Color activeColor;
@@ -63,8 +77,37 @@ class IconControlButton extends StatelessWidget {
         onPressed: onPressed,
         iconSize: iconSize,
         color: color,
-        style: IconButton.styleFrom(minimumSize: const Size(48, 48)),
-        icon: SFIcon(icon),
+        style: IconButton.styleFrom(minimumSize: const Size(48, 48)).copyWith(
+          // Désactivé = secondaire lisible (spec retours P4) : jamais de
+          // fantôme sur le verre sombre. Résolution COMPLÈTE : un simple
+          // `disabledForegroundColor` ferait retomber l'actif sur l'IconTheme
+          // ambiant (or sur or, constaté en test de contraste).
+          foregroundColor: WidgetStateProperty.resolveWith(
+            (states) => states.contains(WidgetState.disabled)
+                ? tokens.textSecondary
+                : color,
+          ),
+        ),
+        icon: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            SFIcon(icon),
+            if (toggle)
+              SizedBox(
+                width: tokens.spaceXs,
+                height: tokens.spaceXs,
+                child: active
+                    ? DecoratedBox(
+                        key: const Key('icon-control-active-dot'),
+                        decoration: BoxDecoration(
+                          color: tokens.goldAccent,
+                          shape: BoxShape.circle,
+                        ),
+                      )
+                    : null,
+              ),
+          ],
+        ),
       ),
     );
   }

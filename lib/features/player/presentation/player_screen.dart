@@ -493,6 +493,7 @@ class _ControlRow extends StatelessWidget {
           key: const Key('player-repeat'),
           icon: ControlIcons.repeatAll,
           active: isRepeating,
+          toggle: true,
           activeColor: tokens.goldAccent,
           inactiveColor: tokens.textSecondary,
           onPressed: enabled ? onRepeatToggle : null,
@@ -545,6 +546,7 @@ class _ControlRow extends StatelessWidget {
           key: const Key('player-shuffle'),
           icon: ControlIcons.shuffle,
           active: isShuffling,
+          toggle: true,
           activeColor: tokens.goldAccent,
           inactiveColor: tokens.textSecondary,
           onPressed: enabled ? onShuffleToggle : null,
@@ -596,7 +598,15 @@ class _PlayPauseButton extends StatelessWidget {
         iconSize: 32,
         // onPrimary (charbon) sur pastille primary (or) : contraste ~9:1.
         color: tokens.backgroundDeep,
-        style: IconButton.styleFrom(minimumSize: const Size(48, 48)),
+        style: IconButton.styleFrom(minimumSize: const Size(48, 48)).copyWith(
+          // Désactivé = secondaire lisible (spec retours P4), idem partagé —
+          // résolution complète pour ne jamais écraser le charbon déclaré.
+          foregroundColor: WidgetStateProperty.resolveWith(
+            (states) => states.contains(WidgetState.disabled)
+                ? tokens.textSecondary
+                : tokens.backgroundDeep,
+          ),
+        ),
         icon: SFIcon(playing ? ControlIcons.pause : ControlIcons.play),
       ),
     );
