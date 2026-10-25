@@ -48,4 +48,16 @@ abstract final class ControlIcons {
 
   /// Poignée de déplacement d'un titre de playlist (glisser-déposer).
   static const dragHandle = SFIcons.sf_line_3_horizontal_decrease;
+
+  /// Fenêtre : réduire dans la barre des tâches.
+  static const windowMinimize = SFIcons.sf_minus;
+
+  /// Fenêtre : agrandir.
+  static const windowMaximize = SFIcons.sf_square;
+
+  /// Fenêtre : restaurer la taille précédente.
+  static const windowRestore = SFIcons.sf_arrow_down_right_and_arrow_up_left;
+
+  /// Fenêtre : fermer.
+  static const windowClose = SFIcons.sf_xmark;
 }

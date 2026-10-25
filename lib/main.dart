@@ -4,6 +4,8 @@ import 'package:flutter/services.dart';
 import 'package:anymusic/app/composition.dart';
 import 'package:anymusic/app/router.dart';
 import 'package:anymusic/app/splash_gate.dart';
+import 'package:anymusic/app/window/window_ops.dart';
+import 'package:anymusic/app/window/window_title_bar.dart';
 import 'package:anymusic/core/theme/anymusic_theme.dart';
 import 'package:anymusic/data/audio/media_kit_playback_engine.dart';
 import 'package:anymusic/data/local/app_database.dart';
@@ -25,6 +27,7 @@ import 'package:go_router/go_router.dart';
 import 'package:http/http.dart' as http;
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import 'package:path_provider/path_provider.dart';
+import 'package:window_manager/window_manager.dart';
 
 /// Point d'entrée : composition des dépendances + scope de providers +
 /// routeur unique + thème Liquid Glass.
@@ -90,47 +93,55 @@ Future<void> main() async {
     ),
   );
   final navigatorKey = GlobalKey<NavigatorState>();
-  runApp(
-    LiquidGlassWidgets.wrap(
-      adaptiveQuality: true,
-      respectSystemAccessibility: true,
-      brightnessResolver: Theme.maybeBrightnessOf,
-      theme: buildAnymusicGlassTheme(),
-      child: ProviderScope(
-        overrides: [
-          searchRepositoryProvider.overrideWith((ref) {
-            ref.onDispose(httpClient.close);
-            return ListenFreeMusicCatalogRepository(apiClient);
-          }),
-          ...downloads.overrides,
-          ...playlists.overrides,
-          ...buildSyncOverrides(
-            playlistRepo: playlists.playlists,
-            downloadRepo: downloads.downloads,
-          ),
-          playbackEngineProvider.overrideWith((ref) {
-            final engine = MediaKitPlaybackEngine();
-            ref.onDispose(engine.dispose);
-            return engine;
-          }),
-          // Pont média système (SMTC Windows / MediaSession Android) :
-          // effet de bord best-effort, jamais une condition de lecture.
-          mediaSessionPortProvider.overrideWith(
-            (ref) => FlutterMediaSessionPort(),
-          ),
-        ],
-        child: AutoDownloadListener(
-          // Toasts de téléchargement (refonte T8) : le listener vit au-dessus
-          // du MaterialApp et sert ses toasts par l'Overlay du Navigator
-          // racine — une seule clé, créée une fois pour toute la vie de l'app.
-          child: DownloadToastListener(
-            navigatorKey: navigatorKey,
-            child: SyncInitializer(
-              child: MediaSessionListener(
-                child: AnymusicApp(
-                  showSplash: true,
-                  navigatorKey: navigatorKey,
-                ),
+
+  // Arbre commun aux deux chemins de lancement ; le chemin Windows ajoute
+  // la couture de fenêtre réelle et pose la barre de titre au-dessus du
+  // routeur.
+  Widget appTree({required bool withWindowTitleBar}) => LiquidGlassWidgets.wrap(
+    adaptiveQuality: true,
+    respectSystemAccessibility: true,
+    brightnessResolver: Theme.maybeBrightnessOf,
+    theme: buildAnymusicGlassTheme(),
+    child: ProviderScope(
+      overrides: [
+        searchRepositoryProvider.overrideWith((ref) {
+          ref.onDispose(httpClient.close);
+          return ListenFreeMusicCatalogRepository(apiClient);
+        }),
+        ...downloads.overrides,
+        ...playlists.overrides,
+        ...buildSyncOverrides(
+          playlistRepo: playlists.playlists,
+          downloadRepo: downloads.downloads,
+        ),
+        playbackEngineProvider.overrideWith((ref) {
+          final engine = MediaKitPlaybackEngine();
+          ref.onDispose(engine.dispose);
+          return engine;
+        }),
+        // Pont média système (SMTC Windows / MediaSession Android) :
+        // effet de bord best-effort, jamais une condition de lecture.
+        mediaSessionPortProvider.overrideWith(
+          (ref) => FlutterMediaSessionPort(),
+        ),
+        // Couture de fenêtre (retour 2026-10-25) : lisible uniquement
+        // quand la barre est posée — ailleurs le provider par défaut qui
+        // jette tient la porte, et rien ne lit la barre.
+        if (withWindowTitleBar)
+          windowOpsProvider.overrideWithValue(WindowManagerOps()),
+      ],
+      child: AutoDownloadListener(
+        // Toasts de téléchargement (refonte T8) : le listener vit au-dessus
+        // du MaterialApp et sert ses toasts par l'Overlay du Navigator
+        // racine — une seule clé, créée une fois pour toute la vie de l'app.
+        child: DownloadToastListener(
+          navigatorKey: navigatorKey,
+          child: SyncInitializer(
+            child: MediaSessionListener(
+              child: AnymusicApp(
+                showSplash: true,
+                navigatorKey: navigatorKey,
+                withWindowTitleBar: withWindowTitleBar,
               ),
             ),
           ),
@@ -138,6 +149,25 @@ Future<void> main() async {
       ),
     ),
   );
+
+  if (Platform.isWindows) {
+    // Barre de titre système masquée (retour 2026-10-25, P6) : la fenêtre
+    // doit être prête AVANT le premier frame, sinon la barre native
+    // clignote puis disparaît. `withWindowTitleBar: true` pose la barre en
+    // verre et injecte `WindowManagerOps`.
+    await windowManager.ensureInitialized();
+    await windowManager.waitUntilReadyToShow(
+      const WindowOptions(
+        titleBarStyle: TitleBarStyle.hidden,
+        title: 'AnyMusic',
+        center: true,
+      ),
+      () => runApp(appTree(withWindowTitleBar: true)),
+    );
+  } else {
+    // Chemin inchangé pour toutes les autres plateformes.
+    runApp(appTree(withWindowTitleBar: false));
+  }
 }
 
 /// Dossier de stockage de l'application : fichiers téléchargés
@@ -226,6 +256,7 @@ class AnymusicApp extends StatefulWidget {
     this.initialLocation,
     this.showSplash = false,
     this.navigatorKey,
+    this.withWindowTitleBar = false,
   });
 
   /// Chemin de départ du routeur ; `'/'` = accueil. Sert surtout aux tests
@@ -239,6 +270,12 @@ class AnymusicApp extends StatefulWidget {
   /// de téléchargement). Nulle en test — alors aucune toast racine n'est
   /// affichée, et le `Navigator` reste le sien.
   final GlobalKey<NavigatorState>? navigatorKey;
+
+  /// Barre de titre Windows au-dessus du routeur (retour 2026-10-25, P6).
+  /// Posée UNIQUEMENT par le gate `Platform.isWindows` de `main()` ;
+  /// `false` partout ailleurs — les tests montent l'app sans la barre, et
+  /// le provider `windowOpsProvider` qui jette n'est alors jamais lu.
+  final bool withWindowTitleBar;
 
   @override
   State<AnymusicApp> createState() => _AnymusicAppState();
@@ -268,13 +305,35 @@ class _AnymusicAppState extends State<AnymusicApp> {
       // Exigence de `liquid_glass_widgets` sous MaterialApp : l'app doit
       // fournir un `Material(type: transparency)` — un `Scaffold` opaque
       // ferait planter le rendu du verre au-dessus du fond. Ce Material
-      // n'est interposé qu'ici (aucun écran n'y touche). En production
-      // (`showSplash`), le SplashGate prend place au-dessus du contenu
-      // routé : jetons + MediaQuery y lisibles (cf. doc de classe).
-      builder: (context, child) => Material(
-        type: MaterialType.transparency,
-        child: widget.showSplash ? SplashGate(child: child!) : child,
-      ),
+      // n'est interposé qu'ici, au-dessus de TOUT — barre de titre
+      // comprise : ses `IconButton` ont besoin de ce Material (un InkWell
+      // sans Material plante au rendu). En production (`showSplash`), le
+      // SplashGate prend place au-dessus du contenu routé.
+      builder: (context, child) {
+        if (!widget.withWindowTitleBar) {
+          // Chemin de toutes les plateformes et des tests : inchangé.
+          return Material(
+            type: MaterialType.transparency,
+            child: widget.showSplash ? SplashGate(child: child!) : child,
+          );
+        }
+        // Chemin Windows : la barre de titre coiffe le routeur, le contenu
+        // routé occupe le reste (`Expanded`) — hauteur souple de barre,
+        // aucun débordement.
+        final content = widget.showSplash && child != null
+            ? SplashGate(child: child)
+            : child ?? const SizedBox.shrink();
+        return Material(
+          type: MaterialType.transparency,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const WindowTitleBar(),
+              Expanded(child: content),
+            ],
+          ),
+        );
+      },
     );
   }
 }

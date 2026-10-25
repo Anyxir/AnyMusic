@@ -21,7 +21,9 @@ import 'package:flutter_test/flutter_test.dart';
 /// refonte Liquid Glass 2026-10-20 : `liquid_glass_widgets` et
 /// `path_provider` + vague 2026-10-23 : pont média système
 /// `flutter_media_session` et SF Symbols `flutter_sficon`, approuvés par le
-/// commanditaire). Toute autre clé fait échouer la garde.
+/// commanditaire). Toute autre clé fait échouer la garde. Vague 3
+/// (retours 2026-10-25, tâche 5) : `window_manager` (barre de titre
+/// Windows personnalisée, MIT) approuvé par le commanditaire.
 const List<String> _allowlistedDependencies = [
   'cupertino_icons',
   'dio',
@@ -39,6 +41,7 @@ const List<String> _allowlistedDependencies = [
   'path_provider',
   'shared_preferences',
   'uuid',
+  'window_manager',
 ];
 
 /// Seules les dépendances de développement autorisées (`integration_test` :
@@ -84,6 +87,16 @@ const Map<String, String> _approvedGlassDependencies = {
 const Map<String, String> _approvedWave2Dependencies = {
   'flutter_media_session': '^3.0.9',
   'flutter_sficon': '^1.3.0',
+};
+
+/// Dépendances de la vague des retours 2026-10-25 approuvées par le
+/// commanditaire : `window_manager` (barre de titre Windows personnalisée,
+/// P6 — arbre `[flutter path screen_retriever]`, sans `win32`, sans réseau
+/// ni télémétrie, licence MIT, audit ACCEPT au ledger de la tâche 5). La
+/// version réellement résolue est tenue par `pubspec.lock` committé :
+/// aujourd'hui `window_manager` se résout en 0.5.2.
+const Map<String, String> _approvedRetoursWaveDependencies = {
+  'window_manager': '^0.5.2',
 };
 
 /// Dépendances audio retirées du pubspec par le commanditaire (Phase D,
@@ -170,6 +183,15 @@ void main() {
         );
       }
       for (final entry in _approvedWave2Dependencies.entries) {
+        expect(
+          dependencies[entry.key],
+          entry.value,
+          reason:
+              "pubspec.yaml doit déclarer ${entry.key}: ${entry.value} "
+              "(cadrage exact approuvé, aucune autre version)",
+        );
+      }
+      for (final entry in _approvedRetoursWaveDependencies.entries) {
         expect(
           dependencies[entry.key],
           entry.value,
