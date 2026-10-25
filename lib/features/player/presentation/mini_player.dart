@@ -228,12 +228,18 @@ class _MiniPlayerBar extends ConsumerWidget {
                           ),
                         ),
                       ),
-                      // Layout 2 lignes : le transport vit sur la même ligne
-                      // que les métadonnées, à droite.
+                      // Layout 2 lignes : transport au centre geometrique de
+                      // la barre (retour 2026-10-25) — les deux colonnes flex
+                      // encadrent le groupe [transport] de part égale ; le
+                      // muet s'aligne en bout de colonne droite.
                       if (wide) ...[
-                        SizedBox(width: tokens.spaceSm),
                         controls,
-                        mute,
+                        Expanded(
+                          child: Align(
+                            alignment: Alignment.centerRight,
+                            child: mute,
+                          ),
+                        ),
                       ],
                     ],
                   ),
@@ -246,14 +252,26 @@ class _MiniPlayerBar extends ConsumerWidget {
                   tokens: tokens,
                 ),
                 // Layout 3 lignes (téléphone) : le transport a sa propre
-                // ligne sous la progression.
+                // ligne sous la progression — le muet rejoint le cluster
+                // centré (retour 2026-10-25 : le muet hors du `Center`
+                // décalait visuellement le groupe).
                 if (!wide)
                   SizedBox(
                     height: _transportRowHeight,
                     child: Row(
                       children: [
-                        Expanded(child: Center(child: controls)),
-                        mute,
+                        Expanded(
+                          child: Center(
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                controls,
+                                SizedBox(width: tokens.spaceSm),
+                                mute,
+                              ],
+                            ),
+                          ),
+                        ),
                       ],
                     ),
                   ),
@@ -371,98 +389,104 @@ class _ProgressSliderState extends State<_ProgressSlider> {
       slider: true,
       label: 'Progression de la lecture',
       value: announced,
-      child: Row(
-        children: [
-          // Les temps sont décoratifs : le nœud slider annonce déjà
-          // position et durée (jamais doublés au lecteur d'écran).
-          ExcludeSemantics(
-            child: Text(
-              formatClockDuration(shown),
-              key: const Key('mini-player-position'),
-              style: textTheme.labelSmall?.copyWith(
-                color: tokens.textSecondary,
+      child: Padding(
+        // Gouttière interne `spaceLg` (retour 2026-10-25, P3) : les temps
+        // ne frôlent plus le cadre du verre, la barre est naturellement
+        // centrée — la zone de geste garde ses 44 px de hauteur.
+        padding: EdgeInsets.symmetric(horizontal: tokens.spaceLg),
+        child: Row(
+          children: [
+            // Les temps sont décoratifs : le nœud slider annonce déjà
+            // position et durée (jamais doublés au lecteur d'écran).
+            ExcludeSemantics(
+              child: Text(
+                formatClockDuration(shown),
+                key: const Key('mini-player-position'),
+                style: textTheme.labelSmall?.copyWith(
+                  color: tokens.textSecondary,
+                ),
               ),
             ),
-          ),
-          Expanded(
-            child: LayoutBuilder(
-              builder: (context, constraints) {
-                final width = constraints.maxWidth;
-                return GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onTapDown: seekable
-                      ? (details) => _tapDown = details.localPosition
-                      : null,
-                  onTap: seekable
-                      ? () {
-                          final down = _tapDown;
-                          if (down != null) _commit(_at(down, width));
-                        }
-                      : null,
-                  onHorizontalDragStart: seekable
-                      ? (details) => setState(() {
-                          _finger = details.localPosition;
-                          _dragPosition = _at(details.localPosition, width);
-                        })
-                      : null,
-                  onHorizontalDragUpdate: seekable
-                      ? (details) => setState(() {
-                          _finger = details.localPosition;
-                          _dragPosition = _at(details.localPosition, width);
-                        })
-                      : null,
-                  onHorizontalDragEnd: seekable
-                      ? (_) {
-                          final finger = _finger;
-                          if (finger != null) _commit(_at(finger, width));
-                        }
-                      : null,
-                  child: SizedBox(
-                    key: const Key('mini-player-seek-zone'),
-                    height: _seekRowHeight,
-                    child: Stack(
-                      children: [
-                        Positioned(
-                          left: 0,
-                          right: 0,
-                          top: trackTop,
-                          height: _progressHeight,
-                          child: ColoredBox(color: tokens.surfaceSmoked),
-                        ),
-                        Positioned(
-                          left: 0,
-                          right: 0,
-                          top: trackTop,
-                          height: _progressHeight,
-                          child: Align(
-                            alignment: Alignment.centerLeft,
-                            child: FractionallySizedBox(
-                              widthFactor: fraction,
-                              heightFactor: 1,
-                              child: ColoredBox(
-                                key: const Key('mini-player-progress-fill'),
-                                color: tokens.goldAccent,
+            Expanded(
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  final width = constraints.maxWidth;
+                  return GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTapDown: seekable
+                        ? (details) => _tapDown = details.localPosition
+                        : null,
+                    onTap: seekable
+                        ? () {
+                            final down = _tapDown;
+                            if (down != null) _commit(_at(down, width));
+                          }
+                        : null,
+                    onHorizontalDragStart: seekable
+                        ? (details) => setState(() {
+                            _finger = details.localPosition;
+                            _dragPosition = _at(details.localPosition, width);
+                          })
+                        : null,
+                    onHorizontalDragUpdate: seekable
+                        ? (details) => setState(() {
+                            _finger = details.localPosition;
+                            _dragPosition = _at(details.localPosition, width);
+                          })
+                        : null,
+                    onHorizontalDragEnd: seekable
+                        ? (_) {
+                            final finger = _finger;
+                            if (finger != null) _commit(_at(finger, width));
+                          }
+                        : null,
+                    child: SizedBox(
+                      key: const Key('mini-player-seek-zone'),
+                      height: _seekRowHeight,
+                      child: Stack(
+                        children: [
+                          Positioned(
+                            left: 0,
+                            right: 0,
+                            top: trackTop,
+                            height: _progressHeight,
+                            child: ColoredBox(color: tokens.surfaceSmoked),
+                          ),
+                          Positioned(
+                            left: 0,
+                            right: 0,
+                            top: trackTop,
+                            height: _progressHeight,
+                            child: Align(
+                              alignment: Alignment.centerLeft,
+                              child: FractionallySizedBox(
+                                widthFactor: fraction,
+                                heightFactor: 1,
+                                child: ColoredBox(
+                                  key: const Key('mini-player-progress-fill'),
+                                  color: tokens.goldAccent,
+                                ),
                               ),
                             ),
                           ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
-                  ),
-                );
-              },
-            ),
-          ),
-          ExcludeSemantics(
-            child: Text(
-              duration == null ? '' : formatClockDuration(duration),
-              key: const Key('mini-player-duration'),
-              style: textTheme.labelSmall?.copyWith(
-                color: tokens.textSecondary,
+                  );
+                },
               ),
             ),
-          ),
-        ],
+            ExcludeSemantics(
+              child: Text(
+                duration == null ? '' : formatClockDuration(duration),
+                key: const Key('mini-player-duration'),
+                style: textTheme.labelSmall?.copyWith(
+                  color: tokens.textSecondary,
+                ),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -470,8 +494,9 @@ class _ProgressSliderState extends State<_ProgressSlider> {
 
 /// Groupe de transport du mini-lecteur (spec 2026-10-25, maquette) :
 /// [Mélange] [Précédente] [Lecture/Pause] [Suivante] [Répétition]. Partagé
-/// par les deux branches de mise en page : centré sur sa propre ligne en
-/// layout 3 lignes, aligné à droite de la ligne de métadonnées en 2 lignes.
+/// par les deux branches de mise en page : centré sur sa propre ligne avec le
+/// muet en 3 lignes, au centre géométrique de la barre en 2 lignes (retour
+/// 2026-10-25 : deux colonnes flex équivalentes encadrent le groupe).
 ///
 /// Même matière que le lecteur complet : [IconControlButton] (rôle `button`,
 /// libellé d'état explicite, cible 48 px, pastille d'accent or sur l'état

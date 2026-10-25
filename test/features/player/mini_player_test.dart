@@ -714,6 +714,100 @@ void main() {
     expect(t.takeException(), isNull, reason: 'aucun débordement à 360 px');
   });
 
+  uiTest('layout large : transport centre geometriquement sur la barre', (
+    t,
+  ) async {
+    // Retour utilisateur 2026-10-25 (P2) : en layout 2 lignes le transport
+    // était collé à droite de la ligne métadonnées — il doit occuper le
+    // centre exact de la barre (façon Spotify desktop), le muet restant à
+    // droite. Les deux colonnes flex équivalentes encadrent le transport.
+    t.view.physicalSize = const Size(800, 900);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    final engine = FakePlaybackEngine();
+    final resolver = FakeStreamResolver.resolving(kFakeStream);
+    await t.pumpWidget(_harness(engine, resolver));
+    await _startPlaying(t);
+
+    final bar = t.getRect(find.byKey(const Key('mini-player')));
+    final play = t.getRect(find.byKey(const Key('mini-player-play-toggle')));
+    final shuffle = t.getRect(find.byKey(const Key('mini-player-shuffle')));
+    final repeat = t.getRect(find.byKey(const Key('mini-player-repeat')));
+    final mute = t.getRect(find.byKey(const Key('mini-player-mute')));
+    expect(
+      (play.center.dx - bar.center.dx).abs(),
+      lessThan(1),
+      reason: 'lecture/pause au centre geometrique de la barre',
+    );
+    expect(shuffle.left, lessThan(play.left), reason: 'melange a gauche');
+    expect(
+      repeat.right,
+      greaterThan(play.right),
+      reason: 'repetition a droite',
+    );
+    expect(
+      mute.center.dx,
+      greaterThan(play.center.dx),
+      reason: 'muet a droite',
+    );
+    expect(t.takeException(), isNull);
+  });
+
+  uiTest('layout etroit : cluster transport+muet centre', (t) async {
+    // Retour utilisateur (P2) : en 3 lignes le muet, hors du groupe centré,
+    // décalait visuellement les contrôles — le cluster complet [transport,
+    // muet] doit être centré ensemble.
+    t.view.physicalSize = const Size(360, 800);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    final engine = FakePlaybackEngine();
+    final resolver = FakeStreamResolver.resolving(kFakeStream);
+    await t.pumpWidget(_harness(engine, resolver));
+    await _startPlaying(t);
+
+    final bar = t.getRect(find.byKey(const Key('mini-player')));
+    final shuffle = t.getRect(find.byKey(const Key('mini-player-shuffle')));
+    final mute = t.getRect(find.byKey(const Key('mini-player-mute')));
+    expect(
+      (((shuffle.left + mute.right) / 2) - bar.center.dx).abs(),
+      lessThan(1),
+      reason: 'centre du cluster [transport + muet] = centre de la barre',
+    );
+    expect(t.takeException(), isNull);
+  });
+
+  uiTest('timeline : temps insères de spaceLg du cadre du verre', (t) async {
+    // Retour utilisateur (P3) : la rangée [temps — barre — durée] occupait
+    // toute la largeur, les temps frôlaient le cadre — gouttière interne
+    // `spaceLg` de chaque côté (mesurée depuis le bord du conteneur, marge
+    // du verre comprise).
+    t.view.physicalSize = const Size(360, 800);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    final engine = FakePlaybackEngine();
+    final resolver = FakeStreamResolver.resolving(kFakeStream);
+    await t.pumpWidget(_harness(engine, resolver));
+    await _startPlaying(t);
+
+    final tokens = AnymusicTokens.of(
+      t.element(find.byKey(const Key('mini-player'))),
+    );
+    final bar = t.getRect(find.byKey(const Key('mini-player')));
+    final pos = t.getRect(find.byKey(const Key('mini-player-position')));
+    final dur = t.getRect(find.byKey(const Key('mini-player-duration')));
+    expect(
+      pos.left - bar.left,
+      greaterThanOrEqualTo(tokens.spaceMd + tokens.spaceLg - 0.1),
+      reason: 'temps ecoule a gouttiere spaceLg du cadre',
+    );
+    expect(
+      bar.right - dur.right,
+      greaterThanOrEqualTo(tokens.spaceMd + tokens.spaceLg - 0.1),
+      reason: 'duree a gouttiere spaceLg du cadre',
+    );
+    expect(t.takeException(), isNull);
+  });
+
   uiTest('adaptatif : hauteur annoncée = hauteur rendue à chaque largeur', (
     t,
   ) async {
