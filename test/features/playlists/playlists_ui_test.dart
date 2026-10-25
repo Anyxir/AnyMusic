@@ -659,8 +659,51 @@ void main() {
   });
 
   group('écran détail d une playlist', () {
+    uiTest('mini-lecteur : absent sans morceau, présent dès la lecture', (
+      t,
+    ) async {
+      // Le mini-lecteur doit suivre l'utilisateur SUR les écrans poussés
+      // (spec mini-lecteur 2026-10-25 : partout sauf /player) — il ne vit
+      // plus seulement dans la coquille des branches.
+      await t.pumpWidget(_harness(const PlaylistsScreen()));
+      await _flush(t);
+      await _seed(t, 'Route', const [kSongA, kSongB]);
+
+      await t.tap(find.text('Route'));
+      await t.pumpAndSettle();
+
+      expect(
+        find.byKey(const Key('mini-player')),
+        findsNothing,
+        reason: 'aucun morceau en lecture : pas de barre fantôme',
+      );
+
+      // Lancement de la lecture depuis la première tuile (pattern T7).
+      await t.tap(
+        find.descendant(
+          of: find.byType(PlaylistSongTile).first,
+          matching: find.byKey(const Key('song-tile')),
+        ),
+      );
+      await t.pumpAndSettle();
+
+      expect(
+        find.byKey(const Key('mini-player')),
+        findsOneWidget,
+        reason: 'le mini-lecteur est monté sur le détail de playlist',
+      );
+      expect(t.takeException(), isNull, reason: 'aucun débordement');
+    });
+
     uiTest('entrées : rangées SongTile, lecture par tuile et par bandeau, '
         'réordonnancement et retrait (≥ 44 px, sémantique)', (t) async {
+      // Le mini-lecteur chargé dès la lecture par tuile réduit la hauteur du
+      // corps d'autant (~76 px) : fenêtre 800×760 pour que les 3 rangées
+      // restent construites dans le cache du scrollable (à 600 px la 3e
+      // sortirait du cache, `ensureVisible` n'aurait plus rien à ramener).
+      t.view.physicalSize = const Size(800, 760);
+      t.view.devicePixelRatio = 1;
+      addTearDown(t.view.reset);
       await t.pumpWidget(_harness(const PlaylistsScreen()));
       await _flush(t);
       await _seed(t, 'Route', const [kSongA, kSongB, kSongC]);
@@ -717,7 +760,7 @@ void main() {
 
       // Réordonnancement : un déplacement ne change que d'un cran (jamais de
       // saut de rang) — deux crans pour porter le 3e en tête. La fenêtre de
-      // test (800×600) tasse la 3e rangée sous le pli du scrollable :
+      // test (800×760) tasse la 3e rangée sous le pli du scrollable :
       // `ensureVisible` la ramène à l'écran avant chaque appui.
       Finder upOn(int tileIndex) => find.descendant(
         of: find.byType(PlaylistSongTile).at(tileIndex),

@@ -15,6 +15,7 @@ import 'package:anymusic/core/errors/failures.dart';
 import 'package:anymusic/core/errors/result.dart';
 import 'package:anymusic/data/local/app_database.dart';
 import 'package:anymusic/data/local/connection.dart';
+import 'package:anymusic/domain/models/player_state.dart';
 import 'package:anymusic/domain/models/song.dart';
 import 'package:anymusic/domain/repositories/download_repository.dart';
 import 'package:anymusic/domain/repositories/music_catalog_repository.dart';
@@ -265,6 +266,42 @@ void main() {
     },
   );
 
+  artistUiTest(
+    'mini-lecteur : absent sans morceau, présent avec un morceau en lecture',
+    (t) async {
+      // Le mini-lecteur doit suivre l'utilisateur SUR les écrans poussés
+      // (spec mini-lecteur 2026-10-25 : partout sauf /player) — la fiche
+      // artiste est hors coquille, comme le détail de playlist.
+      final repo = _FakeCatalogRepository()
+        ..artistResults['a1'] = const Ok<ArtistDetail, Failure>(_kDetail);
+      await t.pumpWidget(_harness(repo));
+      await _flush(t);
+
+      expect(
+        find.byKey(const Key('mini-player')),
+        findsNothing,
+        reason: 'aucun morceau en lecture : pas de barre fantôme',
+      );
+
+      final container = _container(t, find.byType(ArtistScreen));
+      await container
+          .read(playerControllerProvider.notifier)
+          .playSong(_skyfall);
+      final engine = container.read(playbackEngineProvider);
+      engine as FakePlaybackEngine;
+      engine.emitProcessingState(PlaybackProcessingState.ready);
+      engine.emitPlaying(true);
+      await _flush(t);
+
+      expect(
+        find.byKey(const Key('mini-player')),
+        findsOneWidget,
+        reason: 'le mini-lecteur est monté sur la fiche artiste',
+      );
+      expect(t.takeException(), isNull, reason: 'aucun débordement');
+    },
+  );
+
   artistUiTest('image manquante : repli logo (jamais une case blanche)', (
     t,
   ) async {
@@ -471,9 +508,18 @@ void main() {
     'reduced motion : chargement statique, zéro animation en attente',
     (t) async {
       final repo = _FakeCatalogRepository();
+      // Le moteur est surchargé comme partout ailleurs : `ArtistScreen`
+      // observe l'état lecture (mini-lecteur) et le contrôleur lit son
+      // moteur dès sa construction — en production il est toujours monté
+      // (`main.dart`), un montage sans surcharge n'est pas représentatif.
+      final engine = FakePlaybackEngine();
+      addTearDown(engine.close);
       await t.pumpWidget(
         ProviderScope(
-          overrides: [searchRepositoryProvider.overrideWithValue(repo)],
+          overrides: [
+            searchRepositoryProvider.overrideWithValue(repo),
+            playbackEngineProvider.overrideWithValue(engine),
+          ],
           child: app(
             const MediaQuery(
               data: MediaQueryData(disableAnimations: true),

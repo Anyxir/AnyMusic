@@ -33,6 +33,7 @@ import 'package:anymusic/domain/models/song.dart';
 import 'package:anymusic/features/downloads/downloads_controller.dart';
 import 'package:anymusic/features/artist/artist_controller.dart';
 import 'package:anymusic/features/player/player_controller.dart';
+import 'package:anymusic/features/player/presentation/mini_player.dart';
 import 'package:anymusic/shared/widgets/app_logo.dart';
 import 'package:anymusic/shared/widgets/song_tile.dart';
 import 'package:anymusic/shared/widgets/state_view.dart';
@@ -60,6 +61,11 @@ class ArtistScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final detail = ref.watch(artistControllerProvider(artistId));
+    // Présence du mini-lecteur : suivi de l'état lecture (spec mini-lecteur
+    // 2026-10-25 — partout sauf /player ; sans morceau, pas de barre).
+    final hasMini = ref.watch(
+      playerControllerProvider.select((player) => player.song != null),
+    );
 
     // Écran de HAUT niveau : il porte son propre chrome en verre (refonte
     // T6, spec §3). `Material(transparency)` : ancêtre d'encrage des
@@ -90,12 +96,33 @@ class ArtistScreen extends ConsumerWidget {
         // annoncée avec `extendBody: false`) : l'encart `padding.top` de
         // MediaQuery est retiré pour que la `SafeArea` du corps n'ajoute
         // jamais le décalage une seconde fois (pattern du détail de playlist).
+        //
+        // Mini-lecteur présent : le corps s'arrête AU-DESSUS de la barre
+        // (pattern rail de la coquille — le mini vit en bas du corps, pas en
+        // `bottomBar` : sa hauteur dépend de la largeur, contrairement à un
+        // `PreferredSizeWidget`). Son inset bas est alors retiré ici, c'est
+        // le mini qui porte la marge de la zone système (sa `SafeArea`).
         body: MediaQuery.removePadding(
           context: context,
           removeTop: true,
-          child: SafeArea(
-            child: _Body(artistId: artistId, state: detail),
-          ),
+          child: hasMini
+              ? Column(
+                  children: [
+                    Expanded(
+                      child: MediaQuery.removePadding(
+                        context: context,
+                        removeBottom: true,
+                        child: SafeArea(
+                          child: _Body(artistId: artistId, state: detail),
+                        ),
+                      ),
+                    ),
+                    const SafeArea(top: false, child: MiniPlayer()),
+                  ],
+                )
+              : SafeArea(
+                  child: _Body(artistId: artistId, state: detail),
+                ),
         ),
       ),
     );
