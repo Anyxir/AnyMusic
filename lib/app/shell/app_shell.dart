@@ -118,8 +118,16 @@ class AppShell extends ConsumerWidget {
           ? null
           : _NarrowBottomBar(
               miniPlayer: bottomSlot,
+              // Hauteur annoncée = hauteur rendue, à la largeur de fenêtre
+              // exacte (le mini-lecteur lit la même contrainte dans son
+              // `LayoutBuilder` — test de mesure `mini_player_test.dart`).
+              // Fenêtre compacte (< 600 px) : toujours sous le seuil 640,
+              // donc layout 3 lignes.
               miniPlayerHeight: hasSong
-                  ? MiniPlayer.barHeight(AnymusicTokens.of(context))
+                  ? MiniPlayer.barHeight(
+                      AnymusicTokens.of(context),
+                      MediaQuery.sizeOf(context).width,
+                    )
                   : 0,
               selectedIndex: shell.currentIndex,
               onSelect: shell.goBranch,

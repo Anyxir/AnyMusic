@@ -17,7 +17,10 @@ import 'package:anymusic/features/player/player_controller.dart';
 import 'package:anymusic/features/player/presentation/mini_player.dart';
 import 'package:anymusic/features/player/presentation/player_screen.dart';
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
+// `hide RepeatMode` : le domaine porte le seul `RepeatMode` utile ici (celui
+// de Flutter concerne `RepeatingAnimationBuilder`, jamais monté dans ces
+// tests) — même convention que `player_screen.dart`.
+import 'package:flutter/material.dart' hide RepeatMode;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -50,6 +53,14 @@ const Song _song = Song(
   title: 'Skyfall',
   artists: ['Adele'],
   durationSeconds: 286,
+);
+
+/// Deuxième morceau pour les tests de file (suivante/précédente).
+const Song _songB = Song(
+  id: 'song-b',
+  title: 'Rolling in the Deep',
+  artists: ['Adele'],
+  durationSeconds: 220,
 );
 
 /// Mini-lecteur seul, sous le vrai thème AnyMusic. [anchored] : la barre est
@@ -166,14 +177,40 @@ void main() {
     await t.pump();
     await t.pump();
 
-    final bar = t.getSize(find.byKey(const Key('mini-player-progress')));
+    final bar = t.getSize(find.byKey(const Key('mini-player-seek-zone')));
     final filled = t.getSize(
       find.byKey(const Key('mini-player-progress-fill')),
     );
     expect(
       filled.width,
       moreOrLessEquals(bar.width / 2, epsilon: 2),
-      reason: '143 s sur 286 s = moitié de la barre',
+      reason: '143 s sur 286 s = moitié de la barre (zone de geste)',
+    );
+    expect(t.takeException(), isNull);
+  });
+
+  uiTest('barre : les deux temps sont affichés (position / total)', (t) async {
+    final engine = FakePlaybackEngine();
+    final resolver = FakeStreamResolver.resolving(kFakeStream);
+    await t.pumpWidget(_harness(engine, resolver));
+    await _startPlaying(t);
+
+    engine.emitPosition(const Duration(seconds: 143));
+    engine.emitDuration(const Duration(seconds: 286));
+    await t.pump();
+    await t.pump();
+
+    expect(find.byKey(const Key('mini-player-position')), findsOneWidget);
+    expect(
+      t.widget<Text>(find.byKey(const Key('mini-player-position'))).data,
+      '2:23',
+      reason: 'temps écoulé affiché',
+    );
+    expect(find.byKey(const Key('mini-player-duration')), findsOneWidget);
+    expect(
+      t.widget<Text>(find.byKey(const Key('mini-player-duration'))).data,
+      '4:46',
+      reason: 'temps total affiché',
     );
     expect(t.takeException(), isNull);
   });
@@ -197,6 +234,14 @@ void main() {
       reason:
           'la barre du mini-lecteur annonce la position et la durée '
           '(relecture T3 : le lecteur d’écran n’avait qu’un libellé statique)',
+    );
+    expect(
+      t
+          .widget<Semantics>(find.byKey(const Key('mini-player-progress')))
+          .properties
+          .slider,
+      isTrue,
+      reason: 'rôle slider : la barre se pilote au doigt (spec 2026-10-25)',
     );
     expect(t.takeException(), isNull);
   });
@@ -230,29 +275,102 @@ void main() {
           'durée inconnue : rien n’est annoncé, une durée fabriquée '
           'mentirait sur l’avancement',
     );
+
+    // Sans durée : aucun seek possible (tap sur la zone → aucun appel).
+    await t.tap(find.byKey(const Key('mini-player-seek-zone')));
+    await t.pump();
+    expect(
+      engine.seeks,
+      isEmpty,
+      reason: 'sans durée, la zone de seek est inerte',
+    );
     expect(t.takeException(), isNull);
   });
 
-  uiTest('aucun contrôle réservé au lecteur complet', (t) async {
+  uiTest('transport : présence des cinq commandes et du bouton muet', (
+    t,
+  ) async {
+    // Spec 2026-10-25 : le mini reprend le transport complet de la maquette
+    // (l'ancien contrat §8.2 « aucune commande fantôme » est abandonné).
     final engine = FakePlaybackEngine();
     final resolver = FakeStreamResolver.resolving(kFakeStream);
     await t.pumpWidget(_harness(engine, resolver));
     await _startPlaying(t);
 
-    expect(find.byType(Slider), findsNothing, reason: 'pas de seek glissé');
-    expect(findSfIcon(SFIcons.sf_backward_fill), findsNothing);
-    expect(findSfIcon(SFIcons.sf_forward_fill), findsNothing);
-    expect(findSfIcon(SFIcons.sf_repeat), findsNothing);
-    expect(findSfIcon(SFIcons.sf_shuffle), findsNothing);
-    expect(
-      find.byKey(const Key('player-seek-bar')),
-      findsNothing,
-      reason: 'la barre du lecteur complet n’est pas réutilisée',
-    );
+    for (final key in const [
+      'mini-player-shuffle',
+      'mini-player-previous',
+      'mini-player-play-toggle',
+      'mini-player-next',
+      'mini-player-repeat',
+      'mini-player-mute',
+    ]) {
+      expect(
+        find.byKey(Key(key)),
+        findsOneWidget,
+        reason: '$key présent dans le transport',
+      );
+    }
     expect(t.takeException(), isNull);
   });
 
-  uiTest('barre non interactive : aucun drag n’interrompt la lecture', (
+  uiTest('transport : mélange et répétition basculent état et affichage', (
+    t,
+  ) async {
+    final engine = FakePlaybackEngine();
+    final resolver = FakeStreamResolver.resolving(kFakeStream);
+    await t.pumpWidget(_harness(engine, resolver));
+    await _startPlaying(t);
+    final container = ProviderScope.containerOf(
+      t.element(find.byType(MiniPlayer)),
+    );
+    PlayerState state() => container.read(playerControllerProvider);
+
+    // Mélange : off → on → off, libellé d'état, pastille or.
+    expect(state().shuffle, isFalse);
+    expect(
+      t.getSemantics(find.byKey(const Key('mini-player-shuffle'))).label,
+      'Activer le mode aléatoire',
+    );
+    await t.tap(find.byKey(const Key('mini-player-shuffle')));
+    await t.pump();
+    expect(state().shuffle, isTrue, reason: 'le mélange s’allume');
+    expect(
+      t.getSemantics(find.byKey(const Key('mini-player-shuffle'))).label,
+      'Désactiver le mode aléatoire',
+      reason: 'libellé de l’état courant',
+    );
+    await t.tap(find.byKey(const Key('mini-player-shuffle')));
+    await t.pump();
+    expect(state().shuffle, isFalse);
+
+    // Répétition : off → liste (touche « répéter ») → morceau (touche « 1 »)
+    // → off.
+    expect(state().repeatMode, RepeatMode.off);
+    await t.tap(find.byKey(const Key('mini-player-repeat')));
+    await t.pump();
+    expect(state().repeatMode, RepeatMode.all);
+    expect(findSfIcon(SFIcons.sf_repeat), findsOneWidget);
+    await t.tap(find.byKey(const Key('mini-player-repeat')));
+    await t.pump();
+    expect(state().repeatMode, RepeatMode.one);
+    expect(
+      findSfIcon(SFIcons.sf_repeat_1),
+      findsOneWidget,
+      reason: 'la boucle sur le morceau change l’icône (« 1 »)',
+    );
+    expect(
+      t.getSemantics(find.byKey(const Key('mini-player-repeat'))).label,
+      'Répéter le morceau en cours',
+      reason: 'libellé d’état de la répétition',
+    );
+    await t.tap(find.byKey(const Key('mini-player-repeat')));
+    await t.pump();
+    expect(state().repeatMode, RepeatMode.off);
+    expect(t.takeException(), isNull);
+  });
+
+  uiTest('transport : le bouton muet coupe puis rétablit le son (moteur)', (
     t,
   ) async {
     final engine = FakePlaybackEngine();
@@ -260,13 +378,155 @@ void main() {
     await t.pumpWidget(_harness(engine, resolver));
     await _startPlaying(t);
 
-    await t.drag(
-      find.byKey(const Key('mini-player-progress')),
-      const Offset(80, 0),
+    expect(engine.mutedCalls, isEmpty, reason: 'son actif par défaut');
+    expect(
+      t.getSemantics(find.byKey(const Key('mini-player-mute'))).label,
+      'Couper le son',
     );
+    expect(findSfIcon(SFIcons.sf_speaker_wave_2_fill), findsOneWidget);
+
+    await t.tap(find.byKey(const Key('mini-player-mute')));
+    await t.pump();
+    expect(engine.mutedCalls, [true], reason: 'le moteur reçoit la coupure');
+    expect(
+      t.getSemantics(find.byKey(const Key('mini-player-mute'))).label,
+      'Rétablir le son',
+    );
+    expect(
+      findSfIcon(SFIcons.sf_speaker_slash_fill),
+      findsOneWidget,
+      reason: 'icône de coupure affichée',
+    );
+
+    await t.tap(find.byKey(const Key('mini-player-mute')));
+    await t.pump();
+    expect(engine.mutedCalls, [true, false]);
+    expect(t.takeException(), isNull);
+  });
+
+  uiTest('transport : suivante ouvre la piste suivante, précédente revient '
+      'au début (position > 3 s)', (t) async {
+    final engine = FakePlaybackEngine();
+    final resolver = FakeStreamResolver.resolving(kFakeStream);
+    await t.pumpWidget(_harness(engine, resolver));
+    final container = ProviderScope.containerOf(
+      t.element(find.byType(MiniPlayer)),
+    );
+    final notifier = container.read(playerControllerProvider.notifier);
+
+    await notifier.setQueue([_song, _songB], startIndex: 0);
+    engine.emitProcessingState(PlaybackProcessingState.ready);
+    engine.emitPlaying(true);
+    await t.pump();
+    expect(container.read(playerControllerProvider).song, _song);
+
+    await t.tap(find.byKey(const Key('mini-player-next')));
+    await t.pump();
+    await t.pump();
+    expect(
+      container.read(playerControllerProvider).song,
+      _songB,
+      reason: 'la suivante ouvre la seconde piste de la file',
+    );
+
+    // La piste B devient prête (événements du moteur, comme en production :
+    // sans `ready`, le contrôleur refuse tout seek pendant l'ouverture).
+    engine.emitProcessingState(PlaybackProcessingState.ready);
+    engine.emitPlaying(true);
+    engine.emitPosition(const Duration(seconds: 10));
+    await t.pump();
     await t.pump();
 
-    expect(engine.seeks, isEmpty, reason: 'aucun seek demandé au moteur');
+    // Position > 3 s : la précédente ramène au début (seek zéro), sans
+    // invention de piste.
+    await t.tap(find.byKey(const Key('mini-player-previous')));
+    await t.pump();
+    expect(
+      engine.seeks,
+      contains(Duration.zero),
+      reason: 'retour au début du morceau courant',
+    );
+    expect(t.takeException(), isNull);
+  });
+
+  uiTest('barre interactive : glisser prévisualise puis seek au relâchement', (
+    t,
+  ) async {
+    final engine = FakePlaybackEngine();
+    final resolver = FakeStreamResolver.resolving(kFakeStream);
+    await t.pumpWidget(_harness(engine, resolver));
+    await _startPlaying(t);
+
+    engine.emitPosition(const Duration(seconds: 143));
+    engine.emitDuration(const Duration(seconds: 286));
+    await t.pump();
+    await t.pump();
+
+    // La zone de geste : 44 px de haut au moins, largeur libre entre les
+    // temps — position et durée mesurées, jamais devinées.
+    final zone = t.getRect(find.byKey(const Key('mini-player-seek-zone')));
+    final targetDx = zone.center.dx - 120;
+    final gesture = await t.startGesture(Offset(targetDx, zone.center.dy));
+    await gesture.moveBy(const Offset(-20, 0));
+    await t.pump();
+
+    // Aperçu local pendant le geste : l'affichage suit le doigt, pas le
+    // moteur (2:23) — le seek n'est envoyé qu'au relâchement.
+    expect(
+      t.widget<Text>(find.byKey(const Key('mini-player-position'))).data,
+      isNot('2:23'),
+      reason: 'aperçu local pendant le glisser',
+    );
+    expect(
+      t.widget<Text>(find.byKey(const Key('mini-player-duration'))).data,
+      '4:46',
+      reason: 'le total reste affiché pendant le geste',
+    );
+    expect(
+      engine.seeks,
+      isEmpty,
+      reason: 'aucun seek pendant le geste (uniquement au relâchement)',
+    );
+
+    await gesture.up();
+    await t.pump();
+
+    expect(engine.seeks, hasLength(1), reason: 'un seul seek à la fin');
+    // Le doigt finit sa course à `targetDx − 20` (le moveBy) : c'est cette
+    // fraction relâchée qui est visée, pas la position de départ.
+    final expectedDx = targetDx - 20;
+    final expectedMs = ((expectedDx - zone.left) / zone.width * 286000).round();
+    expect(
+      engine.seeks.single.inMilliseconds,
+      moreOrLessEquals(expectedMs.toDouble(), epsilon: 2),
+      reason: 'le seek vise la fraction exacte relâchée',
+    );
+    expect(t.takeException(), isNull);
+  });
+
+  uiTest('barre interactive : appui → seek à la fraction touchée', (t) async {
+    final engine = FakePlaybackEngine();
+    final resolver = FakeStreamResolver.resolving(kFakeStream);
+    await t.pumpWidget(_harness(engine, resolver));
+    await _startPlaying(t);
+
+    engine.emitPosition(const Duration(seconds: 143));
+    engine.emitDuration(const Duration(seconds: 286));
+    await t.pump();
+    await t.pump();
+
+    final zone = t.getRect(find.byKey(const Key('mini-player-seek-zone')));
+    final tapDx = zone.right - 2;
+    await t.tapAt(Offset(tapDx, zone.center.dy));
+    await t.pump();
+
+    expect(engine.seeks, hasLength(1), reason: 'un seek par appui');
+    final expectedMs = ((tapDx - zone.left) / zone.width * 286000).round();
+    expect(
+      engine.seeks.single.inMilliseconds,
+      moreOrLessEquals(expectedMs.toDouble(), epsilon: 2),
+      reason: 'l’appui vise la fraction touchée',
+    );
     expect(t.takeException(), isNull);
   });
 
@@ -314,6 +574,24 @@ void main() {
       greaterThanOrEqualTo(44),
       reason: 'cible d’ouverture du lecteur complet',
     );
+    expect(
+      t.getSize(find.byKey(const Key('mini-player-seek-zone'))).height,
+      greaterThanOrEqualTo(44),
+      reason: 'zone de seek (appui et glisser)',
+    );
+    for (final key in const [
+      'mini-player-shuffle',
+      'mini-player-previous',
+      'mini-player-next',
+      'mini-player-repeat',
+      'mini-player-mute',
+    ]) {
+      expect(
+        t.getSize(find.byKey(Key(key))).shortestSide,
+        greaterThanOrEqualTo(44),
+        reason: 'cible ≥ 44 px pour $key',
+      );
+    }
     expect(t.takeException(), isNull);
   });
 
@@ -341,8 +619,8 @@ void main() {
     t,
   ) async {
     // `AppShell` réserve la hauteur du mini-lecteur dans la barre basse en
-    // verre via `MiniPlayer.barHeight(tokens)` : la mesure réelle au rendu
-    // DOIT égaler cette valeur, sinon le contenu passe sous la barre.
+    // verre via `MiniPlayer.barHeight(tokens, width)` : la mesure réelle au
+    // rendu DOIT égaler cette valeur, sinon le contenu passe sous la barre.
     // Barre montée comme dans la coquille (slot du `Column(min)` → hauteur
     // libre) : les contraintes tight de la racine de test écraseraient la
     // boîte à la hauteur de la surface, comme le ferait un montage hors slot.
@@ -354,10 +632,123 @@ void main() {
     final tokens = AnymusicTokens.of(
       t.element(find.byKey(const Key('mini-player'))),
     );
+    final width = t.view.physicalSize.width / t.view.devicePixelRatio;
     expect(
       t.getSize(find.byKey(const Key('mini-player'))).height,
-      MiniPlayer.barHeight(tokens),
+      MiniPlayer.barHeight(tokens, width),
       reason: 'hauteur annoncée à la coquille = hauteur au rendu',
+    );
+    expect(t.takeException(), isNull);
+  });
+
+  uiTest('adaptatif : ≥ 640 px = 2 lignes (transport sur la ligne de titre)', (
+    t,
+  ) async {
+    // Contrainte de largeur, jamais plateforme (spec 2026-10-25) : au-delà
+    // de 640 px, le transport tient sur la ligne de métadonnées — deux
+    // lignes au lieu de trois, moins de hauteur gâchée sur tablette/bureau.
+    t.view.physicalSize = const Size(800, 900);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    final engine = FakePlaybackEngine();
+    final resolver = FakeStreamResolver.resolving(kFakeStream);
+    await t.pumpWidget(_harness(engine, resolver));
+    await _startPlaying(t);
+
+    final seek = t.getRect(find.byKey(const Key('mini-player-seek-zone')));
+    final shuffle = t.getRect(find.byKey(const Key('mini-player-shuffle')));
+    expect(
+      shuffle.bottom <= seek.top,
+      isTrue,
+      reason: 'transport AU-DESSUS de la progression : layout 2 lignes',
+    );
+    for (final key in const [
+      'mini-player-shuffle',
+      'mini-player-previous',
+      'mini-player-play-toggle',
+      'mini-player-next',
+      'mini-player-repeat',
+      'mini-player-mute',
+    ]) {
+      expect(
+        find.byKey(Key(key)),
+        findsOneWidget,
+        reason: '$key présent en layout large',
+      );
+    }
+    expect(t.takeException(), isNull, reason: 'aucun débordement à 800 px');
+  });
+
+  uiTest('adaptatif : < 640 px = 3 lignes (transport sous la progression)', (
+    t,
+  ) async {
+    t.view.physicalSize = const Size(360, 800);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    final engine = FakePlaybackEngine();
+    final resolver = FakeStreamResolver.resolving(kFakeStream);
+    await t.pumpWidget(_harness(engine, resolver));
+    await _startPlaying(t);
+
+    final seek = t.getRect(find.byKey(const Key('mini-player-seek-zone')));
+    final shuffle = t.getRect(find.byKey(const Key('mini-player-shuffle')));
+    expect(
+      shuffle.top >= seek.bottom,
+      isTrue,
+      reason: 'transport SOUS la progression : layout 3 lignes (téléphone)',
+    );
+    for (final key in const [
+      'mini-player-shuffle',
+      'mini-player-previous',
+      'mini-player-play-toggle',
+      'mini-player-next',
+      'mini-player-repeat',
+      'mini-player-mute',
+    ]) {
+      expect(
+        find.byKey(Key(key)),
+        findsOneWidget,
+        reason: '$key présent en layout étroit',
+      );
+    }
+    expect(t.takeException(), isNull, reason: 'aucun débordement à 360 px');
+  });
+
+  uiTest('adaptatif : hauteur annoncée = hauteur rendue à chaque largeur', (
+    t,
+  ) async {
+    // La coquille annonce `barHeight(tokens, width)` avec la largeur de
+    // fenêtre : la mesure au rendu doit suivre EXACTEMENT, à gauche comme à
+    // droite du seuil 640 px (une hauteur figée passerait sous la barre).
+    final engine = FakePlaybackEngine();
+    final resolver = FakeStreamResolver.resolving(kFakeStream);
+    await t.pumpWidget(_harness(engine, resolver, anchored: true));
+    await _startPlaying(t);
+
+    final tokens = AnymusicTokens.of(
+      t.element(find.byKey(const Key('mini-player'))),
+    );
+    final wide = MiniPlayer.barHeight(tokens, 800);
+    expect(
+      t.getSize(find.byKey(const Key('mini-player'))).height,
+      wide,
+      reason: '800 px (≥ 640) : hauteur du layout 2 lignes',
+    );
+    expect(
+      MiniPlayer.barHeight(tokens, 639),
+      greaterThan(wide),
+      reason: 'sous le seuil : 3 lignes, donc plus haut',
+    );
+
+    // Redimensionnement sous le seuil : la hauteur suit la largeur.
+    t.view.physicalSize = const Size(639, 800);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    await t.pump();
+    expect(
+      t.getSize(find.byKey(const Key('mini-player'))).height,
+      MiniPlayer.barHeight(tokens, 639),
+      reason: '639 px : hauteur du layout 3 lignes au rendu',
     );
     expect(t.takeException(), isNull);
   });
@@ -387,6 +778,19 @@ void main() {
         greaterThanOrEqualTo(44),
         reason: 'cible d’ouverture ≥ 44 px sous Windows',
       );
+      for (final key in const [
+        'mini-player-shuffle',
+        'mini-player-previous',
+        'mini-player-next',
+        'mini-player-repeat',
+        'mini-player-mute',
+      ]) {
+        expect(
+          t.getSize(find.byKey(Key(key))).shortestSide,
+          greaterThanOrEqualTo(44),
+          reason: '$key ≥ 44 px sous Windows (densité compacte)',
+        );
+      }
       expect(t.takeException(), isNull);
     } finally {
       debugDefaultTargetPlatformOverride = null;

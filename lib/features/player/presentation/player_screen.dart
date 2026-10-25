@@ -34,6 +34,7 @@ import 'package:anymusic/features/playlists/playlists_controller.dart';
 import 'package:anymusic/shared/formats/clock_format.dart';
 import 'package:anymusic/shared/widgets/anymusic_background.dart';
 import 'package:anymusic/shared/widgets/app_logo.dart';
+import 'package:anymusic/shared/widgets/icon_control_button.dart';
 import 'package:anymusic/shared/widgets/song_cover.dart';
 import 'package:anymusic/shared/widgets/song_metadata_line.dart';
 import 'package:anymusic/shared/widgets/state_view.dart';
@@ -487,7 +488,7 @@ class _ControlRow extends StatelessWidget {
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
         // Repeat (gauche)
-        _IconControlButton(
+        IconControlButton(
           key: const Key('player-repeat'),
           icon: SFIcons.sf_repeat,
           active: isRepeating,
@@ -504,7 +505,7 @@ class _ControlRow extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             // Previous
-            _IconControlButton(
+            IconControlButton(
               key: const Key('player-previous'),
               icon: SFIcons.sf_backward_fill,
               active: true,
@@ -525,7 +526,7 @@ class _ControlRow extends StatelessWidget {
             ),
             SizedBox(width: tokens.spaceMd),
             // Next
-            _IconControlButton(
+            IconControlButton(
               key: const Key('player-next'),
               icon: SFIcons.sf_forward_fill,
               active: true,
@@ -539,7 +540,7 @@ class _ControlRow extends StatelessWidget {
           ],
         ),
         // Shuffle (droite)
-        _IconControlButton(
+        IconControlButton(
           key: const Key('player-shuffle'),
           icon: SFIcons.sf_shuffle,
           active: isShuffling,
@@ -552,46 +553,6 @@ class _ControlRow extends StatelessWidget {
           tokens: tokens,
         ),
       ],
-    );
-  }
-}
-
-/// Bouton de contrôle icône générique (Repeat, Shuffle, Prev, Next).
-class _IconControlButton extends StatelessWidget {
-  const _IconControlButton({
-    super.key,
-    required this.icon,
-    required this.active,
-    required this.activeColor,
-    required this.inactiveColor,
-    required this.onPressed,
-    required this.semanticsLabel,
-    required this.tokens,
-    this.iconSize = 20,
-  });
-
-  final IconData icon;
-  final bool active;
-  final Color activeColor;
-  final Color inactiveColor;
-  final VoidCallback? onPressed;
-  final String semanticsLabel;
-  final AnymusicTokens tokens;
-  final double iconSize;
-
-  @override
-  Widget build(BuildContext context) {
-    final color = active ? activeColor : inactiveColor;
-    return Semantics(
-      button: true,
-      label: semanticsLabel,
-      child: IconButton(
-        onPressed: onPressed,
-        iconSize: iconSize,
-        color: color,
-        style: IconButton.styleFrom(minimumSize: const Size(48, 48)),
-        icon: SFIcon(icon),
-      ),
     );
   }
 }
