@@ -123,7 +123,8 @@ Future<void> _exercise({
     expect(
       errors,
       isEmpty,
-      reason: 'aucun événement stream.error pendant toute l\'épreuve, '
+      reason:
+          'aucun événement stream.error pendant toute l\'épreuve, '
           'y compris à la fermeture (dispose() au teardown)',
     );
   });
@@ -157,7 +158,8 @@ Future<void> _exercise({
   expect(
     durationDelta <= const Duration(seconds: 5),
     isTrue,
-    reason: 'la durée lue (${observedDuration.inSeconds} s) doit être à '
+    reason:
+        'la durée lue (${observedDuration.inSeconds} s) doit être à '
         '+/- 5 s de la cible ${kExpectedDuration.inSeconds} s '
         '(morceau de preuve Skyfall, écart ${durationDelta.inMilliseconds} ms)',
   );
@@ -273,8 +275,9 @@ void main() {
       final resolved = await resolver.resolve(kProofSong);
       final stream = switch (resolved) {
         Ok(:final value) => value,
-        Err(:final failure) =>
-          fail('resolution reelle en echec: ${failure.code}'),
+        Err(:final failure) => fail(
+          'resolution reelle en echec: ${failure.code}',
+        ),
       };
       expect(
         stream.container,
