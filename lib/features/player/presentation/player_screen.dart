@@ -32,6 +32,7 @@ import 'package:anymusic/features/downloads/presentation/download_button.dart';
 import 'package:anymusic/features/player/player_controller.dart';
 import 'package:anymusic/features/playlists/playlists_controller.dart';
 import 'package:anymusic/shared/formats/clock_format.dart';
+import 'package:anymusic/shared/icons/control_icons.dart';
 import 'package:anymusic/shared/widgets/anymusic_background.dart';
 import 'package:anymusic/shared/widgets/app_logo.dart';
 import 'package:anymusic/shared/widgets/icon_control_button.dart';
@@ -490,7 +491,7 @@ class _ControlRow extends StatelessWidget {
         // Repeat (gauche)
         IconControlButton(
           key: const Key('player-repeat'),
-          icon: SFIcons.sf_repeat,
+          icon: ControlIcons.repeatAll,
           active: isRepeating,
           activeColor: tokens.goldAccent,
           inactiveColor: tokens.textSecondary,
@@ -507,7 +508,7 @@ class _ControlRow extends StatelessWidget {
             // Previous
             IconControlButton(
               key: const Key('player-previous'),
-              icon: SFIcons.sf_backward_fill,
+              icon: ControlIcons.previous,
               active: true,
               activeColor: tokens.textPrimary,
               inactiveColor: tokens.textSecondary,
@@ -528,7 +529,7 @@ class _ControlRow extends StatelessWidget {
             // Next
             IconControlButton(
               key: const Key('player-next'),
-              icon: SFIcons.sf_forward_fill,
+              icon: ControlIcons.next,
               active: true,
               activeColor: tokens.textPrimary,
               inactiveColor: tokens.textSecondary,
@@ -542,7 +543,7 @@ class _ControlRow extends StatelessWidget {
         // Shuffle (droite)
         IconControlButton(
           key: const Key('player-shuffle'),
-          icon: SFIcons.sf_shuffle,
+          icon: ControlIcons.shuffle,
           active: isShuffling,
           activeColor: tokens.goldAccent,
           inactiveColor: tokens.textSecondary,
@@ -596,7 +597,7 @@ class _PlayPauseButton extends StatelessWidget {
         // onPrimary (charbon) sur pastille primary (or) : contraste ~9:1.
         color: tokens.backgroundDeep,
         style: IconButton.styleFrom(minimumSize: const Size(48, 48)),
-        icon: SFIcon(playing ? SFIcons.sf_pause_fill : SFIcons.sf_play_fill),
+        icon: SFIcon(playing ? ControlIcons.pause : ControlIcons.play),
       ),
     );
   }

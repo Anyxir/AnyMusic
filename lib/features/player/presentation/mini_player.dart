@@ -40,6 +40,7 @@ import 'package:anymusic/domain/models/player_state.dart';
 import 'package:anymusic/domain/models/song.dart';
 import 'package:anymusic/features/player/player_controller.dart';
 import 'package:anymusic/shared/formats/clock_format.dart';
+import 'package:anymusic/shared/icons/control_icons.dart';
 import 'package:anymusic/shared/widgets/icon_control_button.dart';
 import 'package:anymusic/shared/widgets/song_cover.dart';
 // `hide RepeatMode` : le seul `RepeatMode` utile ici est celui du domaine
@@ -507,7 +508,7 @@ class _TransportControls extends StatelessWidget {
       children: [
         IconControlButton(
           key: const Key('mini-player-shuffle'),
-          icon: SFIcons.sf_shuffle,
+          icon: ControlIcons.shuffle,
           active: state.shuffle,
           activeColor: tokens.goldAccent,
           inactiveColor: tokens.textSecondary,
@@ -520,7 +521,7 @@ class _TransportControls extends StatelessWidget {
         SizedBox(width: tokens.spaceSm),
         IconControlButton(
           key: const Key('mini-player-previous'),
-          icon: SFIcons.sf_backward_fill,
+          icon: ControlIcons.previous,
           active: true,
           activeColor: tokens.textPrimary,
           inactiveColor: tokens.textSecondary,
@@ -539,7 +540,7 @@ class _TransportControls extends StatelessWidget {
         SizedBox(width: tokens.spaceSm),
         IconControlButton(
           key: const Key('mini-player-next'),
-          icon: SFIcons.sf_forward_fill,
+          icon: ControlIcons.next,
           active: true,
           activeColor: tokens.textPrimary,
           inactiveColor: tokens.textSecondary,
@@ -552,8 +553,8 @@ class _TransportControls extends StatelessWidget {
         IconControlButton(
           key: const Key('mini-player-repeat'),
           icon: repeatMode == RepeatMode.one
-              ? SFIcons.sf_repeat_1
-              : SFIcons.sf_repeat,
+              ? ControlIcons.repeatOne
+              : ControlIcons.repeatAll,
           active: repeatMode != RepeatMode.off,
           activeColor: tokens.goldAccent,
           inactiveColor: tokens.textSecondary,
@@ -591,9 +592,7 @@ class _MuteButton extends StatelessWidget {
   Widget build(BuildContext context) {
     return IconControlButton(
       key: const Key('mini-player-mute'),
-      icon: muted
-          ? SFIcons.sf_speaker_slash_fill
-          : SFIcons.sf_speaker_wave_2_fill,
+      icon: muted ? ControlIcons.volumeOff : ControlIcons.volumeOn,
       active: muted,
       activeColor: tokens.goldAccent,
       inactiveColor: tokens.textSecondary,
@@ -634,7 +633,7 @@ class _PlayPauseButton extends StatelessWidget {
         style: IconButton.styleFrom(
           minimumSize: const Size(_controlSide, _controlSide),
         ),
-        icon: SFIcon(playing ? SFIcons.sf_pause_fill : SFIcons.sf_play_fill),
+        icon: SFIcon(playing ? ControlIcons.pause : ControlIcons.play),
       ),
     );
   }
