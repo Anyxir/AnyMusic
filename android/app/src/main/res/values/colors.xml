@@ -1,7 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Couleurs d'identité (tâche 2, plan refonte Liquid Glass) : même charbon
-     profond que le fond de l'app (AppColors.neutral18, #101114). -->
+<!-- Couleurs d'identité (tâche 2, plan refonte Liquid Glass).
+     ic_launcher_background : TRANSPARENT — l'icône mobile n'a aucun fond
+     (fond de marque retiré, comme l'ICO Windows). -->
 <resources>
-    <color name="ic_launcher_background">#101114</color>
+    <color name="ic_launcher_background">#00000000</color>
     <color name="splash_background">#101114</color>
 </resources>

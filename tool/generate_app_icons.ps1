@@ -6,9 +6,8 @@
 # externe, uniquement System.Drawing :
 #
 #   - icones Android historiques  mipmap-{mdpi,hdpi,xhdpi,xxhdpi,xxxhdpi}/
-#     ic_launcher.png                48/72/96/144/192  (logo sur fond
-#     AppColors.neutral18 #101114 opaque : les coins transparents du logo
-#     laissent voir le fond, donc les coins sont traites proprement) ;
+#     ic_launcher.png                48/72/96/144/192  (logo SANS fond,
+#     coins transparents : l'icone mobile n'a aucun fond opaque) ;
 #   - foreground d'icone adaptative  mipmap-*/ic_launcher_foreground.png
 #     108/162/216/324/432          (logo redimensionne a 66% du canvas,
 #     centre, fond TRANSPARENT -- zone de sureillance iconographique OK) ;
@@ -19,7 +18,8 @@
 #
 # Idempotent : re-executer le script regenere exactement les memes fichiers.
 # Echoue avec un message clair si le logo manque, puis verifie ses propres
-# sorties (dimensions PNG relues au disque, structure byte-a-byte de l'ICO).
+# sorties (dimensions ET coin transparent relus au disque, structure
+# byte-a-byte de l'ICO).
 #requires -Version 5.1
 param(
     # Racine du depot (par defaut : un niveau au-dessus de tool/).
@@ -39,9 +39,6 @@ if (-not (Test-Path -LiteralPath $logoPath)) {
 }
 $source = New-Object System.Drawing.Bitmap($logoPath)
 Write-Output ("Logo source: {0} ({1}x{2})" -f $logoPath, $source.Width, $source.Height)
-
-# Fond d'identite : AppColors.neutral18 (#101114), lib/core/theme/app_colors.dart.
-$brandBackground = [System.Drawing.Color]::FromArgb(255, 0x10, 0x11, 0x14)
 
 # ----------------------------------------------------------------- sous-routines
 function Set-DrawingQuality {
@@ -144,7 +141,8 @@ function Write-Ico {
 
     $payloads = @()
     foreach ($size in $sizes) {
-        $bitmap = New-LogoBitmap -source $source -edge $size -backgroundColor $brandBackground
+        # Icônes Windows : logo sans fond (transparent), pas de backgroundColor
+        $bitmap = New-LogoBitmap -source $source -edge $size
         try {
             $stream = New-Object System.IO.MemoryStream
             try {
@@ -219,7 +217,7 @@ $written = @()
 
 foreach ($dpi in @('mdpi', 'hdpi', 'xhdpi', 'xxhdpi', 'xxxhdpi')) {
     $target = Join-Path $resRoot ("mipmap-$dpi\ic_launcher.png")
-    $bitmap = New-LogoBitmap -source $source -edge $legacyMap[$dpi] -backgroundColor $brandBackground
+    $bitmap = New-LogoBitmap -source $source -edge $legacyMap[$dpi]
     try { Save-Png -bitmap $bitmap -path $target } finally { $bitmap.Dispose() }
     $written += , @{ Path = $target; Expected = $legacyMap[$dpi] }
 }
@@ -246,12 +244,15 @@ foreach ($item in $written) {
     $reloaded = New-Object System.Drawing.Bitmap($item.Path)
     $actualW = $reloaded.Width
     $actualH = $reloaded.Height
+    # Transparence : l'icone mobile n'a JAMAIS de fond (coins alpha 0) --
+    # coin (0,0) relu au disque, preuve mesuree et pas deduite.
+    $cornerAlpha = $reloaded.GetPixel(0, 0).A
     $reloaded.Dispose()
-    $ok = ($actualW -eq $item.Expected) -and ($actualH -eq $item.Expected)
+    $ok = ($actualW -eq $item.Expected) -and ($actualH -eq $item.Expected) -and ($cornerAlpha -eq 0)
     if (-not $ok) { $pngChecksPassed = $false }
     $status = 'OK'
     if (-not $ok) { $status = 'ECHEC' }
-    Write-Output ("{0,-5} {1}x{2} (attendu {3}x{3})  {4}" -f $status, $actualW, $actualH, $item.Expected, $item.Path)
+    Write-Output ("{0,-5} {1}x{2} (attendu {3}x{3})  coin alpha={4} (attendu 0)  {5}" -f $status, $actualW, $actualH, $item.Expected, $cornerAlpha, $item.Path)
 }
 
 Write-Output ''
@@ -289,7 +290,7 @@ Assert-Ico ($previousEnd -eq $icoBytes.Length) ("fin de fichier : " + $icoBytes.
 Write-Output ("Fichier: {0} octets ; {1} entrees valides." -f $icoBytes.Length, $entryCount)
 
 if (-not $pngChecksPassed) {
-    throw 'generate_app_icons: au moins un PNG genere a une dimension inattendue.'
+    throw 'generate_app_icons: au moins un PNG genere a une dimension inattendue ou avec un coin opaque (fond non autorise).'
 }
 Write-Output ''
 Write-Output 'generate_app_icons: generation complete et verifiee.'

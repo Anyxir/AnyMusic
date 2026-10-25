@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Icône adaptative Android 8.0+ (tâche 2, plan refonte Liquid Glass).
-     Fond de marque #101114 (see colors.xml), logo à 66% en foreground
-     (mipmap/ic_launcher_foreground.png, 5 densités, généré par
-     tool/generate_app_icons.ps1). -->
+     Fond TRANSPARENT (ic_launcher_background, sans fond de marque), logo
+     à 66% en foreground (mipmap/ic_launcher_foreground.png, 5 densités,
+     généré par tool/generate_app_icons.ps1). -->
 <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
     <background android:drawable="@color/ic_launcher_background" />
     <foreground android:drawable="@mipmap/ic_launcher_foreground" />
