@@ -48,6 +48,7 @@ import 'package:anymusic/features/playlists/presentation/playlist_delete_confirm
 import 'package:anymusic/features/playlists/presentation/playlist_failure_banner.dart';
 import 'package:anymusic/features/playlists/presentation/playlist_messages.dart';
 import 'package:anymusic/features/playlists/presentation/playlist_name_dialog.dart';
+import 'package:anymusic/shared/icons/control_icons.dart';
 import 'package:anymusic/shared/widgets/song_tile.dart';
 import 'package:anymusic/shared/widgets/state_view.dart';
 import 'package:flutter/material.dart';
@@ -229,7 +230,14 @@ class PlaylistDetailScreen extends ConsumerWidget {
     return CustomScrollView(
       slivers: [
         SliverPadding(
-          padding: EdgeInsets.all(tokens.spaceMd),
+          // Le bas du bloc d'en-tête est porté par la liste réordonnable
+          // quand il y a des titres (une seule gouttière, jamais doublée).
+          padding: EdgeInsets.fromLTRB(
+            tokens.spaceMd,
+            tokens.spaceMd,
+            tokens.spaceMd,
+            songs.isEmpty ? tokens.spaceMd : 0,
+          ),
           sliver: SliverList.list(
             children: [
               // Échec publié (réordonnancement, retrait, lecture…) rendu ici :
@@ -359,18 +367,39 @@ class PlaylistDetailScreen extends ConsumerWidget {
                   message:
                       'Ajoutez des morceaux depuis le lecteur pour remplir '
                       'cette playlist.',
-                )
-              else
-                for (var position = 0; position < songs.length; position++)
-                  PlaylistSongTile(
-                    playlistId: playlistId,
-                    song: songs[position],
-                    position: position,
-                    total: songs.length,
-                  ),
+                ),
             ],
           ),
         ),
+        // Réordonnancement par poignée de glisser-déposer (retour
+        // 2026-10-25) : chaque titre est une tuile autonome avec sa poignée
+        // à gauche — la souris sur Windows, le doigt sur mobile, une seule
+        // mécanique à toutes les largeurs. `onReorderItem` reçoit les index
+        // déjà ajustés (pas de `±1` manuel) et la convention de la
+        // commande est celle du dépôt : `reorder(playlistId, from, to)`.
+        if (songs.isNotEmpty)
+          SliverPadding(
+            padding: EdgeInsets.fromLTRB(
+              tokens.spaceMd,
+              0,
+              tokens.spaceMd,
+              tokens.spaceMd,
+            ),
+            sliver: SliverReorderableList(
+              itemCount: songs.length,
+              onReorderItem: (from, to) =>
+                  notifier.reorder(playlistId, from, to),
+              itemBuilder: (context, position) => Padding(
+                key: ValueKey(songs[position].id),
+                padding: EdgeInsets.only(top: tokens.spaceMd),
+                child: PlaylistSongTile(
+                  playlistId: playlistId,
+                  song: songs[position],
+                  position: position,
+                ),
+              ),
+            ),
+          ),
       ],
     );
   }
@@ -473,15 +502,20 @@ class _QueueIndicator extends ConsumerWidget {
 
 /// Ligne d'une entrée de playlist : la [SongTile] du kit (métadonnées,
 /// pochette, artistes cliquables, téléchargement individuel), tap = lecture
-/// à la position, et une ligne d'actions dédiée (monter / descendre /
-/// retirer — cibles ≥ 44 px, sémantique « action + morceau »).
+/// à la position — et à gauche une **poignée de glisser-déposer** (retour
+/// 2026-10-25 : plus de flèches monter/descendre ; la poignée marche à la
+/// souris comme au doigt, toutes largeurs, cible 44 px, sémantique
+/// « Déplacer {titre} ») avec l'action « retirer » en bout de rangée.
+/// Quand la largeur tombe sous [_singleRowMinWidth], la tuile se replie
+/// sur deux rangées (la [SongTile] pleine largeur, puis les actions —
+/// poignée à gauche, retirer à droite) : décision par contrainte de
+/// largeur, jamais par plateforme, et jamais de débordement.
 class PlaylistSongTile extends ConsumerWidget {
   const PlaylistSongTile({
     super.key,
     required this.playlistId,
     required this.song,
     required this.position,
-    required this.total,
   });
 
   /// Playlist porteuse de l'entrée.
@@ -493,91 +527,86 @@ class PlaylistSongTile extends ConsumerWidget {
   /// Position 0-based dans la playlist.
   final int position;
 
-  /// Nombre d'entrées de la playlist.
-  final int total;
+  /// Seuil de la ligne unique, en largeur de contenu (après la marge du
+  /// [Card] et sa gouttière) : poignée (44 px jeton) + rangée [SongTile]
+  /// à sa largeur intrinsèque (≈ 255 px mesurée en rouge : couverture
+  /// 56 + durée + bouton « Télécharger », le titre est élastique) +
+  /// retrait (44 px jeton) = 343, arrondi à 360 pour la marge laissée à
+  /// la durée (« 99:59 » ≈ +12 px). Sous ce seuil, deux rangées ; au-
+  /// dessus, la ligne unique. Jamais de valeur de style ici : c'est une
+  /// borne de mise en page tirée des jetons ci-dessus.
+  static const double _singleRowMinWidth = 360;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final tokens = AnymusicTokens.of(context);
     final notifier = ref.read(playlistsControllerProvider.notifier);
-    final isFirst = position == 0;
-    final isLast = position == total - 1;
+
+    // Poignée de déplacement : source de glisser immédiate (souris et
+    // doigt), jamais une commande fantôme à tap. Toujours lisible —
+    // couleur déclarée, jamais le fantôme désactivé de Material.
+    final handle = ReorderableDragStartListener(
+      index: position,
+      child: Semantics(
+        key: const Key('song-drag-handle'),
+        button: true,
+        label: 'Déplacer ${song.title}',
+        child: IconButton(
+          tooltip: 'Glisser pour déplacer',
+          style: _iconButtonTargetStyle.copyWith(
+            foregroundColor: WidgetStatePropertyAll<Color>(
+              tokens.textSecondary,
+            ),
+          ),
+          onPressed: null,
+          icon: SFIcon(ControlIcons.dragHandle, color: tokens.textSecondary),
+        ),
+      ),
+    );
+    final tile = SongTile(
+      song: song,
+      showDownload: true,
+      onPlay: () => notifier.playPlaylist(playlistId, startIndex: position),
+    );
+    final remove = Semantics(
+      key: const Key('song-remove'),
+      button: true,
+      label: 'Retirer ${song.title}',
+      child: IconButton(
+        tooltip: 'Retirer de la playlist',
+        style: _iconButtonTargetStyle,
+        onPressed: () => notifier.removeSong(playlistId, song.id),
+        icon: SFIcon(SFIcons.sf_xmark, color: tokens.errorColor),
+      ),
+    );
 
     return Card(
       color: tokens.surfaceGlass,
       clipBehavior: Clip.antiAlias,
       child: Padding(
         padding: EdgeInsets.all(tokens.spaceSm),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            SongTile(
-              song: song,
-              showDownload: true,
-              onPlay: () =>
-                  notifier.playPlaylist(playlistId, startIndex: position),
-            ),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.end,
-              children: [
-                Semantics(
-                  key: const Key('song-up'),
-                  button: true,
-                  label: 'Monter ${song.title}',
-                  child: IconButton(
-                    tooltip: isFirst
-                        ? 'Déjà en tête de playlist'
-                        : 'Monter dans la playlist',
-                    style: _iconButtonTargetStyle,
-                    onPressed: isFirst
-                        ? null
-                        : () => notifier.reorder(
-                            playlistId,
-                            position,
-                            position - 1,
-                          ),
-                    icon: SFIcon(
-                      SFIcons.sf_chevron_up,
-                      color: tokens.textSecondary,
-                    ),
-                  ),
+        // Décision par contrainte : la ligne unique tient → une rangée ;
+        // sinon deux rangées (SongTile pleine largeur, actions dessous,
+        // poignée à gauche dans les deux cas).
+        child: LayoutBuilder(
+          builder: (context, constraints) =>
+              constraints.maxWidth >= _singleRowMinWidth
+              ? Row(
+                  crossAxisAlignment: CrossAxisAlignment.center,
+                  children: [
+                    handle,
+                    Expanded(child: tile),
+                    remove,
+                  ],
+                )
+              : Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    tile,
+                    Row(children: [handle, const Spacer(), remove]),
+                  ],
                 ),
-                Semantics(
-                  key: const Key('song-down'),
-                  button: true,
-                  label: 'Descendre ${song.title}',
-                  child: IconButton(
-                    tooltip: isLast
-                        ? 'Déjà en fin de playlist'
-                        : 'Descendre dans la playlist',
-                    style: _iconButtonTargetStyle,
-                    onPressed: isLast
-                        ? null
-                        : () => notifier.reorder(
-                            playlistId,
-                            position,
-                            position + 1,
-                          ),
-                    icon: SFIcon(
-                      SFIcons.sf_chevron_down,
-                      color: tokens.textSecondary,
-                    ),
-                  ),
-                ),
-                Semantics(
-                  key: const Key('song-remove'),
-                  button: true,
-                  label: 'Retirer ${song.title}',
-                  child: IconButton(
-                    tooltip: 'Retirer de la playlist',
-                    style: _iconButtonTargetStyle,
-                    onPressed: () => notifier.removeSong(playlistId, song.id),
-                    icon: SFIcon(SFIcons.sf_xmark, color: tokens.errorColor),
-                  ),
-                ),
-              ],
-            ),
-          ],
         ),
       ),
     );

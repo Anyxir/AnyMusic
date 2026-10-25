@@ -45,4 +45,7 @@ abstract final class ControlIcons {
 
   /// Piste suivante.
   static const next = SFIcons.sf_forward_fill;
+
+  /// Poignée de déplacement d'un titre de playlist (glisser-déposer).
+  static const dragHandle = SFIcons.sf_line_3_horizontal_decrease;
 }

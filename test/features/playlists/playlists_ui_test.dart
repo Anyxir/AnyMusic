@@ -722,8 +722,25 @@ void main() {
       expect(find.byType(PlaylistSongTile), findsNWidgets(3));
       expect(_titles(t), ['Skyfall', 'Rolling in the Deep', 'Chandelier']);
 
-      // Cibles et sémantique de chaque action de morceau (premier élément).
-      for (final key in const ['song-up', 'song-down', 'song-remove']) {
+      // Cibles et sémantique de chaque action de morceau (premier élément) :
+      // poignée de déplacement à gauche + retrait — plus aucune flèche
+      // monter/descendre (retour 2026-10-25, glisser-déposer partout).
+      expect(
+        find.byKey(const Key('song-up')),
+        findsNothing,
+        reason: 'les flèches monter ont été remplacées par la poignée',
+      );
+      expect(
+        find.byKey(const Key('song-down')),
+        findsNothing,
+        reason: 'les flèches descendre ont été remplacées par la poignée',
+      );
+      expect(
+        find.byKey(const Key('song-drag-handle')),
+        findsNWidgets(3),
+        reason: 'une poignée par titre',
+      );
+      for (final key in const ['song-drag-handle', 'song-remove']) {
         final target = find.byKey(Key(key)).first;
         expect(
           t.getSize(target).shortestSide,
@@ -736,6 +753,11 @@ void main() {
           reason: 'rôle button pour $key',
         );
       }
+      expect(
+        t.getSemantics(find.byKey(const Key('song-drag-handle')).first).label,
+        contains('Déplacer'),
+        reason: 'poignée nommée, jamais une icône nue',
+      );
       expect(
         t.getSemantics(find.byKey(const Key('song-remove')).first).label,
         contains('Retirer'),
@@ -758,29 +780,38 @@ void main() {
       expect(player.queue.map((s) => s.id), ['song-a', 'song-b', 'song-c']);
       expect(player.currentIndex, 1, reason: 'départ à la position touchée');
 
-      // Réordonnancement : un déplacement ne change que d'un cran (jamais de
-      // saut de rang) — deux crans pour porter le 3e en tête. La fenêtre de
-      // test (800×760) tasse la 3e rangée sous le pli du scrollable :
-      // `ensureVisible` la ramène à l'écran avant chaque appui.
-      Finder upOn(int tileIndex) => find.descendant(
+      // Réordonnancement par poignée de glisser-déposer (retour 2026-10-25) :
+      // un déplacement ne change que d'un cran (jamais de saut de rang) —
+      // deux crans pour porter le 3e en tête. La fenêtre de test (800×760)
+      // tasse la 3e rangée sous le pli du scrollable : `ensureVisible` la
+      // ramène à l'écran avant chaque glisser.
+      Finder handleOn(int tileIndex) => find.descendant(
         of: find.byType(PlaylistSongTile).at(tileIndex),
-        matching: find.byKey(const Key('song-up')),
+        matching: find.byKey(const Key('song-drag-handle')),
       );
+      // Distance de glisser = exactement une tuile : le framework calcule
+      // l'index d'insertion avec l'item encore en place, la fenêtre d'un
+      // cran est donc [0.5E ; E[ (E = tuile + gouttière haute) — au-delà,
+      // l'insertion retombe sur la position d'origine et le déplacement
+      // est ignoré.
+      final tileHeight = t.getSize(find.byType(PlaylistSongTile).first).height;
 
-      await t.ensureVisible(upOn(2).first);
+      await t.ensureVisible(handleOn(2));
       await t.pumpAndSettle();
-      await t.tap(upOn(2).first);
+      await t.drag(handleOn(2), Offset(0, -tileHeight));
       await _flush(t);
+      await t.pumpAndSettle();
       expect(_titles(t), [
         'Skyfall',
         'Chandelier',
         'Rolling in the Deep',
       ], reason: 'un cran : C passe de 3e à 2e, les autres ne bougent pas');
 
-      await t.ensureVisible(upOn(1).first);
+      await t.ensureVisible(handleOn(1));
       await t.pumpAndSettle();
-      await t.tap(upOn(1).first);
+      await t.drag(handleOn(1), Offset(0, -tileHeight));
       await _flush(t);
+      await t.pumpAndSettle();
       expect(_titles(t), [
         'Chandelier',
         'Skyfall',
@@ -802,6 +833,36 @@ void main() {
         'Skyfall',
         'Rolling in the Deep',
       ], reason: 'retrait re-densé, lu depuis le dépôt');
+      expect(t.takeException(), isNull);
+    });
+
+    uiTest('poignée : glisser vers le bas déplace d’un cran', (t) async {
+      // Contrat de glisser-déposer (retour 2026-10-25) côté descendant :
+      // la poignée du premier titre le porte d'une position, jamais plus.
+      t.view.physicalSize = const Size(800, 760);
+      t.view.devicePixelRatio = 1;
+      addTearDown(t.view.reset);
+      await t.pumpWidget(_harness(const PlaylistsScreen()));
+      await _flush(t);
+      await _seed(t, 'Route', const [kSongA, kSongB, kSongC]);
+      await t.tap(find.text('Route'));
+      await t.pumpAndSettle();
+
+      final handle = find.descendant(
+        of: find.byType(PlaylistSongTile).at(0),
+        matching: find.byKey(const Key('song-drag-handle')),
+      );
+      final tileHeight = t.getSize(find.byType(PlaylistSongTile).first).height;
+      await t.ensureVisible(handle);
+      await t.pumpAndSettle();
+      await t.drag(handle, Offset(0, tileHeight));
+      await _flush(t);
+      await t.pumpAndSettle();
+      expect(_titles(t), [
+        'Rolling in the Deep',
+        'Skyfall',
+        'Chandelier',
+      ], reason: 'vers le bas : un cran exact, jamais de saut de rang');
       expect(t.takeException(), isNull);
     });
 
@@ -868,7 +929,7 @@ void main() {
 
         await t.tap(find.text('Route'));
         await t.pumpAndSettle();
-        for (final key in const ['song-up', 'song-down', 'song-remove']) {
+        for (final key in const ['song-drag-handle', 'song-remove']) {
           expect(
             t.getSize(find.byKey(Key(key)).first).shortestSide,
             greaterThanOrEqualTo(44),
