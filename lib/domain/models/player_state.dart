@@ -106,6 +106,7 @@ class PlayerState {
     this.currentIndex,
     this.repeatMode = RepeatMode.off,
     this.shuffle = false,
+    this.muted = false,
   });
 
   /// Morceau en lecture ; `null` tant qu'aucun morceau n'a été choisi.
@@ -137,6 +138,10 @@ class PlayerState {
   /// concret, déterministe sous graine injectée).
   final bool shuffle;
 
+  /// Son coupé (bouton muet) — commande moteur [PlaybackEngine.setMuted],
+  /// défaut : le son passe.
+  final bool muted;
+
   /// Copie avec les champs donnés (les autres sont conservés).
   PlayerState copyWith({
     Song? song,
@@ -148,6 +153,7 @@ class PlayerState {
     int? currentIndex,
     RepeatMode? repeatMode,
     bool? shuffle,
+    bool? muted,
     bool clearDuration = false,
     bool clearFailure = false,
     bool clearCurrentIndex = false,
@@ -164,6 +170,7 @@ class PlayerState {
           : (currentIndex ?? this.currentIndex),
       repeatMode: repeatMode ?? this.repeatMode,
       shuffle: shuffle ?? this.shuffle,
+      muted: muted ?? this.muted,
     );
   }
 
@@ -179,7 +186,8 @@ class PlayerState {
       _listEquals(other.queue, queue) &&
       other.currentIndex == currentIndex &&
       other.repeatMode == repeatMode &&
-      other.shuffle == shuffle;
+      other.shuffle == shuffle &&
+      other.muted == muted;
 
   @override
   int get hashCode => Object.hash(
@@ -192,6 +200,7 @@ class PlayerState {
     currentIndex,
     repeatMode,
     shuffle,
+    muted,
   );
 
   @override
@@ -205,7 +214,8 @@ class PlayerState {
       'queue: ${queue.length} piste(s), '
       'currentIndex: $currentIndex, '
       'repeatMode: $repeatMode, '
-      'shuffle: $shuffle)';
+      'shuffle: $shuffle, '
+      'muted: $muted)';
 }
 
 /// Égalité de contenu pour les listes immuables (pas d'import Flutter ici —

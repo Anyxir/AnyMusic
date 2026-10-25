@@ -644,6 +644,21 @@ class PlayerNotifier extends Notifier<PlayerState> {
     }
   }
 
+  /// Coupe le son ou le rétablit (bouton muet). Même discipline que
+  /// [togglePlayPause] : l'état n'est publié qu'après succès moteur, un
+  /// rejet devient un échec typé.
+  Future<void> toggleMute() async {
+    final target = !state.muted;
+    try {
+      await _engine.setMuted(target);
+    } catch (error) {
+      _fail(error);
+      return;
+    }
+    if (!ref.mounted) return;
+    state = state.copyWith(muted: target);
+  }
+
   /// Publie l'état avec les champs donnés, en recalcule le statut.
   void _update({Duration? position, Duration? duration}) {
     if (!ref.mounted) return;

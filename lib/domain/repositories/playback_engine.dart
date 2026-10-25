@@ -57,6 +57,12 @@ abstract interface class PlaybackEngine {
   /// Positionne la lecture à [position] (bornée par le moteur).
   Future<void> seek(Duration position);
 
+  /// Couvre le son (`muted` à `true`) ou le rétablit (`false`).
+  ///
+  /// Commande bas niveau, sans politique : le maintien de l'état entre deux
+  /// pistes et son affichage reviennent au contrôleur, jamais au moteur.
+  Future<void> setMuted(bool muted);
+
   /// Libère les ressources natives. Idempotent.
   Future<void> dispose();
 }

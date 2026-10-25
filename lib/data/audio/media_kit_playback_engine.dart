@@ -166,6 +166,9 @@ class MediaKitPlaybackEngine implements PlaybackEngine {
   Future<void> seek(Duration position) => _player.seek(position);
 
   @override
+  Future<void> setMuted(bool muted) => _player.setVolume(muted ? 0 : 100);
+
+  @override
   Future<void> dispose() async {
     if (_disposed) return; // idempotent (contrat)
     _disposed = true;

@@ -540,6 +540,29 @@ void main() {
     expect(state.duration, const Duration(seconds: 200));
     expect(state.song, _songB);
   });
+
+  test('toggleMute : coupe puis rétablit — état et moteur alignés', () async {
+    final h = _harness(resolver: FakeStreamResolver.resolving(kFakeStream));
+    final notifier = h.container.read(playerControllerProvider.notifier);
+
+    // Défaut : le son passe, aucune commande envoyée au moteur.
+    expect(
+      h.container.read(playerControllerProvider).muted,
+      isFalse,
+      reason: 'par défaut le son est rétabli (muted = faux)',
+    );
+    expect(h.engine.mutedCalls, isEmpty);
+
+    await notifier.toggleMute();
+    expect(h.container.read(playerControllerProvider).muted, isTrue);
+    expect(h.engine.mutedCalls, [
+      true,
+    ], reason: 'le moteur reçoit bien la coupure (setMuted)');
+
+    await notifier.toggleMute();
+    expect(h.container.read(playerControllerProvider).muted, isFalse);
+    expect(h.engine.mutedCalls, [true, false]);
+  });
 }
 
 /// Résolveur dont la réponse est tenue par le test ([completeOk]).

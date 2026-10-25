@@ -33,6 +33,9 @@ class FakePlaybackEngine implements PlaybackEngine {
   /// Positions réellement demandées par [seek].
   final seeks = <Duration>[];
 
+  /// Valeurs réellement reçues par [setMuted], dans l'ordre d'appel.
+  final mutedCalls = <bool>[];
+
   /// Exceptions à lever à l'appel correspondant, pour simuler un moteur
   /// défaillant (course de démontage, démontage natif) : la commande rejette
   /// au lieu de s'exécuter.
@@ -95,6 +98,11 @@ class FakePlaybackEngine implements PlaybackEngine {
     final error = throwOnSeek;
     if (error != null) throw error;
     emitPosition(position);
+  }
+
+  @override
+  Future<void> setMuted(bool muted) async {
+    mutedCalls.add(muted);
   }
 
   @override
