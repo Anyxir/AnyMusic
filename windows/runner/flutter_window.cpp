@@ -1,8 +1,5 @@
 #include "flutter_window.h"
 
-#include <commctrl.h>
-#include <windowsx.h>
-
 #include <optional>
 
 #include "flutter/generated_plugin_registrant.h"
@@ -29,13 +26,6 @@ bool FlutterWindow::OnCreate() {
   }
   RegisterPlugins(flutter_controller_->engine());
   SetChildContent(flutter_controller_->view()->GetNativeWindow());
-
-  // Sous-classe la fenêtre enfant Flutter pour intercepter
-  // WM_NCHITTEST sur les bords (redimensionnement libre). Le parent
-  // ne reçoit jamais WM_NCHITTEST car la fenêtre enfant couvre tout
-  // le client (= fenêtre entière, WM_NCCALCSIZE → 0).
-  child_hwnd_ = flutter_controller_->view()->GetNativeWindow();
-  ::SetWindowSubclass(child_hwnd_, &FlutterWindow::ChildSubclassProc, 1, 0);
 
   // Canal « anymusic/window » : expose getWorkArea à Dart. La zone de
   // travail = écran moins barre des tâches — sans elle, agrandir
@@ -82,60 +72,11 @@ bool FlutterWindow::OnCreate() {
 }
 
 void FlutterWindow::OnDestroy() {
-  // Retire la sous-classe de la fenêtre enfant avant de détruire le
-  // contrôleur (évite un crash si Windows envoie des messages après).
-  if (child_hwnd_) {
-    ::RemoveWindowSubclass(child_hwnd_, &FlutterWindow::ChildSubclassProc, 1);
-    child_hwnd_ = nullptr;
-  }
-
   if (flutter_controller_) {
     flutter_controller_ = nullptr;
   }
 
   Win32Window::OnDestroy();
-}
-
-// Sous-classe de la fenêtre enfant Flutter : le parent ne reçoit
-// jamais WM_NCHITTEST (la fenêtre enfant couvre tout le client =
-// fenêtre entière), donc on intercepte le hit-test sur les bords
-// directement dans la fenêtre enfant (redimensionnement libre).
-//
-// WM_NCCALCSIZE → 0 dans l'enfant aussi : la fenêtre enfant a
-// WS_THICKFRAME par défaut, ce qui crée un cadre natif qui décale le
-// contenu Flutter et produit des bandes sombres (bug 2026-10-26).
-// WM_ERASEBKGND → 1 : Flutter peint chaque pixel, jamais d'effacement.
-LRESULT CALLBACK FlutterWindow::ChildSubclassProc(HWND window, UINT message,
-                                                    WPARAM wparam,
-                                                    LPARAM lparam,
-                                                    UINT_PTR subclass_id,
-                                                    DWORD_PTR ref_data) {
-  if (message == WM_NCCALCSIZE) {
-    return 0;
-  }
-  if (message == WM_ERASEBKGND) {
-    return 1;
-  }
-  if (message == WM_NCHITTEST) {
-    RECT wr;
-    ::GetWindowRect(window, &wr);
-    const int border = 8;
-    const int x = GET_X_LPARAM(lparam);
-    const int y = GET_Y_LPARAM(lparam);
-    const bool onLeft = x >= wr.left && x < wr.left + border;
-    const bool onRight = x <= wr.right && x > wr.right - border;
-    const bool onTop = y >= wr.top && y < wr.top + border;
-    const bool onBottom = y <= wr.bottom && y > wr.bottom - border;
-    if (onTop && onLeft) return HTTOPLEFT;
-    if (onTop && onRight) return HTTOPRIGHT;
-    if (onBottom && onLeft) return HTBOTTOMLEFT;
-    if (onBottom && onRight) return HTBOTTOMRIGHT;
-    if (onLeft) return HTLEFT;
-    if (onRight) return HTRIGHT;
-    if (onTop) return HTTOP;
-    if (onBottom) return HTBOTTOM;
-  }
-  return ::DefSubclassProc(window, message, wparam, lparam);
 }
 
 LRESULT
@@ -149,13 +90,22 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
   // lancement et couches fantômes après agrandir/restaurer (bug
   // 2026-10-26).
 
-  // Zone non-cliente nulle : le client = la fenêtre entière. Sans ce
-  // handler correct, chaque setBounds déclenche un WM_NCCALCSIZE qui
-  // recalcule et redessine le cadre natif pendant l'animation.
+  // Zone non-cliente réduite aux seules bordures de redimensionnement
+  // invisibles : le cadre natif Windows (WS_THICKFRAME) gère le
+  // redimensionnement nativement — aucun subclass nécessaire. La barre
+  // de titre native est supprimée (WS_CAPTION retiré à la création).
   if (message == WM_NCCALCSIZE) {
-    // wparam=TRUE → lparam = NCCALCSIZE_PARAMS, rgrc[0] = rect fenêtre
-    // proposé. On retourne 0 sans retrait : le rect client = rect
-    // fenêtre, aucune zone non-cliente.
+    if (wparam == TRUE) {
+      auto* params = reinterpret_cast<NCCALCSIZE_PARAMS*>(lparam);
+      // SM_CXFRAME + SM_CXPADDEDBORDER = largeur totale de la bordure
+      // de redimensionnement (8px sur Windows 10/11).
+      const int frame =
+          ::GetSystemMetrics(SM_CXFRAME) + ::GetSystemMetrics(SM_CXPADDEDBORDER);
+      params->rgrc[0].left += frame;
+      params->rgrc[0].top += frame;
+      params->rgrc[0].right -= frame;
+      params->rgrc[0].bottom -= frame;
+    }
     return 0;
   }
 
@@ -163,46 +113,6 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
   // fond (évite le flash blanc et les artefacts sur les bords).
   if (message == WM_ERASEBKGND) {
     return 1;
-  }
-
-  if (message == WM_NCHITTEST) {
-    // Bordures de redimensionnement : 8px invisibles sur les bords de la
-    // fenêtre. Le client occupe toute la fenêtre (WM_NCCALCSIZE → 0),
-    // donc on fait un hit-test manuel sur le rect fenêtre. La zone des
-    // 8px est bien en dehors de la barre de titre (y=Top+22 pour les
-    // boutons), aucun conflit.
-    RECT wr;
-    ::GetWindowRect(hwnd, &wr);
-    const int border = 8;
-    const int x = GET_X_LPARAM(lparam);
-    const int y = GET_Y_LPARAM(lparam);
-    const bool onLeft = x >= wr.left && x < wr.left + border;
-    const bool onRight = x <= wr.right && x > wr.right - border;
-    const bool onTop = y >= wr.top && y < wr.top + border;
-    const bool onBottom = y <= wr.bottom && y > wr.bottom - border;
-
-    if (onTop && onLeft) return HTTOPLEFT;
-    if (onTop && onRight) return HTTOPRIGHT;
-    if (onBottom && onLeft) return HTBOTTOMLEFT;
-    if (onBottom && onRight) return HTBOTTOMRIGHT;
-    if (onLeft) return HTLEFT;
-    if (onRight) return HTRIGHT;
-    if (onTop) return HTTOP;
-    if (onBottom) return HTBOTTOM;
-
-    LRESULT hit = DefWindowProc(hwnd, message, wparam, lparam);
-    switch (hit) {
-      case HTCLOSE:
-      case HTMINBUTTON:
-      case HTMAXBUTTON:
-      case HTCAPTION:
-      case HTSYSMENU:
-      case HTMENU:
-      case HTHELP:
-        return HTCLIENT;
-      default:
-        return hit;
-    }
   }
 
   if (flutter_controller_) {
