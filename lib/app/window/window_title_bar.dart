@@ -16,6 +16,10 @@
 ///   (jamais d'icône nue). **Aucun `tooltip`** : `Tooltip` exige un
 ///   ancêtre `Overlay`, absent ici (barre au-dessus du routeur) — il
 ///   cassait les boutons (retour 2026-10-26) ;
+/// - animations (retour 2026-10-26) : **fermer** et **réduire** déclenchent
+///   un fondu Flutter (`windowAnimatingProvider`) avant l'opération réelle ;
+///   **agrandir/restaurer** anime les dimensions de la fenêtre
+///   (`windowAnimationFrames`) ;
 /// - survol : **fond or** `goldAccent` + glyphe `backgroundDeep` ; fermer
 ///   garde sa pastille rouge `errorColor` (destructif = danger). Le glyphe
 ///   et le libellé restent les canaux non-couleur.
@@ -23,6 +27,8 @@
 /// Aucune valeur de style hors [AnymusicTokens] ; aucune dépendance à
 /// `window_manager` : la barre ne lit que `windowOpsProvider`.
 library;
+
+import 'dart:async';
 
 import 'package:anymusic/app/window/window_ops.dart';
 import 'package:anymusic/core/theme/app_tokens.dart';
@@ -84,7 +90,20 @@ class WindowTitleBar extends ConsumerWidget {
               key: const Key('window-minimize'),
               label: 'Réduire la fenêtre',
               icon: ControlIcons.windowMinimize,
-              onPressed: () => ops.minimize(),
+              onPressed: () {
+                // Réduction animée (retour 2026-10-26) : fondu Flutter
+                // puis minimisation. Jamais de `setBounds` — cela
+                // écraserait les limites de restauration de Windows.
+                if (ref.read(windowAnimatingProvider)) return;
+                ref.read(windowAnimatingProvider.notifier).startAnimating();
+                unawaited(
+                  Future<void>.delayed(tokens.durationBase).then((_) async {
+                    await ops.minimize();
+                    // La fenêtre restaurée doit être visible à nouveau.
+                    ref.read(windowAnimatingProvider.notifier).stopAnimating();
+                  }),
+                );
+              },
               tokens: tokens,
               sortIndex: 1,
             ),
@@ -118,7 +137,18 @@ class WindowTitleBar extends ConsumerWidget {
               key: const Key('window-close'),
               label: 'Fermer la fenêtre',
               icon: ControlIcons.windowClose,
-              onPressed: () => ops.close(),
+              onPressed: () {
+                // Garde anti-double-appui : la séquence est déjà lancée.
+                if (ref.read(windowAnimatingProvider)) return;
+                // Fermeture animée (retour 2026-10-26) : le fondu
+                // précède la fermeture réelle. L'écorce Windows regarde
+                // `windowAnimatingProvider` pour animer l'opacité.
+                ref.read(windowAnimatingProvider.notifier).startAnimating();
+                unawaited(
+                  Future<void>.delayed(tokens.durationBase)
+                      .then((_) => ops.close()),
+                );
+              },
               tokens: tokens,
               sortIndex: 3,
               danger: true,

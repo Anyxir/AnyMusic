@@ -7,6 +7,7 @@ import 'package:anymusic/app/splash_gate.dart';
 import 'package:anymusic/app/window/window_ops.dart';
 import 'package:anymusic/app/window/window_title_bar.dart';
 import 'package:anymusic/core/theme/anymusic_theme.dart';
+import 'package:anymusic/core/theme/app_tokens.dart';
 import 'package:anymusic/data/audio/media_kit_playback_engine.dart';
 import 'package:anymusic/data/local/app_database.dart';
 import 'package:anymusic/data/local/connection.dart';
@@ -319,21 +320,41 @@ class _AnymusicAppState extends State<AnymusicApp> {
         }
         // Chemin Windows : la barre de titre coiffe le routeur, le contenu
         // routé occupe le reste (`Expanded`) — hauteur souple de barre,
-        // aucun débordement.
+        // aucun débordement. Fondu de fermeture animé (retour 2026-10-26).
         final content = widget.showSplash && child != null
             ? SplashGate(child: child)
             : child ?? const SizedBox.shrink();
-        return Material(
-          type: MaterialType.transparency,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              const WindowTitleBar(),
-              Expanded(child: content),
-            ],
-          ),
-        );
+        return _WindowTitleFadeScaffold(content: content);
       },
+    );
+  }
+}
+
+/// Écorce Windows : barre de titre + contenu routé, avec fondu d'animation
+/// (retour 2026-10-26). Regarde [windowAnimatingProvider] pour animer
+/// l'opacité de 1 → 0 avant fermeture ou réduction.
+class _WindowTitleFadeScaffold extends ConsumerWidget {
+  const _WindowTitleFadeScaffold({required this.content});
+
+  final Widget? content;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final tokens = AnymusicTokens.of(context);
+    final isAnimating = ref.watch(windowAnimatingProvider);
+    return AnimatedOpacity(
+      opacity: isAnimating ? 0 : 1,
+      duration: tokens.durationBase,
+      child: Material(
+        type: MaterialType.transparency,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const WindowTitleBar(),
+            Expanded(child: content ?? const SizedBox.shrink()),
+          ],
+        ),
+      ),
     );
   }
 }

@@ -9,6 +9,7 @@ library;
 
 import 'dart:async';
 
+import 'package:flutter/animation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:window_manager/window_manager.dart';
 
@@ -63,6 +64,25 @@ final class WindowManagerOps with WindowListener implements WindowOps {
   @override
   Stream<bool> get maximizedChanged => _maximizedChanged.stream;
 
+  /// Verrou anti-reentrée : une animation en cours bloque les appels
+  /// suivants (évite les animations superposées).
+  bool _animating = false;
+
+  /// Anime les dimensions de la fenêtre de [from] vers [to] sur
+  /// [windowAnimationDuration], en appelant `setBounds` à chaque frame.
+  Future<void> _animateBounds(Rect from, Rect to) async {
+    const frameDuration = Duration(milliseconds: 16);
+    final totalFrames =
+        windowAnimationDuration.inMilliseconds ~/ frameDuration.inMilliseconds;
+    final frames = windowAnimationFrames(from, to, totalFrames);
+    for (var i = 0; i < frames.length; i++) {
+      await windowManager.setBounds(frames[i]);
+      if (i < frames.length - 1) {
+        await Future<void>.delayed(frameDuration);
+      }
+    }
+  }
+
   @override
   Future<void> close() => windowManager.close();
 
@@ -74,12 +94,22 @@ final class WindowManagerOps with WindowListener implements WindowOps {
 
   @override
   Future<void> toggleMaximize() async {
-    // `window_manager` n'expose pas de bascule : l'état cache sert aussi
-    // à décider sans aller-retour asynchrone.
-    if (_maximized) {
-      await windowManager.unmaximize();
-    } else {
-      await windowManager.maximize();
+    if (_animating) return;
+    _animating = true;
+    try {
+      final current = await windowManager.getBounds();
+      if (_maximized) {
+        await windowManager.unmaximize();
+      } else {
+        await windowManager.maximize();
+      }
+      final target = await windowManager.getBounds();
+      // Snap-back immédiat puis animation : la fenêtre est déjà dans le
+      // bon état natif, seule la géométrie suit en douceur.
+      await windowManager.setBounds(current);
+      await _animateBounds(current, target);
+    } finally {
+      _animating = false;
     }
   }
 
@@ -104,3 +134,45 @@ final windowOpsProvider = Provider<WindowOps>(
     'production Windows, faux en test)',
   ),
 );
+
+/// État d'animation de fenêtre : la barre le passe à `true` quand Fermer
+/// ou Réduire est enfoncé, l'écorce Windows le regarde pour animer le
+/// fondu avant l'opération réelle (retour 2026-10-26).
+///
+/// La réduction ne redimensionne **jamais** la fenêtre : `setBounds`
+/// écraserait les limites de restauration de Windows (la fenêtre se
+/// restaurerait en petit). Le fondu Flutter est le seul mécanisme.
+final windowAnimatingProvider = NotifierProvider<WindowAnimatingNotifier, bool>(
+  WindowAnimatingNotifier.new,
+);
+
+/// Notifier d'animation — `true` une fois la séquence lancée.
+class WindowAnimatingNotifier extends Notifier<bool> {
+  @override
+  bool build() => false;
+
+  /// Lance la séquence de fondu.
+  void startAnimating() => state = true;
+
+  /// Termine la séquence (après réduction — la fenêtre restaurée doit
+  /// être visible à nouveau).
+  void stopAnimating() => state = false;
+}
+
+/// Durée des animations de fenêtre (agrandir, restaurer, réduire) —
+/// alignée sur `durationBase` du design system.
+const windowAnimationDuration = Duration(milliseconds: 250);
+
+/// Génère les rectangles d'une animation de dimension : [frames]
+/// interpolations entre [from] et [to] avec une courbe ease-out cubic.
+///
+/// La dernière frame est exactement [to] ; la première est déjà en
+/// mouvement (pas de pause au départ). Séparé de l'appel plateforme pour
+/// être testé sans fenêtre réelle.
+List<Rect> windowAnimationFrames(Rect from, Rect to, int frames) {
+  return List.generate(frames, (i) {
+    final t = (i + 1) / frames;
+    final eased = Curves.easeOutCubic.transform(t);
+    return Rect.lerp(from, to, eased)!;
+  });
+}

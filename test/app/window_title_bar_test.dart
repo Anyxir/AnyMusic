@@ -157,6 +157,11 @@ void main() {
       await t.tap(find.byKey(const Key('window-minimize')));
       await t.pump();
 
+      // La réduction est animée : le fondu précède l'appel réel.
+      expect(ops.calls, isEmpty, reason: 'la réduction attend la fin du fondu');
+
+      await t.pump(const Duration(milliseconds: 300));
+
       expect(ops.calls, ['minimize']);
     });
 
@@ -197,6 +202,11 @@ void main() {
       await t.tap(find.byKey(const Key('window-close')));
       await t.pump();
 
+      // La fermeture est animée : le fondu précède l'appel réel.
+      expect(ops.calls, isEmpty, reason: 'la fermeture attend la fin du fondu');
+
+      await t.pump(const Duration(milliseconds: 300));
+
       expect(ops.calls, ['close']);
     });
 
@@ -219,6 +229,8 @@ void main() {
 
       await t.tap(find.byKey(const Key('window-minimize')));
       await t.pump();
+      // La réduction est animée : le fondu précède l'appel réel.
+      await t.pump(const Duration(milliseconds: 300));
       expect(ops.calls, ['minimize'], reason: 'reduire repond sans Overlay');
 
       await t.tap(find.byKey(const Key('window-maximize')));
@@ -230,6 +242,8 @@ void main() {
 
       await t.tap(find.byKey(const Key('window-close')));
       await t.pump();
+      // La fermeture est animée : le fondu précède l'appel réel.
+      await t.pump(const Duration(milliseconds: 300));
       expect(ops.calls, [
         'minimize',
         'toggleMaximize',
@@ -279,6 +293,59 @@ void main() {
 
       expect(find.byType(WindowTitleBar), findsNothing);
       expect(t.takeException(), isNull);
+    });
+  });
+
+  group('animation de dimension', () {
+    test('nombre de frames et bornes', () {
+      final from = Rect.fromLTWH(0, 0, 100, 100);
+      final to = Rect.fromLTWH(0, 0, 200, 200);
+      final frames = windowAnimationFrames(from, to, 10);
+
+      expect(frames.length, 10, reason: 'nombre de frames demandé');
+      expect(
+        frames.last,
+        to,
+        reason: 'la dernière frame est exactement la cible',
+      );
+      expect(
+        frames.first.width,
+        greaterThan(from.width),
+        reason: 'la première frame est déjà en mouvement',
+      );
+      expect(
+        frames.first.width,
+        lessThan(to.width),
+        reason: 'mais pas encore arrivée à la cible',
+      );
+    });
+
+    test('interpolation monotone (ease-out)', () {
+      final from = Rect.fromLTWH(0, 0, 100, 100);
+      final to = Rect.fromLTWH(0, 0, 300, 300);
+      final frames = windowAnimationFrames(from, to, 8);
+
+      for (var i = 1; i < frames.length; i++) {
+        expect(
+          frames[i].width,
+          greaterThan(frames[i - 1].width),
+          reason: 'frame $i strictement plus large que ${i - 1}',
+        );
+      }
+    });
+
+    test('ease-out : rapide au début, lent à la fin', () {
+      final from = Rect.fromLTWH(0, 0, 0, 0);
+      final to = Rect.fromLTWH(0, 0, 100, 100);
+      final frames = windowAnimationFrames(from, to, 10);
+
+      final firstDelta = frames[0].width - from.width;
+      final lastDelta = to.width - frames[8].width;
+      expect(
+        firstDelta,
+        greaterThan(lastDelta),
+        reason: 'ease-out : le premier pas est plus grand que le dernier',
+      );
     });
   });
 }
