@@ -1,5 +1,6 @@
 #include "flutter_window.h"
 
+#include <commctrl.h>
 #include <windowsx.h>
 
 #include <optional>
@@ -28,6 +29,13 @@ bool FlutterWindow::OnCreate() {
   }
   RegisterPlugins(flutter_controller_->engine());
   SetChildContent(flutter_controller_->view()->GetNativeWindow());
+
+  // Sous-classe la fenêtre enfant Flutter pour intercepter
+  // WM_NCHITTEST sur les bords (redimensionnement libre). Le parent
+  // ne reçoit jamais WM_NCHITTEST car la fenêtre enfant couvre tout
+  // le client (= fenêtre entière, WM_NCCALCSIZE → 0).
+  child_hwnd_ = flutter_controller_->view()->GetNativeWindow();
+  ::SetWindowSubclass(child_hwnd_, &FlutterWindow::ChildSubclassProc, 1, 0);
 
   // Canal « anymusic/window » : expose getWorkArea à Dart. La zone de
   // travail = écran moins barre des tâches — sans elle, agrandir
@@ -74,11 +82,49 @@ bool FlutterWindow::OnCreate() {
 }
 
 void FlutterWindow::OnDestroy() {
+  // Retire la sous-classe de la fenêtre enfant avant de détruire le
+  // contrôleur (évite un crash si Windows envoie des messages après).
+  if (child_hwnd_) {
+    ::RemoveWindowSubclass(child_hwnd_, &FlutterWindow::ChildSubclassProc, 1);
+    child_hwnd_ = nullptr;
+  }
+
   if (flutter_controller_) {
     flutter_controller_ = nullptr;
   }
 
   Win32Window::OnDestroy();
+}
+
+// Hit-test de la fenêtre enfant Flutter : détecte les 8px des bords
+// de la fenêtre pour le redimensionnement. Sans cela, la fenêtre
+// enfant retourne HTCLIENT partout et le redimensionnement natif est
+// impossible (le parent ne reçoit jamais WM_NCHITTEST).
+LRESULT CALLBACK FlutterWindow::ChildSubclassProc(HWND window, UINT message,
+                                                    WPARAM wparam,
+                                                    LPARAM lparam,
+                                                    UINT_PTR subclass_id,
+                                                    DWORD_PTR ref_data) {
+  if (message == WM_NCHITTEST) {
+    RECT wr;
+    ::GetWindowRect(window, &wr);
+    const int border = 8;
+    const int x = GET_X_LPARAM(lparam);
+    const int y = GET_Y_LPARAM(lparam);
+    const bool onLeft = x >= wr.left && x < wr.left + border;
+    const bool onRight = x <= wr.right && x > wr.right - border;
+    const bool onTop = y >= wr.top && y < wr.top + border;
+    const bool onBottom = y <= wr.bottom && y > wr.bottom - border;
+    if (onTop && onLeft) return HTTOPLEFT;
+    if (onTop && onRight) return HTTOPRIGHT;
+    if (onBottom && onLeft) return HTBOTTOMLEFT;
+    if (onBottom && onRight) return HTBOTTOMRIGHT;
+    if (onLeft) return HTLEFT;
+    if (onRight) return HTRIGHT;
+    if (onTop) return HTTOP;
+    if (onBottom) return HTBOTTOM;
+  }
+  return ::DefSubclassProc(window, message, wparam, lparam);
 }
 
 LRESULT

@@ -145,16 +145,19 @@ class MediaKitPlaybackEngine implements PlaybackEngine {
     _fadeTimer = null;
   }
 
-  /// Fondu entrant : volume de 0 → 100 sur [_fadeDuration].
+  /// Fondu entrant : volume actuel → 100 sur [_fadeDuration].
+  ///
+  /// On lit le volume actuel au lieu de forcer 0 : un saut brutal de
+  /// volume produit un clic audible (grésillement) — retour 2026-10-26.
   void _fadeIn() {
-    _player.setVolume(0);
+    final from = _player.platform?.state.volume ?? 100.0;
     var step = 0;
     _fadeTimer = Timer.periodic(
       Duration(milliseconds: _fadeDuration.inMilliseconds ~/ _fadeSteps),
       (timer) {
         step++;
         _player.setVolume(
-          fadeVolumeAt(from: 0, to: 100, steps: _fadeSteps, step: step),
+          fadeVolumeAt(from: from, to: 100, steps: _fadeSteps, step: step),
         );
         if (step >= _fadeSteps) {
           timer.cancel();
@@ -164,17 +167,20 @@ class MediaKitPlaybackEngine implements PlaybackEngine {
     );
   }
 
-  /// Fondu sortant : volume de 100 → 0 sur [_fadeDuration], puis
+  /// Fondu sortant : volume actuel → 0 sur [_fadeDuration], puis
   /// [onComplete] (la pause réelle après le fondu).
+  ///
+  /// On lit le volume actuel au lieu de forcer 100 : un saut brutal de
+  /// volume produit un clic audible (grésillement) — retour 2026-10-26.
   void _fadeOut(void Function() onComplete) {
-    _player.setVolume(100);
+    final from = _player.platform?.state.volume ?? 100.0;
     var step = 0;
     _fadeTimer = Timer.periodic(
       Duration(milliseconds: _fadeDuration.inMilliseconds ~/ _fadeSteps),
       (timer) {
         step++;
         _player.setVolume(
-          fadeVolumeAt(from: 100, to: 0, steps: _fadeSteps, step: step),
+          fadeVolumeAt(from: from, to: 0, steps: _fadeSteps, step: step),
         );
         if (step >= _fadeSteps) {
           timer.cancel();
