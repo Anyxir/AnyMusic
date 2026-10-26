@@ -1,11 +1,128 @@
 #include "flutter_window.h"
 
 #include <commctrl.h>
+#include <objbase.h>
 #include <windowsx.h>
 
+#include <cstdint>
+#include <cstring>
+#include <functional>
+#include <memory>
 #include <optional>
+#include <string>
 
 #include "flutter/generated_plugin_registrant.h"
+
+namespace {
+
+// Identifiants des boutons du mini-lecteur ThumbBar. WM_COMMAND renvoie
+// LOWORD(wparam) = identifiant ; on relaie ensuite à Dart.
+constexpr int kThumbButtonPrev = 1;
+constexpr int kThumbButtonPlayPause = 2;
+constexpr int kThumbButtonNext = 3;
+
+// Crée une icône 32×32 ARGB : un glyphe blanc dessiné par [draw] sur fond
+// transparent. GDI n'écrit pas l'alpha → post-traitement : tout pixel de
+// couleur devient opaque (les bords restent nets, sans antialiasing).
+HICON CreateThumbIcon(const std::function<void(HDC)>& draw) {
+  const int size = 32;
+  HDC screen_dc = ::GetDC(nullptr);
+  HDC mem_dc = ::CreateCompatibleDC(screen_dc);
+  BITMAPV5HEADER header = {};
+  header.bV5Size = sizeof(header);
+  header.bV5Width = size;
+  header.bV5Height = -size;  // top-down
+  header.bV5Planes = 1;
+  header.bV5BitCount = 32;
+  header.bV5Compression = BI_RGB;
+  void* bits = nullptr;
+  HBITMAP color = ::CreateDIBSection(
+      screen_dc, reinterpret_cast<BITMAPINFO*>(&header), DIB_RGB_COLORS, &bits,
+      nullptr, 0);
+  if (!color || !bits) {
+    if (color) ::DeleteObject(color);
+    ::DeleteDC(mem_dc);
+    ::ReleaseDC(nullptr, screen_dc);
+    return nullptr;
+  }
+  HBITMAP old = static_cast<HBITMAP>(::SelectObject(mem_dc, color));
+  std::memset(bits, 0, size * size * 4);  // fond transparent
+  draw(mem_dc);
+  ::GdiFlush();
+  // Post-traitement alpha : un pixel coloré devient opaque.
+  auto* px = static_cast<uint8_t*>(bits);
+  for (int i = 0; i < size * size; ++i) {
+    uint8_t* p = px + i * 4;  // BGRA
+    if (p[0] | p[1] | p[2]) p[3] = 255;
+  }
+  // Masque monochrome vide : la transparence est portée par l'alpha.
+  HBITMAP mask = ::CreateBitmap(size, size, 1, 1, nullptr);
+  ICONINFO info = {};
+  info.fIcon = TRUE;
+  info.hbmColor = color;
+  info.hbmMask = mask;
+  HICON icon = ::CreateIconIndirect(&info);
+  ::SelectObject(mem_dc, old);
+  ::DeleteObject(color);
+  ::DeleteObject(mask);
+  ::DeleteDC(mem_dc);
+  ::ReleaseDC(nullptr, screen_dc);
+  return icon;
+}
+
+// Sélectionne un pinceau + un crayon blancs (le contour compte comme du
+// glyphe, sinon les bords des polygones seraient transparents).
+struct WhiteGdi {
+  explicit WhiteGdi(HDC dc) : dc(dc) {
+    brush = ::CreateSolidBrush(RGB(255, 255, 255));
+    pen = ::CreatePen(PS_SOLID, 1, RGB(255, 255, 255));
+    old_brush = static_cast<HBRUSH>(::SelectObject(dc, brush));
+    old_pen = static_cast<HPEN>(::SelectObject(dc, pen));
+  }
+  ~WhiteGdi() {
+    ::SelectObject(dc, old_pen);
+    ::SelectObject(dc, old_brush);
+    ::DeleteObject(pen);
+    ::DeleteObject(brush);
+  }
+  HDC dc;
+  HBRUSH brush;
+  HPEN pen;
+  HBRUSH old_brush;
+  HPEN old_pen;
+};
+
+void DrawPlay(HDC dc) {
+  WhiteGdi g(dc);
+  POINT tri[] = {{10, 7}, {10, 25}, {26, 16}};
+  ::Polygon(dc, tri, 3);
+}
+
+void DrawPause(HDC dc) {
+  WhiteGdi g(dc);
+  RECT a = {10, 7, 14, 25};
+  RECT b = {18, 7, 22, 25};
+  ::FillRect(dc, &a, g.brush);
+  ::FillRect(dc, &b, g.brush);
+}
+
+void DrawNext(HDC dc) {
+  WhiteGdi g(dc);
+  POINT tri[] = {{8, 7}, {8, 25}, {21, 16}};
+  ::Polygon(dc, tri, 3);
+  RECT bar = {23, 7, 26, 25};
+  ::FillRect(dc, &bar, g.brush);
+}
+
+void DrawPrev(HDC dc) {
+  WhiteGdi g(dc);
+  POINT tri[] = {{22, 7}, {22, 25}, {9, 16}};
+  ::Polygon(dc, tri, 3);
+  RECT bar = {6, 7, 9, 25};
+  ::FillRect(dc, &bar, g.brush);
+}
+
+}  // namespace
 
 FlutterWindow::FlutterWindow(const flutter::DartProject& project)
     : project_(project) {}
@@ -39,15 +156,17 @@ bool FlutterWindow::OnCreate() {
 
   // Canal « anymusic/window » : expose getWorkArea à Dart. La zone de
   // travail = écran moins barre des tâches — sans elle, agrandir
-  // masquait la barre des tâches (retour 2026-10-26).
+  // masquait la barre des tâches (retour 2026-10-26). Et le mini-lecteur
+  // de la barre des tâches : setTaskbarNowPlaying / clearTaskbarNowPlaying
+  // posent les boutons ThumbBar + le titre de la fenêtre.
   window_channel_ =
       std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
           flutter_controller_->engine()->messenger(), "anymusic/window",
           &flutter::StandardMethodCodec::GetInstance());
   window_channel_->SetMethodCallHandler(
-      [](const flutter::MethodCall<flutter::EncodableValue>& call,
-         std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>>
-             result) {
+      [this](const flutter::MethodCall<flutter::EncodableValue>& call,
+             std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>>
+                 result) {
         if (call.method_name() == "getWorkArea") {
           RECT work_area;
           if (::SystemParametersInfo(SPI_GETWORKAREA, 0, &work_area, 0)) {
@@ -64,6 +183,35 @@ bool FlutterWindow::OnCreate() {
           } else {
             result->Error("WORK_AREA", "SystemParametersInfo a echoue");
           }
+        } else if (call.method_name() == "setTaskbarNowPlaying") {
+          const auto* args =
+              std::get_if<flutter::EncodableMap>(call.arguments());
+          std::string title;
+          std::string artist;
+          bool playing = false;
+          if (args) {
+            const auto& map = *args;
+            const auto title_it = map.find(flutter::EncodableValue("title"));
+            if (title_it != map.end()) {
+              const auto* text = std::get_if<std::string>(&title_it->second);
+              if (text) title = *text;
+            }
+            const auto artist_it = map.find(flutter::EncodableValue("artist"));
+            if (artist_it != map.end()) {
+              const auto* text = std::get_if<std::string>(&artist_it->second);
+              if (text) artist = *text;
+            }
+            const auto playing_it = map.find(flutter::EncodableValue("playing"));
+            if (playing_it != map.end()) {
+              const auto* flag = std::get_if<bool>(&playing_it->second);
+              if (flag) playing = *flag;
+            }
+          }
+          UpdateThumbNowPlaying(title, artist, playing);
+          result->Success();
+        } else if (call.method_name() == "clearTaskbarNowPlaying") {
+          ClearThumbNowPlaying();
+          result->Success();
         } else {
           result->NotImplemented();
         }
@@ -89,11 +237,140 @@ void FlutterWindow::OnDestroy() {
     child_hwnd_ = nullptr;
   }
 
+  // Libère les ressources du mini-lecteur barre des tâches (COM + icônes)
+  // avant de détruire la fenêtre.
+  if (taskbar_list_) {
+    taskbar_list_->Release();
+    taskbar_list_ = nullptr;
+  }
+  if (icon_prev_) {
+    ::DestroyIcon(icon_prev_);
+    icon_prev_ = nullptr;
+  }
+  if (icon_play_) {
+    ::DestroyIcon(icon_play_);
+    icon_play_ = nullptr;
+  }
+  if (icon_pause_) {
+    ::DestroyIcon(icon_pause_);
+    icon_pause_ = nullptr;
+  }
+  if (icon_next_) {
+    ::DestroyIcon(icon_next_);
+    icon_next_ = nullptr;
+  }
+
   if (flutter_controller_) {
     flutter_controller_ = nullptr;
   }
 
   Win32Window::OnDestroy();
+}
+
+// Mini-lecteur barre des tâches : pose les boutons ThumbBar (précédent /
+// play-pause / suivant) via ITaskbarList3. Idempotent — échoue en silence
+// si la plateforme refuse (ITaskbarList3 absent, hôte sans barre des
+// tâches) : la barre est un effet de bord, jamais une condition de
+// lecture.
+void FlutterWindow::EnsureThumbBar() {
+  if (taskbar_list_) return;  // déjà posé
+
+  // ITaskbarList3 nécessite COM initialisé sur le thread UI.
+  ::CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
+  if (FAILED(::CoCreateInstance(CLSID_TaskbarList, nullptr, CLSCTX_INPROC_SERVER,
+                                IID_ITaskbarList3,
+                                reinterpret_cast<void**>(&taskbar_list_)))) {
+    taskbar_list_ = nullptr;
+    return;
+  }
+  if (FAILED(taskbar_list_->HrInit())) {
+    taskbar_list_->Release();
+    taskbar_list_ = nullptr;
+    return;
+  }
+
+  // Icônes (une seule fois).
+  icon_prev_ = CreateThumbIcon(DrawPrev);
+  icon_play_ = CreateThumbIcon(DrawPlay);
+  icon_pause_ = CreateThumbIcon(DrawPause);
+  icon_next_ = CreateThumbIcon(DrawNext);
+
+  HWND hwnd = GetHandle();
+  if (!hwnd) return;
+
+  THUMBBUTTON buttons[3] = {};
+  buttons[0].dwMask = THB_ICON | THB_TOOLTIP | THB_FLAGS;
+  buttons[0].iId = kThumbButtonPrev;
+  buttons[0].hIcon = icon_prev_;
+  wcscpy_s(buttons[0].szTip, _countof(buttons[0].szTip), L"Precedent");
+  buttons[0].dwFlags = THBF_ENABLED;
+
+  buttons[1].dwMask = THB_ICON | THB_TOOLTIP | THB_FLAGS;
+  buttons[1].iId = kThumbButtonPlayPause;
+  buttons[1].hIcon = icon_play_;
+  wcscpy_s(buttons[1].szTip, _countof(buttons[1].szTip), L"Lecture");
+  buttons[1].dwFlags = THBF_ENABLED;
+
+  buttons[2].dwMask = THB_ICON | THB_TOOLTIP | THB_FLAGS;
+  buttons[2].iId = kThumbButtonNext;
+  buttons[2].hIcon = icon_next_;
+  wcscpy_s(buttons[2].szTip, _countof(buttons[2].szTip), L"Suivant");
+  buttons[2].dwFlags = THBF_ENABLED;
+
+  taskbar_list_->ThumbBarAddButtons(hwnd, 3, buttons);
+}
+
+// Pousse l'état play-pause + le titre de la fenêtre (« Titre - Artiste »)
+// vers la barre des tâches. Best-effort.
+void FlutterWindow::UpdateThumbNowPlaying(const std::string& title,
+                                          const std::string& artist,
+                                          bool playing) {
+  EnsureThumbBar();
+
+  // Titre de la fenêtre = « Titre - Artiste » (comme Spotify).
+  std::string window_title = "AnyMusic";
+  if (!title.empty()) {
+    window_title = artist.empty() ? title : title + " - " + artist;
+  }
+  HWND hwnd = GetHandle();
+  if (hwnd) {
+    int wide_len =
+        ::MultiByteToWideChar(CP_UTF8, 0, window_title.c_str(), -1, nullptr, 0);
+    if (wide_len > 0) {
+      std::wstring wide(wide_len, L'\0');
+      ::MultiByteToWideChar(CP_UTF8, 0, window_title.c_str(), -1, &wide[0],
+                            wide_len);
+      ::SetWindowTextW(hwnd, wide.c_str());
+    }
+  }
+
+  // Bascule l'icône lecture ↔ pause.
+  if (taskbar_list_ && hwnd && icon_play_ && icon_pause_) {
+    THUMBBUTTON button = {};
+    button.dwMask = THB_ICON | THB_TOOLTIP | THB_FLAGS;
+    button.iId = kThumbButtonPlayPause;
+    button.hIcon = playing ? icon_pause_ : icon_play_;
+    wcscpy_s(button.szTip, _countof(button.szTip),
+             playing ? L"Pause" : L"Lecture");
+    button.dwFlags = THBF_ENABLED;
+    taskbar_list_->ThumbBarUpdateButtons(hwnd, 1, &button);
+  }
+}
+
+// Retire le morceau : titre revient à « AnyMusic », icône play.
+void FlutterWindow::ClearThumbNowPlaying() {
+  HWND hwnd = GetHandle();
+  if (hwnd) ::SetWindowTextW(hwnd, L"AnyMusic");
+
+  if (taskbar_list_ && hwnd && icon_play_) {
+    THUMBBUTTON button = {};
+    button.dwMask = THB_ICON | THB_TOOLTIP | THB_FLAGS;
+    button.iId = kThumbButtonPlayPause;
+    button.hIcon = icon_play_;
+    wcscpy_s(button.szTip, _countof(button.szTip), L"Lecture");
+    button.dwFlags = THBF_ENABLED;
+    taskbar_list_->ThumbBarUpdateButtons(hwnd, 1, &button);
+  }
 }
 
 // Sous-classe minimale de la fenêtre enfant Flutter : intercepte
@@ -131,6 +408,32 @@ LRESULT
 FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
                               WPARAM const wparam,
                               LPARAM const lparam) noexcept {
+  // Mini-lecteur barre des tâches : un clic sur un bouton ThumbBar arrive
+  // en WM_COMMAND (HIWORD = 0 pour un bouton, LOWORD = identifiant). On
+  // relaie vers Dart via le canal — jamais de logique de lecture ici.
+  if (message == WM_COMMAND && HIWORD(wparam) == 0) {
+    const int id = LOWORD(wparam);
+    const char* command = nullptr;
+    switch (id) {
+      case kThumbButtonPrev:
+        command = "previous";
+        break;
+      case kThumbButtonPlayPause:
+        command = "playPause";
+        break;
+      case kThumbButtonNext:
+        command = "next";
+        break;
+    }
+    if (command && window_channel_) {
+      window_channel_->InvokeMethod(
+          "onTaskbarCommand",
+          std::make_unique<flutter::EncodableValue>(
+              flutter::EncodableValue(command)));
+    }
+    return 0;
+  }
+
   // Give Flutter, including plugins, an opportunity to handle window messages.
   // Handlers de fenêtre frameless AVANT l'interception du contrôleur
   // Flutter : sinon HandleTopLevelWindowProc gère WM_NCCALCSIZE en

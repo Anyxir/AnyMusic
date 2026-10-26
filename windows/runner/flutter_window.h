@@ -6,7 +6,10 @@
 #include <flutter/method_channel.h>
 #include <flutter/standard_method_codec.h>
 
+#include <shobjidl.h>
+
 #include <memory>
+#include <string>
 
 #include "win32_window.h"
 
@@ -47,6 +50,28 @@ class FlutterWindow : public Win32Window {
                                              WPARAM wparam, LPARAM lparam,
                                              UINT_PTR subclass_id,
                                              DWORD_PTR ref_data);
+
+  // Mini-lecteur de la barre des tâches (retour 2026-10-26) : les
+  // boutons ThumbBar (précédent / play-pause / suivant) posés via
+  // ITaskbarList3, plus le titre de la fenêtre = « Titre - Artiste ».
+  // Pointeur COM relâché dans OnDestroy ; icônes détruites aussi là.
+  ITaskbarList3* taskbar_list_ = nullptr;
+  HICON icon_prev_ = nullptr;
+  HICON icon_play_ = nullptr;
+  HICON icon_pause_ = nullptr;
+  HICON icon_next_ = nullptr;
+
+  // Pose les boutons ThumbBar (idempotent) : échoue en silence si la
+  // plateforme refuse (ITaskbarList3 absent, hôte sans barre des tâches).
+  void EnsureThumbBar();
+
+  // Pousse l'état play-pause + le titre de la fenêtre vers la barre des
+  // tâches (best-effort, jamais une condition de lecture).
+  void UpdateThumbNowPlaying(const std::string& title,
+                             const std::string& artist, bool playing);
+
+  // Retire le morceau : titre revient à « AnyMusic », icône play.
+  void ClearThumbNowPlaying();
 };
 
 #endif  // RUNNER_FLUTTER_WINDOW_H_

@@ -15,10 +15,12 @@ import 'package:anymusic/data/media/flutter_media_session_port.dart';
 import 'package:anymusic/data/remote/listenfree_api_client.dart';
 import 'package:anymusic/data/repositories/music_catalog_repository_impl.dart';
 import 'package:anymusic/data/repositories/stream_resolver_impl.dart';
+import 'package:anymusic/data/window/taskbar_thumb_port.dart';
 import 'package:anymusic/features/downloads/lifecycle/auto_download_listener.dart';
 import 'package:anymusic/features/downloads/lifecycle/download_toast_listener.dart';
 import 'package:anymusic/features/player/media_session_listener.dart';
 import 'package:anymusic/features/player/player_controller.dart';
+import 'package:anymusic/features/player/taskbar_listener.dart';
 import 'package:anymusic/features/search/search_controller.dart';
 import 'package:anymusic/core/theme/glass_theme.dart';
 import 'package:anymusic/sync/sync_feature.dart';
@@ -125,6 +127,12 @@ Future<void> main() async {
         mediaSessionPortProvider.overrideWith(
           (ref) => FlutterMediaSessionPort(),
         ),
+        // Pont barre des tâches (ITaskbarList3 ThumbBar + titre de
+        // fenêtre) : effet de bord best-effort, jamais une condition de
+        // lecture. Uniquement sous le gate Windows — ailleurs le
+        // placeholder qui lève tient la porte.
+        if (Platform.isWindows)
+          taskbarPortProvider.overrideWith((ref) => TaskbarThumbPort()),
         // Couture de fenêtre (retour 2026-10-25) : lisible uniquement
         // quand la barre est posée — ailleurs le provider par défaut qui
         // jette tient la porte, et rien ne lit la barre.
@@ -139,10 +147,12 @@ Future<void> main() async {
           navigatorKey: navigatorKey,
           child: SyncInitializer(
             child: MediaSessionListener(
-              child: AnymusicApp(
-                showSplash: true,
-                navigatorKey: navigatorKey,
-                withWindowTitleBar: withWindowTitleBar,
+              child: TaskbarListener(
+                child: AnymusicApp(
+                  showSplash: true,
+                  navigatorKey: navigatorKey,
+                  withWindowTitleBar: withWindowTitleBar,
+                ),
               ),
             ),
           ),
