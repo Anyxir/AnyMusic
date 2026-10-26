@@ -25,6 +25,7 @@ library;
 import 'dart:async';
 
 import 'package:anymusic/domain/models/player_state.dart';
+import 'package:anymusic/features/library/library_controller.dart';
 import 'package:anymusic/features/player/player_controller.dart';
 import 'package:anymusic/features/player/taskbar_bridge.dart';
 import 'package:flutter/material.dart';
@@ -84,10 +85,23 @@ class _TaskbarListenerState extends ConsumerState<TaskbarListener> {
 
   /// Redirige une action du mini-lecteur vers le contrôleur — le
   /// contrôleur est la seule source de vérité des commandes de lecture.
+  ///
+  /// Play au repos : `togglePlayPause()` est neutre sur `idle` (contrat du
+  /// contrôleur, inchangé) — le mini-lecteur lance alors la lecture des
+  /// **titres aimés** (retour 2026-10-26), même chemin que
+  /// `library_screen._playSection` : file = les aimés, départ au premier.
+  /// Aucun favori → rien ne se joue (jamais d'invention de contenu).
   void _handleCommand(TaskbarCommand command) {
     final notifier = ref.read(playerControllerProvider.notifier);
     switch (command.type) {
       case TaskbarCommandType.playPause:
+        if (ref.read(playerControllerProvider).status == PlayerStatus.idle) {
+          final liked = ref.read(libraryControllerProvider).liked;
+          if (liked.isNotEmpty) {
+            unawaited(notifier.setQueue(liked));
+          }
+          return;
+        }
         unawaited(notifier.togglePlayPause());
       case TaskbarCommandType.next:
         unawaited(notifier.next());
