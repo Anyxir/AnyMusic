@@ -12,6 +12,7 @@ import 'dart:async';
 import 'package:anymusic/app/window/window_ops.dart';
 import 'package:anymusic/app/window/window_title_bar.dart';
 import 'package:anymusic/core/theme/anymusic_theme.dart';
+import 'package:anymusic/core/utils/fade.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -417,6 +418,44 @@ void main() {
         closeTo(540, 1),
         reason: 'centré verticalement',
       );
+    });
+  });
+
+  group('fadeVolumeFrames', () {
+    // Retour 2026-10-26 : fondu audio sur pause/play/changement de piste.
+
+    test('fondu de 0 à 100 en 5 étapes, linéaire', () {
+      final frames = fadeVolumeFrames(from: 0, to: 100, steps: 5);
+
+      expect(frames.length, 5, reason: 'nombre d étapes demandé');
+      expect(frames.first, 0, reason: 'départ à 0');
+      expect(frames.last, 100, reason: 'arrivée à 100');
+      for (var i = 1; i < frames.length; i++) {
+        expect(
+          frames[i],
+          greaterThan(frames[i - 1]),
+          reason: 'monotone croissant (fondu entrant)',
+        );
+      }
+    });
+
+    test('fondu de 100 à 0 en 5 étapes (sortant)', () {
+      final frames = fadeVolumeFrames(from: 100, to: 0, steps: 5);
+
+      expect(frames.first, 100, reason: 'départ à 100');
+      expect(frames.last, 0, reason: 'arrivée à 0');
+      for (var i = 1; i < frames.length; i++) {
+        expect(
+          frames[i],
+          lessThan(frames[i - 1]),
+          reason: 'monotone décroissant (fondu sortant)',
+        );
+      }
+    });
+
+    test('une seule étape = valeur cible', () {
+      final frames = fadeVolumeFrames(from: 0, to: 100, steps: 1);
+      expect(frames, [100], reason: 'une étape = directement la cible');
     });
   });
 }

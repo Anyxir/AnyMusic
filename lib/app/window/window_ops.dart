@@ -11,6 +11,7 @@ import 'dart:async';
 import 'dart:ui';
 
 import 'package:flutter/animation.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:window_manager/window_manager.dart';
 
@@ -74,8 +75,27 @@ final class WindowManagerOps with WindowListener implements WindowOps {
   Rect _restoreBounds = Rect.zero;
 
   /// Écran principal en pixels logiques (taille physique ÷ DPR).
+  ///
+  /// Utilise la **zone de travail** (écran moins barre des tâches) via le
+  /// canal `anymusic/window` — sans elle, agrandir masquait la barre des
+  /// tâches (retour 2026-10-26). Repli sur l'écran complet si le canal
+  /// est indisponible.
   Future<Rect> _screenBounds() async {
     final dpr = windowManager.getDevicePixelRatio();
+    // Zone de travail (canal natif) — écran moins barre des tâches.
+    try {
+      const channel = MethodChannel('anymusic/window');
+      final result = await channel.invokeMapMethod<String, num>('getWorkArea');
+      if (result != null) {
+        final left = (result['left'] ?? 0).toDouble();
+        final top = (result['top'] ?? 0).toDouble();
+        final right = (result['right'] ?? 0).toDouble();
+        final bottom = (result['bottom'] ?? 0).toDouble();
+        return Rect.fromLTRB(left / dpr, top / dpr, right / dpr, bottom / dpr);
+      }
+    } catch (_) {
+      // Canal indisponible → repli écran complet ci-dessous.
+    }
     final size = PlatformDispatcher.instance.displays.first.size;
     return Rect.fromLTWH(0, 0, size.width / dpr, size.height / dpr);
   }

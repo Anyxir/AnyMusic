@@ -27,6 +27,38 @@ bool FlutterWindow::OnCreate() {
   RegisterPlugins(flutter_controller_->engine());
   SetChildContent(flutter_controller_->view()->GetNativeWindow());
 
+  // Canal « anymusic/window » : expose getWorkArea à Dart. La zone de
+  // travail = écran moins barre des tâches — sans elle, agrandir
+  // masquait la barre des tâches (retour 2026-10-26).
+  window_channel_ =
+      std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
+          flutter_controller_->engine()->messenger(), "anymusic/window",
+          &flutter::StandardMethodCodec::GetInstance());
+  window_channel_->SetMethodCallHandler(
+      [](const flutter::MethodCall<flutter::EncodableValue>& call,
+         std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>>
+             result) {
+        if (call.method_name() == "getWorkArea") {
+          RECT work_area;
+          if (::SystemParametersInfo(SPI_GETWORKAREA, 0, &work_area, 0)) {
+            flutter::EncodableMap map;
+            map[flutter::EncodableValue("left")] =
+                flutter::EncodableValue(work_area.left);
+            map[flutter::EncodableValue("top")] =
+                flutter::EncodableValue(work_area.top);
+            map[flutter::EncodableValue("right")] =
+                flutter::EncodableValue(work_area.right);
+            map[flutter::EncodableValue("bottom")] =
+                flutter::EncodableValue(work_area.bottom);
+            result->Success(flutter::EncodableValue(map));
+          } else {
+            result->Error("WORK_AREA", "SystemParametersInfo a echoue");
+          }
+        } else {
+          result->NotImplemented();
+        }
+      });
+
   flutter_controller_->engine()->SetNextFrameCallback([&]() {
     this->Show();
   });

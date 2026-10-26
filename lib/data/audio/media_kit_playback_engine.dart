@@ -22,6 +22,7 @@ library;
 import 'dart:async';
 
 import 'package:anymusic/core/errors/failures.dart';
+import 'package:anymusic/core/utils/fade.dart';
 import 'package:anymusic/domain/models/player_state.dart';
 import 'package:anymusic/domain/models/song.dart';
 import 'package:anymusic/domain/repositories/playback_engine.dart';
@@ -126,6 +127,61 @@ class MediaKitPlaybackEngine implements PlaybackEngine {
   bool _durationKnown = false;
   bool _disposed = false;
 
+  /// Timer du fondu audio en cours (retour 2026-10-26).
+  Timer? _fadeTimer;
+
+  /// Durée du fondu audio (« petit fondu rapide » — retour 2026-10-26).
+  static const _fadeDuration = Duration(milliseconds: 150);
+
+  /// Nombre de pas du fondu (~10 appels `setVolume` sur 150 ms).
+  static const _fadeSteps = 10;
+
+  /// Annule le fondu en cours (avant d'en lancer un nouveau).
+  void _cancelFade() {
+    _fadeTimer?.cancel();
+    _fadeTimer = null;
+  }
+
+  /// Fondu entrant : volume de 0 → 100 sur [_fadeDuration].
+  void _fadeIn() {
+    _player.setVolume(0);
+    var step = 0;
+    _fadeTimer = Timer.periodic(
+      Duration(milliseconds: _fadeDuration.inMilliseconds ~/ _fadeSteps),
+      (timer) {
+        step++;
+        _player.setVolume(
+          fadeVolumeAt(from: 0, to: 100, steps: _fadeSteps, step: step),
+        );
+        if (step >= _fadeSteps) {
+          timer.cancel();
+          _fadeTimer = null;
+        }
+      },
+    );
+  }
+
+  /// Fondu sortant : volume de 100 → 0 sur [_fadeDuration], puis
+  /// [onComplete] (la pause réelle après le fondu).
+  void _fadeOut(void Function() onComplete) {
+    _player.setVolume(100);
+    var step = 0;
+    _fadeTimer = Timer.periodic(
+      Duration(milliseconds: _fadeDuration.inMilliseconds ~/ _fadeSteps),
+      (timer) {
+        step++;
+        _player.setVolume(
+          fadeVolumeAt(from: 100, to: 0, steps: _fadeSteps, step: step),
+        );
+        if (step >= _fadeSteps) {
+          timer.cancel();
+          _fadeTimer = null;
+          onComplete();
+        }
+      },
+    );
+  }
+
   @override
   Stream<Duration> get position => _position.stream;
 
@@ -157,10 +213,21 @@ class MediaKitPlaybackEngine implements PlaybackEngine {
   }
 
   @override
-  Future<void> play() => _player.play();
+  Future<void> play() async {
+    _cancelFade();
+    // Fondu entrant : volume de 0 → 100 avant de lancer la lecture
+    // (retour 2026-10-26 : évite le clic de démarrage).
+    _fadeIn();
+    await _player.play();
+  }
 
   @override
-  Future<void> pause() => _player.pause();
+  Future<void> pause() async {
+    _cancelFade();
+    // Fondu sortant : volume de 100 → 0 puis pause réelle (retour
+    // 2026-10-26 : évite la coupure brutale).
+    _fadeOut(() => _player.pause());
+  }
 
   @override
   Future<void> seek(Duration position) => _player.seek(position);
@@ -172,6 +239,7 @@ class MediaKitPlaybackEngine implements PlaybackEngine {
   Future<void> dispose() async {
     if (_disposed) return; // idempotent (contrat)
     _disposed = true;
+    _cancelFade();
     await _positionSub.cancel();
     await _durationSub.cancel();
     await _playingSub.cancel();
