@@ -130,11 +130,13 @@ class MediaKitPlaybackEngine implements PlaybackEngine {
   /// Timer du fondu audio en cours (retour 2026-10-26).
   Timer? _fadeTimer;
 
-  /// Durée du fondu audio (« petit fondu rapide » — retour 2026-10-26).
-  static const _fadeDuration = Duration(milliseconds: 150);
+  /// Durée du fondu audio (retour 2026-10-26, ajusté à 400 ms).
+  static const _fadeDuration = Duration(milliseconds: 400);
 
-  /// Nombre de pas du fondu (~10 appels `setVolume` sur 150 ms).
-  static const _fadeSteps = 10;
+  /// Nombre de pas du fondu : 25 pas × 16 ms = 400 ms, soit un pas de
+  /// volume de 4 % — suffisamment fin pour éviter les grésillements
+  /// (cliquetis causés par des sauts de volume trop brutaux).
+  static const _fadeSteps = 25;
 
   /// Annule le fondu en cours (avant d'en lancer un nouveau).
   void _cancelFade() {
