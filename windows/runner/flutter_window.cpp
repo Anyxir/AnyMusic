@@ -52,13 +52,26 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
                               WPARAM const wparam,
                               LPARAM const lparam) noexcept {
   // Give Flutter, including plugins, an opportunity to handle window messages.
-  if (flutter_controller_) {
-    std::optional<LRESULT> result =
-        flutter_controller_->HandleTopLevelWindowProc(hwnd, message, wparam,
-                                                      lparam);
-    if (result) {
-      return *result;
-    }
+  // Handlers de fenêtre frameless AVANT l'interception du contrôleur
+  // Flutter : sinon HandleTopLevelWindowProc gère WM_NCCALCSIZE en
+  // réservant de l'espace pour le cadre natif → bordure blanche au
+  // lancement et couches fantômes après agrandir/restaurer (bug
+  // 2026-10-26).
+
+  // Zone non-cliente nulle : le client = la fenêtre entière. Sans ce
+  // handler correct, chaque setBounds déclenche un WM_NCCALCSIZE qui
+  // recalcule et redessine le cadre natif pendant l'animation.
+  if (message == WM_NCCALCSIZE) {
+    // wparam=TRUE → lparam = NCCALCSIZE_PARAMS, rgrc[0] = rect fenêtre
+    // proposé. On retourne 0 sans retrait : le rect client = rect
+    // fenêtre, aucune zone non-cliente.
+    return 0;
+  }
+
+  // Flutter peint chaque pixel : ne jamais laisser Windows effacer le
+  // fond (évite le flash blanc et les artefacts sur les bords).
+  if (message == WM_ERASEBKGND) {
+    return 1;
   }
 
   if (message == WM_NCHITTEST) {
@@ -77,14 +90,13 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
     }
   }
 
-  // Supprime toute zone non-cliente : sans ce handler, chaque
-  // redimensionnement (setBounds pendant l'animation agrandir/restaurer)
-  // déclenche un WM_NCCALCSIZE qui recalcule et redessine le cadre natif
-  // Windows (barre de titre + bordure visibles pendant l'animation —
-  // bug 2026-10-26). Retourner 0 dit à Windows : tout est client,
-  // aucune zone non-cliente.
-  if (message == WM_NCCALCSIZE) {
-    return 0;
+  if (flutter_controller_) {
+    std::optional<LRESULT> result =
+        flutter_controller_->HandleTopLevelWindowProc(hwnd, message, wparam,
+                                                      lparam);
+    if (result) {
+      return *result;
+    }
   }
 
   switch (message) {
