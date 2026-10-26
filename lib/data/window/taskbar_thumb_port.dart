@@ -23,8 +23,16 @@ import 'package:flutter/services.dart';
 /// Port production vers le mini-lecteur de la barre des tâches.
 class TaskbarThumbPort implements TaskbarPort {
   /// Un port sur le canal [channel] (injectable pour la lecture directe).
+  ///
+  /// L'abonnement aux commandes natives est monté **dès la construction** :
+  /// les boutons ThumbBar sont posés au premier frame (mini-lecteur
+  /// toujours présent), le premier clic peut donc arriver avant toute
+  /// publication sortante — un handler monté seulement là serait un clic
+  /// perdu (correction 2026-10-26).
   TaskbarThumbPort({MethodChannel? channel})
-    : _channel = channel ?? const MethodChannel('anymusic/window');
+    : _channel = channel ?? const MethodChannel('anymusic/window') {
+    _ensureListening();
+  }
 
   final MethodChannel _channel;
 
