@@ -219,6 +219,13 @@ bool FlutterWindow::OnCreate() {
 
   flutter_controller_->engine()->SetNextFrameCallback([&]() {
     this->Show();
+    // Mini-lecteur toujours présent (retour 2026-10-26) : les boutons
+    // ThumbBar sont posés dès le premier frame, AVANT tout morceau — le
+    // mini-lecteur n'attend plus une lecture pour exister. Appelé ici et
+    // non dans OnCreate : ThumbBarAddButtons exige une fenêtre associée à
+    // un bouton de barre des tâches (donc déjà montrée). Idempotent — un
+    // éventuel second appel depuis UpdateThumbNowPlaying est sans effet.
+    this->EnsureThumbBar();
   });
 
   // Flutter can complete the first frame before the "show window" callback is
@@ -409,9 +416,11 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
                               WPARAM const wparam,
                               LPARAM const lparam) noexcept {
   // Mini-lecteur barre des tâches : un clic sur un bouton ThumbBar arrive
-  // en WM_COMMAND (HIWORD = 0 pour un bouton, LOWORD = identifiant). On
-  // relaie vers Dart via le canal — jamais de logique de lecture ici.
-  if (message == WM_COMMAND && HIWORD(wparam) == 0) {
+  // en WM_COMMAND avec HIWORD = THBN_CLICKED (0x1800) et LOWORD = identifiant
+  // du bouton (doc ITaskbarList3::ThumbBarAddButtons) — HIWORD vaut 0 pour un
+  // contrôle enfant classique, JAMAIS pour un clic ThumbBar. On relaie vers
+  // Dart via le canal — jamais de logique de lecture ici.
+  if (message == WM_COMMAND && HIWORD(wparam) == THBN_CLICKED) {
     const int id = LOWORD(wparam);
     const char* command = nullptr;
     switch (id) {
