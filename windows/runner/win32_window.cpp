@@ -150,8 +150,15 @@ bool Win32Window::Create(const std::wstring& title,
   // dessine des bordures DWM invisibles qui causent une bordure blanche
   // au lancement (bug 2026-10-26). C'est WM_NCCALCSIDE dans
   // flutter_window.cpp qui supprime visuellement la zone non-cliente.
+  //
+  // WS_MAXIMIZEBOX est AUSSI GARDE (retour 2026-10-26) : il rend la
+  // fenetre "maximizable" aux yeux de Windows 11 — requis pour le flyout
+  // Snap Layouts au survol du bouton agrandir (doc MS : WM_NCHITTEST ->
+  // HTMAXBUTTON + WS_MAXIMIZEBOX) et pour le double-clic natif sur la
+  // zone de titre (WM_NCLBUTTONDBLCLK -> SC_MAXIMIZE). Sans WS_CAPTION,
+  // aucun bouton natif n'est dessine par DWM.
   DWORD style = GetWindowLong(window, GWL_STYLE);
-  style &= ~(WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX | WS_MAXIMIZEBOX);
+  style &= ~(WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX);
   SetWindowLong(window, GWL_STYLE, style);
 
   UpdateTheme(window);
