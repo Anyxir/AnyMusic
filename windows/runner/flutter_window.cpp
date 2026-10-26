@@ -407,6 +407,20 @@ LRESULT CALLBACK FlutterWindow::ChildSubclassProc(HWND window, UINT message,
     if (pt.y < title_bar_height && pt.x < rc.right - buttons_zone) {
       return HTCAPTION;
     }
+
+    // Bouton agrandir (droite 22 à 66) → HTMAXBUTTON : Windows reconnaît
+    // la zone comme bouton maximiser natif — le flyout Snap Layouts
+    // apparaît au survol (Win11) et le clic est traité par DefWindowProc
+    // (SC_MAXIMIZE / SC_RESTORE) sans aucune intervention Flutter (doc MS :
+    // WM_NCHITTEST → HTMAXBUTTON + WS_MAXIMIZEBOX conservé à la création).
+    // Sans ce retour, la zone reste HTCLIENT : aucun Snap Layouts, aucun
+    // comportement natif (retour 2026-10-26).
+    const int max_button_left = rc.right - 66;
+    const int max_button_right = rc.right - 22;
+    if (pt.y < title_bar_height && pt.x >= max_button_left &&
+        pt.x < max_button_right) {
+      return HTMAXBUTTON;
+    }
   }
   return ::DefSubclassProc(window, message, wparam, lparam);
 }
