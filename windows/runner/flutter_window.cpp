@@ -1,5 +1,7 @@
 #include "flutter_window.h"
 
+#include <windowsx.h>
+
 #include <optional>
 
 #include "flutter/generated_plugin_registrant.h"
@@ -107,6 +109,30 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
   }
 
   if (message == WM_NCHITTEST) {
+    // Bordures de redimensionnement : 8px invisibles sur les bords de la
+    // fenêtre. Le client occupe toute la fenêtre (WM_NCCALCSIZE → 0),
+    // donc on fait un hit-test manuel sur le rect fenêtre. La zone des
+    // 8px est bien en dehors de la barre de titre (y=Top+22 pour les
+    // boutons), aucun conflit.
+    RECT wr;
+    ::GetWindowRect(hwnd, &wr);
+    const int border = 8;
+    const int x = GET_X_LPARAM(lparam);
+    const int y = GET_Y_LPARAM(lparam);
+    const bool onLeft = x >= wr.left && x < wr.left + border;
+    const bool onRight = x <= wr.right && x > wr.right - border;
+    const bool onTop = y >= wr.top && y < wr.top + border;
+    const bool onBottom = y <= wr.bottom && y > wr.bottom - border;
+
+    if (onTop && onLeft) return HTTOPLEFT;
+    if (onTop && onRight) return HTTOPRIGHT;
+    if (onBottom && onLeft) return HTBOTTOMLEFT;
+    if (onBottom && onRight) return HTBOTTOMRIGHT;
+    if (onLeft) return HTLEFT;
+    if (onRight) return HTRIGHT;
+    if (onTop) return HTTOP;
+    if (onBottom) return HTBOTTOM;
+
     LRESULT hit = DefWindowProc(hwnd, message, wparam, lparam);
     switch (hit) {
       case HTCLOSE:

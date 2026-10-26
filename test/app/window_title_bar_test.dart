@@ -423,8 +423,10 @@ void main() {
 
   group('fadeVolumeFrames', () {
     // Retour 2026-10-26 : fondu audio sur pause/play/changement de piste.
+    // Courbe quadratique t² : l'oreille perçoit logarithmiquement, une
+    // linéaire s'entend en saccades (grésillements).
 
-    test('fondu de 0 à 100 en 5 étapes, linéaire', () {
+    test('fondu de 0 à 100 en 5 étapes, quadratique', () {
       final frames = fadeVolumeFrames(from: 0, to: 100, steps: 5);
 
       expect(frames.length, 5, reason: 'nombre d étapes demandé');
@@ -437,6 +439,13 @@ void main() {
           reason: 'monotone croissant (fondu entrant)',
         );
       }
+      // Courbe t² : le premier pas est plus petit qu'un pas linéaire
+      // (lent au départ, rapide à la fin).
+      expect(
+        frames[1],
+        lessThan(25),
+        reason: 'courbe quadratique : premier pas < linéaire (25)',
+      );
     });
 
     test('fondu de 100 à 0 en 5 étapes (sortant)', () {
