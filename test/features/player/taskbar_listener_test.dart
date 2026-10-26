@@ -1,0 +1,167 @@
+// TDD du montage du pont barre des tâches (correction 2026-10-26) : le
+// widget racine [TaskbarListener] relie le contrôleur du lecteur au port
+// mini-lecteur. Ce fichier éprouve la **redirection des actions** du
+// mini-lecteur vers le contrôleur, en particulier le retour utilisateur
+// « play au repos lance les titres aimés » — `togglePlayPause()` reste
+// neutre au repos (contrat du contrôleur inchangé) ; c'est l'écouteur qui,
+// sur playPause sans morceau, charge la file aimée.
+//
+// Montage headless : faux moteur `implements PlaybackEngine`, faux
+// résolveur, faux port (aucun canal méthode). `UncontrolledProviderScope`
+// sur un container que le test dispose lui-même (même discipline que
+// `media_session_listener_test.dart`).
+import 'package:anymusic/domain/models/player_state.dart';
+import 'package:anymusic/domain/models/song.dart';
+import 'package:anymusic/features/library/library_controller.dart';
+import 'package:anymusic/features/player/player_controller.dart';
+import 'package:anymusic/features/player/taskbar_bridge.dart';
+import 'package:anymusic/features/player/taskbar_listener.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import 'fake_playback_engine.dart';
+import 'fake_taskbar_port.dart';
+
+const Song _a = Song(id: 'AAA', title: 'Skyfall', artists: ['Adele']);
+const Song _b = Song(id: 'BBB', title: 'Hello', artists: ['Adele']);
+
+void main() {
+  testWidgets('play au repos (idle) lance la lecture des titres aimés', (
+    tester,
+  ) async {
+    final harness = await _mount(tester, liked: [_a, _b]);
+    expect(
+      harness.container.read(playerControllerProvider).status,
+      PlayerStatus.idle,
+    );
+
+    harness.port.emit(const TaskbarCommand(TaskbarCommandType.playPause));
+    await tester.pumpAndSettle();
+
+    // La file est devenue celle des aimés, départ au premier morceau, et le
+    // flux du premier aimé a été résolu puis ouvert sur le moteur.
+    final state = harness.container.read(playerControllerProvider);
+    expect(state.queue.map((song) => song.id), ['AAA', 'BBB']);
+    expect(state.currentIndex, 0);
+    expect(harness.resolver.resolved.single.id, 'AAA');
+    expect(harness.engine.opened, hasLength(1));
+  });
+
+  testWidgets('play-pause en cours de lecture met en pause (inchangé)', (
+    tester,
+  ) async {
+    final harness = await _mount(tester, liked: [_a]);
+    await harness.play(_a);
+    expect(harness.engine.pauseCalls, 0);
+
+    harness.port.emit(const TaskbarCommand(TaskbarCommandType.playPause));
+    await tester.pumpAndSettle();
+
+    expect(harness.engine.pauseCalls, 1);
+  });
+
+  testWidgets('play au repos sans titres aimés : neutre, aucun appel moteur', (
+    tester,
+  ) async {
+    final harness = await _mount(tester, liked: const []);
+
+    harness.port.emit(const TaskbarCommand(TaskbarCommandType.playPause));
+    await tester.pumpAndSettle();
+
+    expect(harness.resolver.resolved, isEmpty);
+    expect(harness.engine.opened, isEmpty);
+    expect(
+      harness.container.read(playerControllerProvider).status,
+      PlayerStatus.idle,
+    );
+  });
+
+  testWidgets('les actions « suivant » et « précédent » sont redirigées vers '
+      'le contrôleur', (tester) async {
+    final harness = await _mount(tester, liked: const []);
+    await harness.container.read(playerControllerProvider.notifier).setQueue([
+      _a,
+      _b,
+    ], startIndex: 0);
+    harness.engine
+      ..emitProcessingState(PlaybackProcessingState.ready)
+      ..emitPlaying(true);
+    await tester.pump();
+    final openedBefore = harness.engine.opened.length;
+
+    harness.port.emit(const TaskbarCommand(TaskbarCommandType.next));
+    await tester.pumpAndSettle();
+    harness.port.emit(const TaskbarCommand(TaskbarCommandType.previous));
+    await tester.pumpAndSettle();
+
+    expect(harness.engine.opened.length, openedBefore + 2);
+  });
+}
+
+/// Harnais de montage : container contrôlé par le test, faux moteur /
+/// résolveur / port injectés, bibliothèque surchargée par les aimés du test.
+class _Harness {
+  _Harness._(
+    this.tester,
+    this.container,
+    this.engine,
+    this.resolver,
+    this.port,
+  );
+
+  final WidgetTester tester;
+  final ProviderContainer container;
+  final FakePlaybackEngine engine;
+  final FakeStreamResolver resolver;
+  final FakeTaskbarPort port;
+
+  /// Joue [song] via le contrôleur, puis confirme la lecture côté moteur.
+  Future<void> play(Song song) async {
+    await container.read(playerControllerProvider.notifier).playSong(song);
+    engine
+      ..emitProcessingState(PlaybackProcessingState.ready)
+      ..emitPlaying(true);
+    await tester.pump();
+  }
+}
+
+/// Bibliothèque factice : publie uniquement les aimés du test (aucun dépôt,
+/// aucun watch — la dérivation réelle n'est pas le sujet ici).
+class _FixedLibraryNotifier extends LibraryNotifier {
+  _FixedLibraryNotifier(this._liked);
+
+  final List<Song> _liked;
+
+  @override
+  LibraryState build() => LibraryState(liked: _liked, isLoading: false);
+}
+
+/// Monte l'écouteur avec les faux du harnais.
+Future<_Harness> _mount(
+  WidgetTester tester, {
+  required List<Song> liked,
+}) async {
+  final engine = FakePlaybackEngine();
+  final resolver = FakeStreamResolver.resolving(kFakeStream);
+  final port = FakeTaskbarPort();
+  final container = ProviderContainer(
+    overrides: [
+      playbackEngineProvider.overrideWithValue(engine),
+      streamResolverProvider.overrideWithValue(resolver),
+      taskbarPortProvider.overrideWithValue(port),
+      libraryControllerProvider.overrideWith(() {
+        return _FixedLibraryNotifier(liked);
+      }),
+    ],
+  );
+  addTearDown(container.dispose);
+  await tester.pumpWidget(
+    UncontrolledProviderScope(
+      container: container,
+      child: const TaskbarListener(child: MaterialApp(home: SizedBox())),
+    ),
+  );
+  await tester.pump();
+  return _Harness._(tester, container, engine, resolver, port);
+}
