@@ -348,4 +348,75 @@ void main() {
       );
     });
   });
+
+  group('toggleMaximizeBounds', () {
+    // Bug 2026-10-26 : maximize()/unmaximize() réinitialisent WS_CAPTION +
+    // WS_THICKFRAME → cadre natif visible pendant l'animation. Le fix
+    // supprime ces appels : la décision est une fonction pure.
+
+    test('agrandir : cible = écran, restoreBounds = position actuelle', () {
+      final current = Rect.fromLTWH(100, 100, 800, 600);
+      final screen = Rect.fromLTWH(0, 0, 1920, 1080);
+      final result = toggleMaximizeBounds(
+        current: current,
+        maximized: false,
+        screenBounds: screen,
+        restoreBounds: Rect.zero,
+      );
+
+      expect(result.target, screen, reason: 'la cible est l écran entier');
+      expect(
+        result.restoreBounds,
+        current,
+        reason: 'la position actuelle est mémorisée',
+      );
+      expect(result.newMaximized, isTrue, reason: 'on passe en agrandie');
+    });
+
+    test('restaurer : cible = restoreBounds mémorisées', () {
+      final current = Rect.fromLTWH(0, 0, 1920, 1080);
+      final restore = Rect.fromLTWH(100, 100, 800, 600);
+      final screen = Rect.fromLTWH(0, 0, 1920, 1080);
+      final result = toggleMaximizeBounds(
+        current: current,
+        maximized: true,
+        screenBounds: screen,
+        restoreBounds: restore,
+      );
+
+      expect(
+        result.target,
+        restore,
+        reason: 'la cible est la position mémorisée',
+      );
+      expect(result.newMaximized, isFalse, reason: 'on repasse en restaurée');
+    });
+
+    test('restaurer sans mémorisation : cible = écran/4 centré', () {
+      final current = Rect.fromLTWH(0, 0, 1920, 1080);
+      final screen = Rect.fromLTWH(0, 0, 1920, 1080);
+      final result = toggleMaximizeBounds(
+        current: current,
+        maximized: true,
+        screenBounds: screen,
+        restoreBounds: Rect.zero,
+      );
+
+      expect(
+        result.target.width,
+        closeTo(480, 1),
+        reason: 'largeur de repli = écran/4',
+      );
+      expect(
+        result.target.center.dx,
+        closeTo(960, 1),
+        reason: 'centré horizontalement',
+      );
+      expect(
+        result.target.center.dy,
+        closeTo(540, 1),
+        reason: 'centré verticalement',
+      );
+    });
+  });
 }

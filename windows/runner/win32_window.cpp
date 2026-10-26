@@ -144,11 +144,15 @@ bool Win32Window::Create(const std::wstring& title,
     return false;
   }
 
-  // Supprime WS_CAPTION + WS_SYSMENU des le demarrage : DWM ne peut plus
-  // dessiner ses boutons natifs (survol blanc, capture souris) par-dessus
-  // le rendu Flutter. window_manager ne retablit jamais ces bits.
+  // Supprime WS_CAPTION + WS_SYSMENU + WS_THICKFRAME des le demarrage :
+  // DWM ne peut plus dessiner ses boutons natifs (survol blanc, capture
+  // souris) ni sa bordure de redimensionnement par-dessus le rendu
+  // Flutter. WS_THICKFRAME etait encore la : pendant l'animation
+  // setBounds, WM_NCCALCSIZE recalcule la zone non-cliente et la
+  // bordure native réapparait (bug 2026-10-26).
   DWORD style = GetWindowLong(window, GWL_STYLE);
-  style &= ~(WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX | WS_MAXIMIZEBOX);
+  style &= ~(WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX | WS_MAXIMIZEBOX |
+             WS_THICKFRAME);
   SetWindowLong(window, GWL_STYLE, style);
 
   UpdateTheme(window);

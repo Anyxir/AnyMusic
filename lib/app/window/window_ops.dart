@@ -8,6 +8,7 @@
 library;
 
 import 'dart:async';
+import 'dart:ui';
 
 import 'package:flutter/animation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -68,6 +69,17 @@ final class WindowManagerOps with WindowListener implements WindowOps {
   /// suivants (évite les animations superposées).
   bool _animating = false;
 
+  /// Bornes de restauration mémorisées avant agrandissement (vides =
+  /// jamais mémorisé).
+  Rect _restoreBounds = Rect.zero;
+
+  /// Écran principal en pixels logiques (taille physique ÷ DPR).
+  Future<Rect> _screenBounds() async {
+    final dpr = windowManager.getDevicePixelRatio();
+    final size = PlatformDispatcher.instance.displays.first.size;
+    return Rect.fromLTWH(0, 0, size.width / dpr, size.height / dpr);
+  }
+
   /// Anime les dimensions de la fenêtre de [from] vers [to] sur
   /// [windowAnimationDuration], en appelant `setBounds` à chaque frame.
   Future<void> _animateBounds(Rect from, Rect to) async {
@@ -98,16 +110,20 @@ final class WindowManagerOps with WindowListener implements WindowOps {
     _animating = true;
     try {
       final current = await windowManager.getBounds();
-      if (_maximized) {
-        await windowManager.unmaximize();
-      } else {
-        await windowManager.maximize();
-      }
-      final target = await windowManager.getBounds();
-      // Snap-back immédiat puis animation : la fenêtre est déjà dans le
-      // bon état natif, seule la géométrie suit en douceur.
-      await windowManager.setBounds(current);
-      await _animateBounds(current, target);
+      final screen = await _screenBounds();
+      final result = toggleMaximizeBounds(
+        current: current,
+        maximized: _maximized,
+        screenBounds: screen,
+        restoreBounds: _restoreBounds,
+      );
+      _restoreBounds = result.restoreBounds;
+      _maximized = result.newMaximized;
+      _maximizedChanged.add(result.newMaximized);
+      // Jamais de maximize()/unmaximize() : ils réinitialisent
+      // WS_CAPTION + WS_THICKFRAME et le cadre natif réapparaît
+      // pendant l'animation (bug 2026-10-26). Seul setBounds anime.
+      await _animateBounds(current, result.target);
     } finally {
       _animating = false;
     }
@@ -175,4 +191,41 @@ List<Rect> windowAnimationFrames(Rect from, Rect to, int frames) {
     final eased = Curves.easeOutCubic.transform(t);
     return Rect.lerp(from, to, eased)!;
   });
+}
+
+/// Résultat de [toggleMaximizeBounds] : cible, nouvelles bornes de
+/// restauration, et nouvel état agrandi.
+typedef ToggleMaximizeResult = ({
+  Rect target,
+  Rect restoreBounds,
+  bool newMaximized,
+});
+
+/// Décision de bascule agrandir ↔ restaurer — fonction pure, sans appel
+/// natif. Bug 2026-10-26 : `maximize()`/`unmaximize()` réinitialisent
+/// `WS_CAPTION` + `WS_THICKFRAME`, le cadre natif réapparaît pendant
+/// l'animation. Le fix supprime ces appels : on animer `setBounds` vers
+/// les bornes écran (agrandir) ou les bornes mémorisées (restaurer).
+///
+/// [restoreBounds] = `Rect.zero` si jamais mémorisé → repli centré
+/// (écran/4).
+ToggleMaximizeResult toggleMaximizeBounds({
+  required Rect current,
+  required bool maximized,
+  required Rect screenBounds,
+  required Rect restoreBounds,
+}) {
+  if (maximized) {
+    // Restaurer : cible = position mémorisée avant l'agrandissement.
+    final target = restoreBounds == Rect.zero
+        ? Rect.fromCenter(
+            center: screenBounds.center,
+            width: screenBounds.width / 4,
+            height: screenBounds.height / 4,
+          )
+        : restoreBounds;
+    return (target: target, restoreBounds: restoreBounds, newMaximized: false);
+  }
+  // Agrandir : mémoriser la position actuelle puis viser l'écran entier.
+  return (target: screenBounds, restoreBounds: current, newMaximized: true);
 }

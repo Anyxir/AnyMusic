@@ -77,6 +77,16 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
     }
   }
 
+  // Supprime toute zone non-cliente : sans ce handler, chaque
+  // redimensionnement (setBounds pendant l'animation agrandir/restaurer)
+  // déclenche un WM_NCCALCSIZE qui recalcule et redessine le cadre natif
+  // Windows (barre de titre + bordure visibles pendant l'animation —
+  // bug 2026-10-26). Retourner 0 dit à Windows : tout est client,
+  // aucune zone non-cliente.
+  if (message == WM_NCCALCSIZE) {
+    return 0;
+  }
+
   switch (message) {
     case WM_FONTCHANGE:
       flutter_controller_->engine()->ReloadSystemFonts();
