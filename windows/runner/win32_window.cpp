@@ -144,6 +144,13 @@ bool Win32Window::Create(const std::wstring& title,
     return false;
   }
 
+  // Supprime WS_CAPTION + WS_SYSMENU des le demarrage : DWM ne peut plus
+  // dessiner ses boutons natifs (survol blanc, capture souris) par-dessus
+  // le rendu Flutter. window_manager ne retablit jamais ces bits.
+  DWORD style = GetWindowLong(window, GWL_STYLE);
+  style &= ~(WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX | WS_MAXIMIZEBOX);
+  SetWindowLong(window, GWL_STYLE, style);
+
   UpdateTheme(window);
 
   return OnCreate();
@@ -273,16 +280,10 @@ void Win32Window::OnDestroy() {
 }
 
 void Win32Window::UpdateTheme(HWND const window) {
-  DWORD light_mode;
-  DWORD light_mode_size = sizeof(light_mode);
-  LSTATUS result = RegGetValue(HKEY_CURRENT_USER, kGetPreferredBrightnessRegKey,
-                               kGetPreferredBrightnessRegValue,
-                               RRF_RT_REG_DWORD, nullptr, &light_mode,
-                               &light_mode_size);
-
-  if (result == ERROR_SUCCESS) {
-    BOOL enable_dark_mode = light_mode == 0;
-    DwmSetWindowAttribute(window, DWMWA_USE_IMMERSIVE_DARK_MODE,
-                          &enable_dark_mode, sizeof(enable_dark_mode));
-  }
+  // AnyMusic est une application exclusivement sombre (Liquid Glass noir/charbon).
+  // La fenetre native Windows doit toujours etre en mode sombre immersif pour
+  // eviter les bordures ou replis gris clair herites du theme systeme clair.
+  BOOL enable_dark_mode = TRUE;
+  DwmSetWindowAttribute(window, DWMWA_USE_IMMERSIVE_DARK_MODE,
+                        &enable_dark_mode, sizeof(enable_dark_mode));
 }

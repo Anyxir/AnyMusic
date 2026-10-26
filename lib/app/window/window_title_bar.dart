@@ -9,12 +9,16 @@
 ///
 /// Contrat d'interaction :
 /// - zone de titre = **glisser** → `startDragging()`,
-///   **double-appui** → `toggleMaximize()`, curseur `move` ;
+///   **double-appui** → `toggleMaximize()`, curseur **par défaut** (flèche,
+///   pas de `MouseRegion move`) ;
 /// - boutons 44×44 : réduire, agrandir ↔ restaurer (flux
 ///   `maximizedChanged`), fermer — sémantique `button` + libellé explicite
-///   + tooltip, jamais une icône nue ;
-/// - fermer au survol : pastille rouge `errorColor` (destructif = danger),
-///   le glyphe `xmark` et le libellé restent les canaux non-couleur.
+///   (jamais d'icône nue). **Aucun `tooltip`** : `Tooltip` exige un
+///   ancêtre `Overlay`, absent ici (barre au-dessus du routeur) — il
+///   cassait les boutons (retour 2026-10-26) ;
+/// - survol : **fond or** `goldAccent` + glyphe `backgroundDeep` ; fermer
+///   garde sa pastille rouge `errorColor` (destructif = danger). Le glyphe
+///   et le libellé restent les canaux non-couleur.
 ///
 /// Aucune valeur de style hors [AnymusicTokens] ; aucune dépendance à
 /// `window_manager` : la barre ne lit que `windowOpsProvider`.
@@ -49,28 +53,27 @@ class WindowTitleBar extends ConsumerWidget {
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.center,
           children: [
-            // Zone de titre : déplacer + agrandir. Sémantique **honnête**
-            // (règle du dépôt) : ni rôle `button`, ni libellé d'action —
-            // un appui seul ne fait rien ; le hint décrit les deux gestes.
+            // Zone de titre : déplacer + appui double. Sémantique
+            // **honnête** (règle du dépôt) : ni rôle `button`, ni libellé
+            // d'action — un appui seul ne fait rien ; le hint décrit les
+            // deux gestes. Curseur **par défaut** (flèche) : pas de
+            // MouseRegion `move` (retour 2026-10-26), le glisser reste.
             Expanded(
               child: Semantics(
                 container: true,
                 label: 'Fenêtre AnyMusic',
                 hint: 'Glisser pour déplacer, double-appui pour agrandir',
                 sortKey: const OrdinalSortKey(0),
-                child: MouseRegion(
-                  cursor: SystemMouseCursors.move,
-                  child: GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onPanStart: (_) => ops.startDragging(),
-                    onDoubleTap: () => ops.toggleMaximize(),
-                    child: Padding(
-                      padding: EdgeInsets.only(left: tokens.spaceMd),
-                      child: Text(
-                        'AnyMusic',
-                        style: textTheme.titleSmall?.copyWith(
-                          color: tokens.textPrimary,
-                        ),
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onPanStart: (_) => ops.startDragging(),
+                  onDoubleTap: () => ops.toggleMaximize(),
+                  child: Padding(
+                    padding: EdgeInsets.only(left: tokens.spaceMd),
+                    child: Text(
+                      'AnyMusic',
+                      style: textTheme.titleSmall?.copyWith(
+                        color: tokens.textPrimary,
                       ),
                     ),
                   ),
@@ -80,7 +83,6 @@ class WindowTitleBar extends ConsumerWidget {
             _windowButton(
               key: const Key('window-minimize'),
               label: 'Réduire la fenêtre',
-              tooltip: 'Réduire',
               icon: ControlIcons.windowMinimize,
               onPressed: () => ops.minimize(),
               tokens: tokens,
@@ -97,7 +99,6 @@ class WindowTitleBar extends ConsumerWidget {
                     ? _windowButton(
                         key: const Key('window-restore'),
                         label: 'Restaurer la fenêtre',
-                        tooltip: 'Restaurer',
                         icon: ControlIcons.windowRestore,
                         onPressed: () => ops.toggleMaximize(),
                         tokens: tokens,
@@ -106,7 +107,6 @@ class WindowTitleBar extends ConsumerWidget {
                     : _windowButton(
                         key: const Key('window-maximize'),
                         label: 'Agrandir la fenêtre',
-                        tooltip: 'Agrandir',
                         icon: ControlIcons.windowMaximize,
                         onPressed: () => ops.toggleMaximize(),
                         tokens: tokens,
@@ -117,7 +117,6 @@ class WindowTitleBar extends ConsumerWidget {
             _windowButton(
               key: const Key('window-close'),
               label: 'Fermer la fenêtre',
-              tooltip: 'Fermer',
               icon: ControlIcons.windowClose,
               onPressed: () => ops.close(),
               tokens: tokens,
@@ -136,14 +135,21 @@ class WindowTitleBar extends ConsumerWidget {
 /// dépôt), sémantique portée **au-dehors** de l'`IconButton` (clé =
 /// nœud testable, comme les tuiles de playlist).
 ///
-/// [danger] : au survol, pastille `errorColor` + glyphe en `textPrimary`
-/// (contraste sur le fond rouge) — l'état survol n'est pas un état
-/// sémantique : il est transitoire, et l'action reste annoncée par le
-/// libellé + le tooltip.
+/// **Aucun `tooltip`** (retour 2026-10-26) : `IconButton(tooltip:)`
+/// construit un `Tooltip` qui exige un ancêtre `Overlay`, et la barre vit
+/// dans le `builder` au-dessus du routeur — sans Overlay. Le tooltip y
+/// cassait les boutons (assertion en debug, `Overlay.of()` qui lève au
+/// tap en release). Le libellé sémantique (ici) porte déjà l'information
+/// pour le lecteur d'écran ; le titre natif fait le reste.
+///
+/// Survol : **fond `goldAccent`** + glyphe en `backgroundDeep` (contraste
+/// sur l'or) — jamais une icône blanche. [danger] (fermer) garde sa
+/// pastille `errorColor` + glyphe `textPrimary` (contraste sur le rouge).
+/// L'état survol n'est pas un état sémantique : il est transitoire, et
+/// l'action reste annoncée par le libellé.
 Widget _windowButton({
   required Key key,
   required String label,
-  required String tooltip,
   required IconData icon,
   required VoidCallback onPressed,
   required AnymusicTokens tokens,
@@ -156,7 +162,6 @@ Widget _windowButton({
     label: label,
     sortKey: OrdinalSortKey(sortIndex),
     child: IconButton(
-      tooltip: tooltip,
       // `styleFrom` prend des couleurs simples : les états (survol) se
       // déclinent en `copyWith` de propriétés — même couple que le T3.
       style:
@@ -174,20 +179,26 @@ Widget _windowButton({
             ),
           ).copyWith(
             foregroundColor: WidgetStateProperty.resolveWith<Color?>(
-              (states) => states.contains(WidgetState.hovered)
+              (states) => !states.contains(WidgetState.hovered)
+                  ? tokens.textSecondary
+                  : danger
                   ? tokens.textPrimary
-                  : tokens.textSecondary,
+                  : tokens.backgroundDeep,
             ),
             backgroundColor: WidgetStateProperty.resolveWith<Color?>(
-              (states) => danger && states.contains(WidgetState.hovered)
+              (states) => !states.contains(WidgetState.hovered)
+                  ? null
+                  : danger
                   ? tokens.errorColor
-                  : null,
+                  : tokens.goldAccent,
             ),
           ),
       onPressed: onPressed,
       // Pas de `color:` explicite : la couleur suit le style du bouton
-      // (survol inclus) par l'IconTheme, là où `SFIcon` la lit.
-      icon: SFIcon(icon),
+      // (survol inclus) par l'IconTheme, là où `SFIcon` la lit. Taille =
+      // jeton `iconAction` (20 px), pas la valeur par défaut 24 (trop
+      // grosse dans une barre de 44, retour 2026-10-26).
+      icon: SFIcon(icon, fontSize: tokens.iconAction),
     ),
   );
 }

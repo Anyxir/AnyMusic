@@ -11,6 +11,7 @@ import 'dart:async';
 
 import 'package:anymusic/app/window/window_ops.dart';
 import 'package:anymusic/app/window/window_title_bar.dart';
+import 'package:anymusic/core/theme/anymusic_theme.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -67,6 +68,35 @@ Future<void> _pumpBar(WidgetTester tester, WindowOps ops) {
     ProviderScope(
       overrides: [windowOpsProvider.overrideWithValue(ops)],
       child: app(Column(children: const [WindowTitleBar()])),
+    ),
+  );
+}
+
+/// Monte la barre **sans aucun ancêtre Overlay**, à l'image de son
+/// emplacement réel : dans le `builder` de `MaterialApp.router`, en frère
+/// du routeur (le Navigator — porteur de l'Overlay — est le `child`
+/// étendu à côté, jamais au-dessus de la barre).
+///
+/// C'est la condition qui casse un `IconButton(tooltip:)` : `Tooltip`
+/// exige un `Overlay`, absent ici (retour 2026-10-26). Le **thème réel**
+/// AnyMusic est posé (jetons lus par `AnymusicTokens.of`) mais par un
+/// simple `Theme`, pas un `MaterialApp` : aucun routeur, donc aucun
+/// Overlay. [Material] de transparence est présent — c'est l'exigence de
+/// l'`InkWell`, pas celle du `Tooltip`.
+Future<void> _pumpBarSansOverlay(WidgetTester tester, WindowOps ops) {
+  return tester.pumpWidget(
+    ProviderScope(
+      overrides: [windowOpsProvider.overrideWithValue(ops)],
+      child: Theme(
+        data: buildAnymusicTheme(AnymusicAppearance.standard),
+        child: Directionality(
+          textDirection: TextDirection.ltr,
+          child: Material(
+            type: MaterialType.transparency,
+            child: Column(children: const [WindowTitleBar()]),
+          ),
+        ),
+      ),
     ),
   );
 }
@@ -168,6 +198,45 @@ void main() {
       await t.pump();
 
       expect(ops.calls, ['close']);
+    });
+
+    // Retour 2026-10-26 : les 3 boutons étaient MORTS en production.
+    // Cause : `IconButton(tooltip:)` crée un `Tooltip` qui exige un
+    // ancêtre `Overlay`. La barre vit dans le `builder` AU-DESSUS du
+    // routeur — or le routeur (Navigator) porte l'Overlay, la barre est
+    // son FRÈRE : sans Overlay. En debug l'assertion casse les boutons,
+    // en release l'Overlay.of() du tooltip lève au tap. Le double-clic
+    // marchait (pas de tooltip). On prouve ici le contrat réel : les
+    // boutons doivent répondre SANS Overlay.
+    testWidgets('les boutons repondent sans ancetre Overlay', (t) async {
+      final ops = FakeWindowOps();
+      addTearDown(ops.dispose);
+      await _pumpBarSansOverlay(t, ops);
+
+      // Aucun montage ne doit lever (Tooltip sans Overlay = exception
+      // au build en debug).
+      expect(t.takeException(), isNull, reason: 'montage sans Overlay');
+
+      await t.tap(find.byKey(const Key('window-minimize')));
+      await t.pump();
+      expect(ops.calls, ['minimize'], reason: 'reduire repond sans Overlay');
+
+      await t.tap(find.byKey(const Key('window-maximize')));
+      await t.pump();
+      expect(ops.calls, [
+        'minimize',
+        'toggleMaximize',
+      ], reason: 'agrandir repond sans Overlay');
+
+      await t.tap(find.byKey(const Key('window-close')));
+      await t.pump();
+      expect(ops.calls, [
+        'minimize',
+        'toggleMaximize',
+        'close',
+      ], reason: 'fermer repond sans Overlay');
+
+      expect(t.takeException(), isNull);
     });
 
     testWidgets('double-tap sur la barre', (t) async {

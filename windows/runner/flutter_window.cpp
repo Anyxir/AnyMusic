@@ -61,6 +61,22 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
     }
   }
 
+  if (message == WM_NCHITTEST) {
+    LRESULT hit = DefWindowProc(hwnd, message, wparam, lparam);
+    switch (hit) {
+      case HTCLOSE:
+      case HTMINBUTTON:
+      case HTMAXBUTTON:
+      case HTCAPTION:
+      case HTSYSMENU:
+      case HTMENU:
+      case HTHELP:
+        return HTCLIENT;
+      default:
+        return hit;
+    }
+  }
+
   switch (message) {
     case WM_FONTCHANGE:
       flutter_controller_->engine()->ReloadSystemFonts();
