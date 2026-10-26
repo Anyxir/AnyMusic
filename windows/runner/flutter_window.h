@@ -35,6 +35,18 @@ class FlutterWindow : public Win32Window {
   // travail = écran moins barre des tâches) à Dart (retour 2026-10-26).
   std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>>
       window_channel_;
+
+  // Sous-classe de la fenêtre enfant Flutter : intercepte
+  // WM_NCHITTEST pour renvoyer HTCAPTION sur la zone barre de titre
+  // (haut ~48px, sauf les boutons) — permet le drag + snap Windows 11
+  // (retour 2026-10-26). NE touche PAS à WM_NCCALCSIZE ni
+  // WM_ERASEBKGND (causait des bandes sombres).
+  HWND child_hwnd_ = nullptr;
+
+  static LRESULT CALLBACK ChildSubclassProc(HWND window, UINT message,
+                                             WPARAM wparam, LPARAM lparam,
+                                             UINT_PTR subclass_id,
+                                             DWORD_PTR ref_data);
 };
 
 #endif  // RUNNER_FLUTTER_WINDOW_H_

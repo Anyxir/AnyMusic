@@ -1,5 +1,8 @@
 #include "flutter_window.h"
 
+#include <commctrl.h>
+#include <windowsx.h>
+
 #include <optional>
 
 #include "flutter/generated_plugin_registrant.h"
@@ -26,6 +29,13 @@ bool FlutterWindow::OnCreate() {
   }
   RegisterPlugins(flutter_controller_->engine());
   SetChildContent(flutter_controller_->view()->GetNativeWindow());
+
+  // Sous-classe la fenêtre enfant Flutter : renvoie HTCAPTION sur la
+  // zone barre de titre (haut ~48px, sauf les boutons) pour permettre
+  // le drag + snap Windows 11. NE touche pas à WM_NCCALCSIZE ni
+  // WM_ERASEBKGND (causait des bandes sombres — bug T14/T15).
+  child_hwnd_ = flutter_controller_->view()->GetNativeWindow();
+  ::SetWindowSubclass(child_hwnd_, &FlutterWindow::ChildSubclassProc, 1, 0);
 
   // Canal « anymusic/window » : expose getWorkArea à Dart. La zone de
   // travail = écran moins barre des tâches — sans elle, agrandir
@@ -72,11 +82,49 @@ bool FlutterWindow::OnCreate() {
 }
 
 void FlutterWindow::OnDestroy() {
+  // Retire la sous-classe de la fenêtre enfant avant de détruire le
+  // contrôleur (évite un crash si Windows envoie des messages après).
+  if (child_hwnd_) {
+    ::RemoveWindowSubclass(child_hwnd_, &FlutterWindow::ChildSubclassProc, 1);
+    child_hwnd_ = nullptr;
+  }
+
   if (flutter_controller_) {
     flutter_controller_ = nullptr;
   }
 
   Win32Window::OnDestroy();
+}
+
+// Sous-classe minimale de la fenêtre enfant Flutter : intercepte
+// UNIQUEMENT WM_NCHITTEST pour renvoyer HTCAPTION sur la zone barre
+// de titre (haut ~48px, sauf les boutons) — permet le drag + snap
+// Windows 11 (retour 2026-10-26).
+//
+// NE touche PAS à WM_NCCALCSIZE ni WM_ERASEBKGND : causerait des
+// bandes sombres (bug T14/T15). Tous les autres messages passent à
+// DefSubclassProc → traitement Flutter natif.
+LRESULT CALLBACK FlutterWindow::ChildSubclassProc(HWND window, UINT message,
+                                                    WPARAM wparam,
+                                                    LPARAM lparam,
+                                                    UINT_PTR subclass_id,
+                                                    DWORD_PTR ref_data) {
+  if (message == WM_NCHITTEST) {
+    POINT pt = {GET_X_LPARAM(lparam), GET_Y_LPARAM(lparam)};
+    ::ScreenToClient(window, &pt);
+    RECT rc;
+    ::GetClientRect(window, &rc);
+
+    // Zone barre de titre : haut 48px, sauf la zone des boutons
+    // (droite 130px : minimiser Right-110, agrandir Right-66,
+    // fermer Right-22). Le reste → HTCAPTION pour drag + snap.
+    const int title_bar_height = 48;
+    const int buttons_zone = 130;
+    if (pt.y < title_bar_height && pt.x < rc.right - buttons_zone) {
+      return HTCAPTION;
+    }
+  }
+  return ::DefSubclassProc(window, message, wparam, lparam);
 }
 
 LRESULT
@@ -113,6 +161,30 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
   // fond (évite le flash blanc et les artefacts sur les bords).
   if (message == WM_ERASEBKGND) {
     return 1;
+  }
+
+  // Peint la bordure non-cliente (8px réservés par WM_NCCALCSIZE) en
+  // sombre. Sans cela, Windows peint en blanc par défaut → bordure
+  // blanche + artefacts après redimensionnement (retour 2026-10-26).
+  if (message == WM_NCPAINT) {
+    HDC hdc = ::GetWindowDC(hwnd);
+    if (hdc) {
+      RECT wr;
+      ::GetWindowRect(hwnd, &wr);
+      const int frame =
+          ::GetSystemMetrics(SM_CXFRAME) + ::GetSystemMetrics(SM_CXPADDEDBORDER);
+      const int w = wr.right - wr.left;
+      const int h = wr.bottom - wr.top;
+      HBRUSH brush = ::CreateSolidBrush(RGB(18, 18, 18));
+      RECT border;
+      border = {0, 0, w, frame}; ::FillRect(hdc, &border, brush);
+      border = {0, h - frame, w, h}; ::FillRect(hdc, &border, brush);
+      border = {0, 0, frame, h}; ::FillRect(hdc, &border, brush);
+      border = {w - frame, 0, w, h}; ::FillRect(hdc, &border, brush);
+      ::DeleteObject(brush);
+      ::ReleaseDC(hwnd, hdc);
+    }
+    return 0;
   }
 
   if (flutter_controller_) {
