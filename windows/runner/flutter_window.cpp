@@ -96,15 +96,26 @@ void FlutterWindow::OnDestroy() {
   Win32Window::OnDestroy();
 }
 
-// Hit-test de la fenêtre enfant Flutter : détecte les 8px des bords
-// de la fenêtre pour le redimensionnement. Sans cela, la fenêtre
-// enfant retourne HTCLIENT partout et le redimensionnement natif est
-// impossible (le parent ne reçoit jamais WM_NCHITTEST).
+// Sous-classe de la fenêtre enfant Flutter : le parent ne reçoit
+// jamais WM_NCHITTEST (la fenêtre enfant couvre tout le client =
+// fenêtre entière), donc on intercepte le hit-test sur les bords
+// directement dans la fenêtre enfant (redimensionnement libre).
+//
+// WM_NCCALCSIZE → 0 dans l'enfant aussi : la fenêtre enfant a
+// WS_THICKFRAME par défaut, ce qui crée un cadre natif qui décale le
+// contenu Flutter et produit des bandes sombres (bug 2026-10-26).
+// WM_ERASEBKGND → 1 : Flutter peint chaque pixel, jamais d'effacement.
 LRESULT CALLBACK FlutterWindow::ChildSubclassProc(HWND window, UINT message,
                                                     WPARAM wparam,
                                                     LPARAM lparam,
                                                     UINT_PTR subclass_id,
                                                     DWORD_PTR ref_data) {
+  if (message == WM_NCCALCSIZE) {
+    return 0;
+  }
+  if (message == WM_ERASEBKGND) {
+    return 1;
+  }
   if (message == WM_NCHITTEST) {
     RECT wr;
     ::GetWindowRect(window, &wr);
