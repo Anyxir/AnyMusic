@@ -21,6 +21,24 @@ constexpr int kThumbButtonPrev = 1;
 constexpr int kThumbButtonPlayPause = 2;
 constexpr int kThumbButtonNext = 3;
 
+// --- Géométrie de la zone du bouton agrandir (source unique) ----------
+// 44 px centrés sur Right-66 (bande barre de titre de 48 px) — en
+// coordonnées CLIENTES. La même défaut sert au hit-test WM_NCHITTEST
+// (HTMAXBUTTON -> flyout Snap Layouts + clic) et à la décision du clic
+// au relâchement : ne jamais la dupliquer d'un endroit à l'autre.
+constexpr int kTitleBarHeight = 48;
+constexpr int kMaxButtonLeftInset = 88;   // zone = [right-88, right-44[
+constexpr int kMaxButtonRightInset = 44;
+// Zone des trois boutons (min Right-110, agrandir Right-66, fermer
+// Right-22) : la bande droite de 130 px est exclue du HTCAPTION (drag).
+constexpr int kButtonsZoneInset = 130;
+
+bool IsInMaxButtonZone(const POINT& pt, const RECT& rc) {
+  return pt.y >= 0 && pt.y < kTitleBarHeight &&
+         pt.x >= rc.right - kMaxButtonLeftInset &&
+         pt.x < rc.right - kMaxButtonRightInset;
+}
+
 // Crée une icône 32×32 ARGB : un glyphe blanc dessiné par [draw] sur fond
 // transparent. GDI n'écrit pas l'alpha → post-traitement : tout pixel de
 // couleur devient opaque (les bords restent nets, sans antialiasing).
@@ -380,14 +398,19 @@ void FlutterWindow::ClearThumbNowPlaying() {
   }
 }
 
-// Sous-classe minimale de la fenêtre enfant Flutter : intercepte
-// UNIQUEMENT WM_NCHITTEST pour renvoyer HTCAPTION sur la zone barre
-// de titre (haut ~48px, sauf les boutons) — permet le drag + snap
-// Windows 11 (retour 2026-10-26).
+// Sous-classe minimale de la fenetre enfant Flutter : intercepte UNIQUEMENT
+// WM_NCHITTEST pour declarer "pas moi" (HTTRANSPARENT) sur les zones qui
+// appartiennent a la fenetre PARENTE — le hit-test retombe alors sur le
+// parent, seul endroit ou Windows gere nativement deplacement/snap/boutons.
 //
-// NE touche PAS à WM_NCCALCSIZE ni WM_ERASEBKGND : causerait des
-// bandes sombres (bug T14/T15). Tous les autres messages passent à
-// DefSubclassProc → traitement Flutter natif.
+// Bug 2026-10-26 (preuve par sondage) : renvoyer HTCAPTION depuis l'enfant
+// faisait demarrer la boucle SC_MOVE DE L'ENFANT — le contenu glissait dans
+// le cadre sans que la fenetre ne bouge (jamais sorti du cadre, traînees de
+// fantomes, aucun Snap 11, aucun Snap Layouts).
+//
+// NE touche PAS a WM_NCCALCSIZE ni WM_ERASEBKGND : causerait des bandes
+// sombres (bug T14/T15). Tous les autres messages passent a
+// DefSubclassProc -> traitement Flutter natif (boutons min/fermer, contenu).
 LRESULT CALLBACK FlutterWindow::ChildSubclassProc(HWND window, UINT message,
                                                     WPARAM wparam,
                                                     LPARAM lparam,
@@ -401,25 +424,16 @@ LRESULT CALLBACK FlutterWindow::ChildSubclassProc(HWND window, UINT message,
 
     // Zone barre de titre : haut 48px, sauf la zone des boutons
     // (droite 130px : minimiser Right-110, agrandir Right-66,
-    // fermer Right-22). Le reste → HTCAPTION pour drag + snap.
-    const int title_bar_height = 48;
-    const int buttons_zone = 130;
-    if (pt.y < title_bar_height && pt.x < rc.right - buttons_zone) {
-      return HTCAPTION;
+    // fermer Right-22). Le parent decide du HTCAPTION (drag + snap).
+    if (pt.y < kTitleBarHeight && pt.x < rc.right - kButtonsZoneInset) {
+      return HTTRANSPARENT;
     }
 
-    // Bouton agrandir (droite 22 à 66) → HTMAXBUTTON : Windows reconnaît
-    // la zone comme bouton maximiser natif — le flyout Snap Layouts
-    // apparaît au survol (Win11) et le clic est traité par DefWindowProc
-    // (SC_MAXIMIZE / SC_RESTORE) sans aucune intervention Flutter (doc MS :
-    // WM_NCHITTEST → HTMAXBUTTON + WS_MAXIMIZEBOX conservé à la création).
-    // Sans ce retour, la zone reste HTCLIENT : aucun Snap Layouts, aucun
-    // comportement natif (retour 2026-10-26).
-    const int max_button_left = rc.right - 66;
-    const int max_button_right = rc.right - 22;
-    if (pt.y < title_bar_height && pt.x >= max_button_left &&
-        pt.x < max_button_right) {
-      return HTMAXBUTTON;
+    // Bouton agrandir : 44px centres sur Right-66 => [Right-88, Right-44[.
+    // HTTRANSPARENT -> le parent repond HTMAXBUTTON : flyout Snap Layouts
+    // au survol (Win11) + clic traite nativement (SC_MAXIMIZE/SC_RESTORE).
+    if (IsInMaxButtonZone(pt, rc)) {
+      return HTTRANSPARENT;
     }
   }
   return ::DefSubclassProc(window, message, wparam, lparam);
@@ -463,6 +477,122 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
   // réservant de l'espace pour le cadre natif → bordure blanche au
   // lancement et couches fantômes après agrandir/restaurer (bug
   // 2026-10-26).
+
+  // Hit-test natif au niveau de la fenetre PARENTE — l'enfant renvoie
+  // HTTRANSPARENT sur la barre, donc c'est ICI que Windows decide (bug
+  // 2026-10-26 : depuis l'enfant, la boucle SC_MOVE demarrait sur
+  // l'enfant lui-meme et la fenetre ne bougeait plus).
+  // - barre de titre (hors boutons) -> HTCAPTION : deplacement + Snap 11
+  //   geres nativement par Windows sur la vraie fenetre top-level ;
+  // - bouton agrandir (44px centres sur Right-66) -> HTMAXBUTTON : flyout
+  //   Snap Layouts au survol (Win11, doc MS : HTMAXBUTTON + WS_MAXIMIZEBOX)
+  //   + clic transforme en WM_SYSCOMMAND plus bas (SC_MAXIMIZE / SC_RESTORE) ;
+  // - ailleurs : on laisse la chaine habituelle (HandleTopLevelWindowProc
+  //   puis DefWindowProc) — HTCLIENT pour le contenu Flutter et bordures
+  //   8px -> resize natif 4 bords / 4 coins, inchange.
+  if (message == WM_NCHITTEST) {
+    POINT pt = {GET_X_LPARAM(lparam), GET_Y_LPARAM(lparam)};
+    ::ScreenToClient(hwnd, &pt);
+    RECT rc;
+    ::GetClientRect(hwnd, &rc);
+    if (pt.y < kTitleBarHeight && pt.x < rc.right - kButtonsZoneInset) {
+      return HTCAPTION;
+    }
+    if (IsInMaxButtonZone(pt, rc)) {
+      return HTMAXBUTTON;
+    }
+  }
+
+  // --- Clic natif sur le bouton agrandir -------------------------------
+  // La zone répond HTMAXBUTTON (voir ci-dessus) mais Windows ne dessine
+  // aucun bouton (pas de WS_CAPTION) : DefWindowProc ne transforme PAS
+  // le clic en commande système (mesure 2026-10-27 : appui +
+  // relâchement = aucun effet). On le fait ici, comme les applications
+  // à barre de titre custom (Notepad, Edge) : relâchement dans le
+  // bouton -> WM_SYSCOMMAND SC_MAXIMIZE / SC_RESTORE natif. La capture
+  // souris (comme le bouton natif) garantit le relâchement même hors
+  // fenêtre ; relâchement ailleurs = clic annulé, aucun effet.
+  if (message == WM_NCLBUTTONDOWN || message == WM_NCLBUTTONDBLCLK) {
+    max_button_pressed_ = (wparam == HTMAXBUTTON);
+    if (max_button_pressed_) {
+      ::SetCapture(hwnd);
+      return 0;
+    }
+  } else if (message == WM_NCLBUTTONUP ||
+             (message == WM_LBUTTONUP &&
+              (::GetCapture() == hwnd || max_button_pressed_))) {
+    // Décision du clic au relâchement. Pendant la capture, Windows
+    // contourne le hit-test non-client : le relâchement arrive en
+    // WM_LBUTTONUP (client), JAMAIS en WM_NCLBUTTONUP — mesure
+    // 2026-10-27 (journal : WM_NCLBUTTONDOWN HTMAXBUTTON puis
+    // WM_LBUTTONUP client). On teste donc le point de relâchement
+    // contre la zone du bouton (IsInMaxButtonZone) : encore dessus ->
+    // WM_SYSCOMMAND SC_MAXIMIZE / SC_RESTORE natif ; ailleurs -> clic
+    // annulé, sans jamais rien faire passer à l'enfant (qui n'a pas vu
+    // l'appui, il ne doit pas voir le relâchement non plus).
+    // Capture à nous sans appui dans le bouton : absorption du simple
+    // relâchement orphelin (l'enfant n'a vu ni appui ni relâchement).
+    //
+    // ATTENTION : ReleaseCapture() envoie WM_CAPTURECHANGED de façon
+    // SYNCHRONE, dont le traitement plus bas remet max_button_pressed_
+    // à false — l'état doit être lu AVANT (mesure 2026-10-27 : le clic
+    // partait jamais tant qu'on testait après ReleaseCapture).
+    const bool pressed = max_button_pressed_;
+    if (::GetCapture() == hwnd) {
+      ::ReleaseCapture();
+    }
+    max_button_pressed_ = false;
+    if (pressed) {
+      POINT pt = {GET_X_LPARAM(lparam), GET_Y_LPARAM(lparam)};
+      if (message == WM_NCLBUTTONUP) {
+        ::ScreenToClient(hwnd, &pt);  // message non-client : écran
+      }
+      RECT rc;
+      ::GetClientRect(hwnd, &rc);
+      if (IsInMaxButtonZone(pt, rc)) {
+        ::PostMessage(hwnd, WM_SYSCOMMAND,
+                      ::IsZoomed(hwnd) ? SC_RESTORE : SC_MAXIMIZE, 0);
+      }
+      return 0;
+    }
+    return 0;
+  } else if (message == WM_CAPTURECHANGED) {
+    // Capture perdue (autre fenêtre, système) : le clic est annulé.
+    max_button_pressed_ = false;
+  }
+
+  // --- Maximisation bornée à la zone de travail ------------------------
+  // La fenêtre maximisée s'arrête au-dessus de la barre des tâches, qui
+  // reste visible. Sans ce traitement, DefWindowProc maximise une
+  // fenêtre SANS WS_CAPTION sur tout le moniteur (mesure 2026-10-27 :
+  // (-7,-7)-(1927,1087) sur 1920x1080 = recouvre la barre des tâches
+  // (0,1032)-(1920,1080), qui passe sous la fenêtre et disparaît).
+  // Mesure : les valeurs sont utilisées TELLES QUELLES (aucun
+  // débordement ajouté par Windows — rect = exactement ptMaxPosition +
+  // ptMaxSize). On ajoute donc nous-mêmes le cadre invisible, à
+  // l'identique de ce que WM_NCCALCSIZE retire (8 px de chaque côté) :
+  // le client remplit la zone de travail bord à bord, et le anneau
+  // débordant (invisible, hors cadre étendu DWM) laisse la barre des
+  // tâches visible — comme sur une fenêtre native. Position RELATIVE au
+  // moniteur (sémantique de DefWindowProc — indispensable sur un écran
+  // secondaire ; identique au primaire dont l'origine vaut 0).
+  // ptMaxTrackSize garde la valeur par défaut : le
+  // redimensionnement manuel reste inchangé.
+  if (message == WM_GETMINMAXINFO) {
+    auto* mmi = reinterpret_cast<MINMAXINFO*>(lparam);
+    HMONITOR monitor = ::MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST);
+    MONITORINFO info = {};
+    info.cbSize = sizeof(info);
+    if (monitor && ::GetMonitorInfo(monitor, &info)) {
+      const int frame =
+          ::GetSystemMetrics(SM_CXFRAME) + ::GetSystemMetrics(SM_CXPADDEDBORDER);
+      mmi->ptMaxPosition.x = info.rcWork.left - info.rcMonitor.left - frame;
+      mmi->ptMaxPosition.y = info.rcWork.top - info.rcMonitor.top - frame;
+      mmi->ptMaxSize.x = (info.rcWork.right - info.rcWork.left) + 2 * frame;
+      mmi->ptMaxSize.y = (info.rcWork.bottom - info.rcWork.top) + 2 * frame;
+    }
+    return 0;
+  }
 
   // Zone non-cliente réduite aux seules bordures de redimensionnement
   // invisibles : le cadre natif Windows (WS_THICKFRAME) gère le

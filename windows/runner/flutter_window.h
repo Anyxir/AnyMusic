@@ -39,12 +39,19 @@ class FlutterWindow : public Win32Window {
   std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>>
       window_channel_;
 
-  // Sous-classe de la fenêtre enfant Flutter : intercepte
-  // WM_NCHITTEST pour renvoyer HTCAPTION sur la zone barre de titre
-  // (haut ~48px, sauf les boutons) — permet le drag + snap Windows 11
-  // (retour 2026-10-26). NE touche PAS à WM_NCCALCSIZE ni
-  // WM_ERASEBKGND (causait des bandes sombres).
+  // Sous-classe de la fenêtre enfant Flutter : intercepte UNIQUEMENT
+  // WM_NCHITTEST pour renvoyer HTTRANSPARENT (« pas moi ») sur la barre
+  // de titre et le bouton agrandir — le hit-test retombe sur la fenêtre
+  // mère, seule à gérer nativement drag / snap / boutons (retour
+  // 2026-10-26). NE touche PAS à WM_NCCALCSIZE ni WM_ERASEBKGND
+  // (causait des bandes sombres).
   HWND child_hwnd_ = nullptr;
+
+  // Vrai tant qu'un appui a débuté dans le bouton agrandir (zone
+  // HTMAXBUTTON) : le relâchement dans le bouton déclenche
+  // WM_SYSCOMMAND SC_MAXIMIZE / SC_RESTORE natif (clic annulé sinon,
+  // comme le bouton natif). Remis à false à chaque capture perdue.
+  bool max_button_pressed_ = false;
 
   static LRESULT CALLBACK ChildSubclassProc(HWND window, UINT message,
                                              WPARAM wparam, LPARAM lparam,
