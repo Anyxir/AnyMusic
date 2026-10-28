@@ -1,5 +1,7 @@
 package com.anymusic.anymusic
 
-import io.flutter.embedding.android.FlutterActivity
+import com.ryanheise.audioservice.AudioServiceActivity
 
-class MainActivity : FlutterActivity()
+// La super-classe AudioServiceActivity (package audio_service) est requise
+// pour lier le service foreground mediaPlayback au moteur Flutter (spec D6).
+class MainActivity : AudioServiceActivity()
