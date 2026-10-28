@@ -150,6 +150,11 @@ class FlakyPlaylistRepository implements PlaylistRepository {
   @override
   Future<Result<int, Failure>> purgeTombstonesBefore(int cutoffMs) async =>
       const Ok<int, Failure>(0);
+
+  @override
+  Future<Result<Playlist?, Failure>> applyRemoteState(
+    RemoteStatePlanner planner,
+  ) async => const Ok<Playlist?, Failure>(null);
 }
 
 void main() {

@@ -297,7 +297,7 @@ class Playlist {
       other.id == id &&
       other.name == name &&
       other.coverUrl == coverUrl &&
-      other.songs == songs &&
+      _listEquals(other.songs, songs) &&
       other.isLikedSongs == isLikedSongs &&
       other.updatedAt == updatedAt &&
       other.updatedBy == updatedBy;

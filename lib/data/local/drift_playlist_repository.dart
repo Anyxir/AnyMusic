@@ -277,6 +277,112 @@ class DriftPlaylistRepository implements PlaylistRepository {
     )..where((t) => t.deletedAt.isSmallerThanValue(cutoffMs))).go(),
   );
 
+  @override
+  Future<Result<Playlist?, Failure>> applyRemoteState(
+    RemoteStatePlanner planner,
+  ) => _guard(() async {
+    // 1) Lecture de l'état local complet, DANS la transaction (jamais via le
+    //    flux dédoublonné : ici on veut l'état durable brut).
+    final local = await _readAllPlaylists();
+
+    // 2) Décision pure (aucun effet de bord) sur cet état.
+    final plan = planner(local);
+
+    // 3) Exécution du plan.
+    return switch (plan) {
+      SkipRemoteState() => null,
+      WriteRemoteState(:final existingId) => existingId == null
+          ? _createFromPlan(plan)
+          : _updateFromPlan(existingId, plan),
+    };
+  });
+
+  /// État local complet (valeurs domaine) lu hors flux, dans la transaction.
+  Future<List<Playlist>> _readAllPlaylists() async => _rowsToPlaylists(
+    await _database.customSelect(_watchAllSql).get(),
+  );
+
+  /// Crée la playlist décrite par [plan] (stamps écrits tels quels) et ses
+  /// entrées denses. Retourne la playlist créée.
+  Future<Playlist> _createFromPlan(WriteRemoteState plan) async {
+    final id = await _database
+        .into(_database.playlists)
+        .insert(
+          PlaylistsCompanion.insert(
+            name: _normalizeName(plan.name) ?? plan.name,
+            updatedAt: Value(plan.updatedAt),
+            updatedBy: Value(plan.updatedBy),
+          ),
+        );
+    await _writeEntries(id, plan.songs);
+    return _loadPlaylistRow(id);
+  }
+
+  /// Met à jour la playlist [playlistId] selon [plan] : nom et stamps
+  /// toujours ; entrées **seulement si l'ordre des ids diffère** (contenu
+  /// identique → pas de réécriture, donc pas de boucle de sync). Retourne la
+  /// playlist rechargée.
+  Future<Playlist> _updateFromPlan(
+    String playlistId,
+    WriteRemoteState plan,
+  ) async {
+    final row = await _requirePlaylist(playlistId);
+    await (_database.update(_database.playlists)
+          ..where((t) => t.id.equals(row.id)))
+        .write(
+      PlaylistsCompanion(
+        name: Value(_normalizeName(plan.name) ?? plan.name),
+        updatedAt: Value(plan.updatedAt),
+        updatedBy: Value(plan.updatedBy),
+      ),
+    );
+
+    final current = await _entriesOf(row.id);
+    final currentIds = [for (final e in current) e.songId];
+    final nextIds = [for (final s in plan.songs) s.id];
+    if (!_sameIds(currentIds, nextIds)) {
+      // Contenu différent → remplacement complet (suppression + réinsertion
+      // denses) dans la même transaction.
+      await (_database.delete(
+        _database.playlistEntries,
+      )..where((t) => t.playlistId.equals(row.id))).go();
+      await _writeEntries(row.id, plan.songs);
+    }
+    return _loadPlaylistRow(row.id);
+  }
+
+  /// Écrit les entrées de [songs] en positions denses `0..n-1`.
+  Future<void> _writeEntries(int playlistId, List<Song> songs) async {
+    for (var position = 0; position < songs.length; position++) {
+      final song = songs[position];
+      await _database
+          .into(_database.playlistEntries)
+          .insert(
+            PlaylistEntriesCompanion.insert(
+              playlistId: playlistId,
+              position: position,
+              songId: song.id,
+              title: song.title,
+              artists: jsonEncode(song.artists),
+              albumName: Value(song.albumName),
+              durationSeconds: Value(song.durationSeconds),
+              coverUrl: Value(song.coverUrl),
+              year: Value(song.year),
+              artistIds: Value(jsonEncode(song.artistIds)),
+            ),
+          );
+    }
+  }
+
+  /// Égalité d'ordre des identifiants de morceaux.
+  static bool _sameIds(List<String> a, List<String> b) {
+    if (a.length != b.length) return false;
+    for (var i = 0; i < a.length; i++) {
+      if (a[i] != b[i]) return false;
+    }
+    return true;
+  }
+
   /// Écrit la tombstone si (et seulement si) son `deletedAt` est
   /// **strictement** supérieur à celui déjà stocké pour ce nom (remplacement
   /// conditionnel, spec §6). Retourne la ligne écrite, ou `null` si écartée.

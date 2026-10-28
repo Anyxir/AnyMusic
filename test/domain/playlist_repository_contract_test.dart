@@ -16,6 +16,9 @@ import 'package:anymusic/core/errors/result.dart';
 import 'package:anymusic/data/local/app_database.dart';
 import 'package:anymusic/data/local/connection.dart';
 import 'package:anymusic/data/local/drift_playlist_repository.dart';
+import 'package:anymusic/domain/models/song.dart';
+import 'package:anymusic/domain/repositories/playlist_repository.dart';
+import 'package:drift/drift.dart' show OrderingTerm;
 import 'package:flutter_test/flutter_test.dart';
 
 /// Déballage d'un succès ; un échec inattendu casse le test avec son code.
@@ -42,6 +45,27 @@ Future<T> _ok<T>(Future<Result<T, Failure>> source) async {
     database: database,
   );
 }
+
+/// Entrées de [playlistId] dans l'ordre de lecture, lues directement (pour
+/// comparer les ids SQLite d'entrée avant/après une écriture).
+Future<List<PlaylistEntryRow>> entryRowsOf(
+  AppDatabase db,
+  String playlistId,
+) {
+  final id = int.parse(playlistId);
+  return (db.select(db.playlistEntries)
+        ..where((t) => t.playlistId.equals(id))
+        ..orderBy([
+          (t) => OrderingTerm.asc(t.position),
+          (t) => OrderingTerm.asc(t.id),
+        ]))
+      .get();
+}
+
+/// Positions des entrées de [playlistId] : doivent être denses (`0..n-1`).
+Future<List<int>> positionsOf(AppDatabase db, String playlistId) async => [
+  for (final row in await entryRowsOf(db, playlistId)) row.position,
+];
 
 void main() {
   final file = File('lib/domain/repositories/playlist_repository.dart');
@@ -145,6 +169,130 @@ void main() {
       expect(await _ok(tombRepo.purgeTombstonesBefore(3000)), 1);
       final remaining = await _ok(tombRepo.listTombstones());
       expect(remaining.single.name, 'Recente');
+    });
+  });
+
+  group('applyRemoteState (synchro v2, dépôt Drift réel)', () {
+    late AppDatabase db;
+    late DriftPlaylistRepository repo;
+
+    setUp(() {
+      db = AppDatabase(memoryConnection());
+      repo = DriftPlaylistRepository(db);
+    });
+
+    tearDown(() => db.close());
+
+    const songX = Song(id: 'x', title: 'X', artists: ['A']);
+    const songY = Song(id: 'y', title: 'Y', artists: ['B']);
+
+    test('skip_ne_ecrit_rien', () async {
+      final created = await _ok(repo.create('Road'));
+      await _ok(repo.addSong(created.id, songX));
+      final before = (await repo.watchAll().first).single;
+
+      final written = await _ok(
+        repo.applyRemoteState((_) => const SkipRemoteState()),
+      );
+
+      expect(written, isNull);
+      final after = (await repo.watchAll().first).single;
+      expect(after, before, reason: 'aucune écriture : même valeur de domaine');
+    });
+
+    test('write_cree_avec_les_stamps_fournis', () async {
+      final written = await _ok(
+        repo.applyRemoteState(
+          (_) => const WriteRemoteState(
+            name: 'Neuve',
+            songs: [songX, songY],
+            updatedAt: 4242,
+            updatedBy: 'device-b',
+          ),
+        ),
+      );
+
+      expect(written, isNotNull);
+      expect(written!.name, 'Neuve');
+      expect(written.songs.map((s) => s.id), [songX.id, songY.id]);
+      expect(written.updatedAt, 4242, reason: 'stamp distant, pas l’horloge');
+      expect(written.updatedBy, 'device-b');
+    });
+
+    test('write_remplace_le_nom_les_titres_et_les_stamps', () async {
+      final created = await _ok(repo.create('Road'));
+      await _ok(repo.addSong(created.id, songX));
+
+      final written = await _ok(
+        repo.applyRemoteState(
+          (local) => WriteRemoteState(
+            existingId: local.single.id,
+            name: 'Autoroute',
+            songs: const [songY],
+            updatedAt: 777,
+            updatedBy: 'device-b',
+          ),
+        ),
+      );
+
+      expect(written!.name, 'Autoroute');
+      expect(written.songs.map((s) => s.id), [songY.id]);
+      expect(written.updatedAt, 777);
+      expect(await positionsOf(db, created.id), [0], reason: 'dense 0..n-1');
+    });
+
+    test('write_avec_meme_contenu_met_a_jour_uniquement_les_stamps', () async {
+      final created = await _ok(repo.create('Road'));
+      await _ok(repo.addSong(created.id, songX));
+      await _ok(repo.addSong(created.id, songY));
+      final entriesBefore = await entryRowsOf(db, created.id);
+      final idsBefore = entriesBefore.map((r) => r.id).toList();
+
+      final written = await _ok(
+        repo.applyRemoteState(
+          (local) => WriteRemoteState(
+            existingId: local.single.id,
+            name: 'Road',
+            songs: const [songX, songY],
+            updatedAt: 999,
+            updatedBy: 'device-c',
+          ),
+        ),
+      );
+
+      expect(written!.updatedAt, 999);
+      expect(written.updatedBy, 'device-c');
+      final entriesAfter = await entryRowsOf(db, created.id);
+      expect(
+        entriesAfter.map((r) => r.id).toList(),
+        idsBefore,
+        reason: 'contenu identique → entrées NON réécrites (pas de boucle)',
+      );
+    });
+
+    test('planner_recoit_les_playlists_fraiches', () async {
+      // Appel 1 : crée une playlist.
+      await _ok(
+        repo.applyRemoteState(
+          (_) => const WriteRemoteState(
+            name: 'Première',
+            songs: [songX],
+            updatedAt: 1,
+            updatedBy: '',
+          ),
+        ),
+      );
+
+      // Appel 2 : le planner lit l'état local — il doit voir « Première ».
+      List<Playlist>? seen;
+      await _ok(
+        repo.applyRemoteState((local) {
+          seen = local;
+          return const SkipRemoteState();
+        }),
+      );
+
+      expect(seen!.single.name, 'Première', reason: 'lecture dans la transaction');
     });
   });
 }

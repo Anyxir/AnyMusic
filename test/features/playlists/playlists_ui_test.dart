@@ -183,6 +183,11 @@ class _FailingLoadRepository implements PlaylistRepository {
   @override
   Future<Result<int, Failure>> purgeTombstonesBefore(int cutoffMs) =>
       throw UnimplementedError('hors scénario');
+
+  @override
+  Future<Result<Playlist?, Failure>> applyRemoteState(
+    RemoteStatePlanner planner,
+  ) => throw UnimplementedError('hors scénario');
 }
 
 /// Harnais sur dépôt de chargement en erreur (moteur/résolveur factices, eux

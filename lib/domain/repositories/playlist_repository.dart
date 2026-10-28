@@ -26,6 +26,63 @@ import 'package:anymusic/core/errors/failures.dart';
 import 'package:anymusic/core/errors/result.dart';
 import 'package:anymusic/domain/models/song.dart';
 
+// ---------------------------------------------------------------------------
+// Plan d'application d'un état distant (synchro v2) — spec §7.3.
+//
+// Le moteur de synchro ne **décide** jamais d'écrire lui-même : il construit
+// un [RemoteStatePlan] pur (aucun effet de bord) à partir de l'état local
+// qu'il vient de lire, et le confie au dépôt. C'est le dépôt qui, dans
+// **une transaction unique**, relit l'état local, appelle le planner puis
+// exécute le plan — lecture + décision + écriture sont indivisibles (spec
+// §7.3 : pas de fenêtre où l'état local pourrait bouger entre la décision et
+// l'écriture).
+// ---------------------------------------------------------------------------
+
+/// Décision pure d'application d'un état distant pour **une** playlist.
+sealed class RemoteStatePlan {
+  const RemoteStatePlan();
+}
+
+/// Ne rien écrire (état distant plus ancien, non modifié, etc.).
+final class SkipRemoteState extends RemoteStatePlan {
+  const SkipRemoteState();
+}
+
+/// Écrire l'état distant : soit mettre à jour [existingId] (renommage,
+/// remplacement de contenu), soit créer si [existingId] est `null`. Les
+/// stamps [updatedAt]/[updatedBy] sont écrits **tels quels** (jamais
+/// ré-écrits par l'horloge locale) : c'est l'état distant qui les porte.
+final class WriteRemoteState extends RemoteStatePlan {
+  const WriteRemoteState({
+    this.existingId,
+    required this.name,
+    required this.songs,
+    required this.updatedAt,
+    required this.updatedBy,
+  });
+
+  /// Playlist locale cible ; `null` = création.
+  final String? existingId;
+
+  /// Nom final (normalisé par le dépôt).
+  final String name;
+
+  /// Morceaux dans l'ordre final.
+  final List<Song> songs;
+
+  /// Horodatage de contenu distant (écrit tel quel).
+  final int updatedAt;
+
+  /// Appareil auteur distant (écrit tel quel, `''` autorisé ≡ local).
+  final String updatedBy;
+}
+
+/// Planner pur : reçoit l'état local complet (ordre `watchAll`) et rend le
+/// plan pour l'état distant en cours d'application.
+typedef RemoteStatePlanner = RemoteStatePlan Function(
+  List<Playlist> localPlaylists,
+);
+
 /// Gestion des playlists locales : CRUD, entrées, ordre et lecture.
 abstract interface class PlaylistRepository {
   /// Crée une playlist nommée [name] et retourne la playlist créée.
@@ -125,4 +182,16 @@ abstract interface class PlaylistRepository {
   /// Purge les tombstones **strictement antérieures** à [cutoffMs] (rétention
   /// 30 jours côté moteur). Retourne le nombre de lignes purgées.
   Future<Result<int, Failure>> purgeTombstonesBefore(int cutoffMs);
+
+  /// Applique un état distant via un [planner] pur, dans **une transaction**.
+  ///
+  /// Séquence (indivisible, spec §7.3) : 1) lecture de toutes les playlists
+  /// locales (valeurs domaine complètes, ordre `watchAll`) ; 2) appel de
+  /// [planner] sur cet état ; 3) exécution du [RemoteStatePlan] rendu.
+  /// Retourne la playlist écrite, ou `null` si le plan était
+  /// [SkipRemoteState]. Les stamps du plan sont écrits **tels quels** (jamais
+  /// écrasés par l'horloge locale).
+  Future<Result<Playlist?, Failure>> applyRemoteState(
+    RemoteStatePlanner planner,
+  );
 }
