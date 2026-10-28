@@ -259,6 +259,8 @@ class Playlist {
     this.coverUrl,
     this.songs = const [],
     this.isLikedSongs = false,
+    this.updatedAt = 0,
+    this.updatedBy = '',
   });
 
   /// Identifiant stable de la playlist.
@@ -277,6 +279,17 @@ class Playlist {
   /// non supprimable, non renommable. Gérée par l'application.
   final bool isLikedSongs;
 
+  /// Horodatage Unix ms de la **dernière modification de contenu** (ajout ou
+  /// retrait de morceau, création) — l'arbitre « le plus récent gagne » de
+  /// la synchro v2 (spec §2). Ne bouge **jamais** sur un renommage ni un
+  /// réordonnancement. `0` = jamais bumpé (ligne léguée avant le v4).
+  final int updatedAt;
+
+  /// Identifiant de l'appareil (`deviceId`) à l'origine du dernier bump de
+  /// contenu ; `''` = appareil local (le dépôt n'a pas d'identité réseau).
+  /// Départage à [updatedAt] égal (spec §2).
+  final String updatedBy;
+
   @override
   bool operator ==(Object other) =>
       other is Playlist &&
@@ -285,11 +298,20 @@ class Playlist {
       other.name == name &&
       other.coverUrl == coverUrl &&
       other.songs == songs &&
-      other.isLikedSongs == isLikedSongs;
+      other.isLikedSongs == isLikedSongs &&
+      other.updatedAt == updatedAt &&
+      other.updatedBy == updatedBy;
 
   @override
-  int get hashCode =>
-      Object.hash(id, name, coverUrl, Object.hashAll(songs), isLikedSongs);
+  int get hashCode => Object.hash(
+    id,
+    name,
+    coverUrl,
+    Object.hashAll(songs),
+    isLikedSongs,
+    updatedAt,
+    updatedBy,
+  );
 }
 
 /// Égalité de contenu pour les listes immuables (pas d'import Flutter ici).

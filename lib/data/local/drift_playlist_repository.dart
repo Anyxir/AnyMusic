@@ -43,13 +43,33 @@ class _InvalidIndex implements Exception {
 /// Dépôt playlists adossé à [AppDatabase].
 class DriftPlaylistRepository implements PlaylistRepository {
   /// Dépôt opérant sur la base [database].
-  DriftPlaylistRepository(this._database);
+  ///
+  /// [clock] : horloge injectable (tests déterministes). Elle ne sert qu'aux
+  /// bumps de **contenu** (`updatedAt`) — les mutations « forme »
+  /// (renommage, réordonnancement) ne l'appellent jamais (spec §2).
+  DriftPlaylistRepository(this._database, {DateTime Function()? clock})
+    : _clock = clock ?? DateTime.now;
 
   /// Base sous-jacente (jamais exposée au-delà de `lib/data/local/`).
   final AppDatabase _database;
 
+  /// Horloge des bumps de contenu (défaut : temps réel).
+  final DateTime Function() _clock;
+
   /// Longueur maximale d'un nom, bornée aussi par le `CHECK` du schéma.
   static const int _maxNameLength = 100;
+
+  /// Horodatage Unix ms courant (bump de contenu).
+  int _nowMs() => _clock().millisecondsSinceEpoch;
+
+  /// Colonne d'horodatage de contenu à écrire pour un bump local :
+  /// `updated_at` = maintenant, `updated_by` = '' (≡ appareil local, le
+  /// dépôt ignore le réseau — la substitution du deviceId réel se fait aux
+  /// frontières de synchro, spec §3.1).
+  static PlaylistsCompanion _contentBump(int nowMs) => PlaylistsCompanion(
+    updatedAt: Value(nowMs),
+    updatedBy: const Value(''),
+  );
 
   // -------------------------------------------------------------------------
   // Contrat — écritures
@@ -64,7 +84,12 @@ class DriftPlaylistRepository implements PlaylistRepository {
     return _guard(() async {
       final id = await _database
           .into(_database.playlists)
-          .insert(PlaylistsCompanion.insert(name: normalized));
+          .insert(
+            PlaylistsCompanion.insert(
+              name: normalized,
+              updatedAt: Value(_nowMs()),
+            ),
+          );
       return _loadPlaylistRow(id);
     });
   }
@@ -125,6 +150,10 @@ class DriftPlaylistRepository implements PlaylistRepository {
                   artistIds: Value(jsonEncode(song.artistIds)),
                 ),
               );
+          // Bump de contenu : une ligne **insérée**. Un ajout idempotent
+          // (déjà présent) ne change pas le contenu → pas de bump, sinon un
+          // simple re-ajout volerait la priorité LWW à l'autre appareil.
+          await _bumpContent(playlist.id);
         }
         return _loadPlaylistRow(playlist.id);
       });
@@ -146,6 +175,7 @@ class DriftPlaylistRepository implements PlaylistRepository {
       _database.playlistEntries,
     )..where((t) => t.id.equals(entry.id))).go();
     await _renumber(playlist.id);
+    await _bumpContent(playlist.id); // retrait de contenu → bump
     return _loadPlaylistRow(playlist.id);
   });
 
@@ -194,6 +224,7 @@ class DriftPlaylistRepository implements PlaylistRepository {
           PlaylistsCompanion.insert(
             name: 'Liked Songs',
             isLikedSongs: const Value(true),
+            updatedAt: Value(_nowMs()),
           ),
         );
     return _loadPlaylistRow(id);
@@ -215,6 +246,7 @@ class DriftPlaylistRepository implements PlaylistRepository {
   static const String _watchAllSql = '''
 SELECT p.id AS p_id, p.name AS p_name, p.cover_url AS p_cover_url,
        p.is_liked_songs AS p_is_liked_songs,
+       p.updated_at AS p_updated_at, p.updated_by AS p_updated_by,
        e.id AS e_id, e.song_id AS e_song_id, e.title AS e_title,
        e.artists AS e_artists, e.album_name AS e_album_name,
        e.duration_seconds AS e_duration_seconds, e.cover_url AS e_cover_url,
@@ -311,6 +343,13 @@ ORDER BY p.id DESC, e.position ASC, e.id ASC
     return row.read(count) ?? 0;
   }
 
+  /// Bump de **contenu** : écrit `updated_at` = maintenant et `updated_by`
+  /// = '' (local). Appelé seulement par les mutations de contenu (spec §2).
+  Future<void> _bumpContent(int playlistId) =>
+      (_database.update(_database.playlists)
+            ..where((t) => t.id.equals(playlistId)))
+          .write(_contentBump(_nowMs()));
+
   /// Entrées de [playlistId] dans l'ordre de lecture (position, puis
   /// identifiant pour une stabilité totale).
   Future<List<PlaylistEntryRow>> _entriesOf(int playlistId) =>
@@ -354,6 +393,8 @@ ORDER BY p.id DESC, e.position ASC, e.id ASC
         coverUrl: row.coverUrl,
         songs: [for (final entry in entries) _toSong(entry)],
         isLikedSongs: row.isLikedSongs,
+        updatedAt: row.updatedAt,
+        updatedBy: row.updatedBy,
       );
 
   /// Morceau dénormalisé stocké dans une entrée.
@@ -375,6 +416,7 @@ ORDER BY p.id DESC, e.position ASC, e.id ASC
     final names = <int, String>{};
     final covers = <int, String?>{};
     final likedFlags = <int, bool>{};
+    final stamps = <int, (int, String)>{};
     final songs = <int, List<Song>>{};
 
     for (final row in rows) {
@@ -384,6 +426,10 @@ ORDER BY p.id DESC, e.position ASC, e.id ASC
         names[id] = row.read<String>('p_name');
         covers[id] = row.readNullable<String>('p_cover_url');
         likedFlags[id] = row.read<bool>('p_is_liked_songs');
+        stamps[id] = (
+          row.read<int>('p_updated_at'),
+          row.read<String>('p_updated_by'),
+        );
         songs[id] = <Song>[];
       }
       if (row.readNullable<int>('e_id') == null) continue; // playlist vide
@@ -412,6 +458,8 @@ ORDER BY p.id DESC, e.position ASC, e.id ASC
           coverUrl: covers[id],
           songs: songs[id]!,
           isLikedSongs: likedFlags[id] ?? false,
+          updatedAt: stamps[id]!.$1,
+          updatedBy: stamps[id]!.$2,
         ),
     ];
   }

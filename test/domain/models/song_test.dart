@@ -197,6 +197,31 @@ void main() {
       expect(modified.artistIds, base.artistIds);
     });
   });
+
+  group('Playlist — stamps de contenu (synchro v2)', () {
+    test('champs absents → updatedAt 0, updatedBy vide par défaut', () {
+      const p = Playlist(id: '1', name: 'Road');
+      expect(p.updatedAt, 0);
+      expect(p.updatedBy, '');
+    });
+
+    test('égalité et hash inclusifs sur updatedAt et updatedBy', () {
+      const base = Playlist(id: '1', name: 'Road', updatedAt: 100);
+      const identical = Playlist(id: '1', name: 'Road', updatedAt: 100);
+      const newer = Playlist(id: '1', name: 'Road', updatedAt: 200);
+      const byOther = Playlist(
+        id: '1',
+        name: 'Road',
+        updatedAt: 100,
+        updatedBy: 'device-b',
+      );
+
+      expect(base, identical);
+      expect(base.hashCode, identical.hashCode);
+      expect(base == newer, isFalse, reason: 'updatedAt arbitre (spec §2)');
+      expect(base == byOther, isFalse, reason: 'updatedBy départage');
+    });
+  });
 }
 
 class _FakeCatalog implements MusicCatalogRepository {

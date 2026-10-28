@@ -43,9 +43,15 @@ const Song kSongC = Song(id: 'song-c', title: 'Chandelier', artists: ['Sia']);
 
 /// Dépôt + base mémoire réelle ouverts ensemble ; la base est rendue au test
 /// pour ses lectures directes (positions, comptages, plan de requête).
-({DriftPlaylistRepository repository, AppDatabase database}) openRepository() {
+/// [clock] est l'horloge injectée du dépôt (défaut : temps réel).
+({DriftPlaylistRepository repository, AppDatabase database}) openRepository({
+  DateTime Function()? clock,
+}) {
   final database = AppDatabase(memoryConnection());
-  return (repository: DriftPlaylistRepository(database), database: database);
+  return (
+    repository: DriftPlaylistRepository(database, clock: clock),
+    database: database,
+  );
 }
 
 /// Déballage d'un succès ; un échec inattendu casse le test avec son code.
@@ -501,6 +507,97 @@ void main() {
         await db.select(db.playlistEntries).get(),
         isEmpty,
         reason: 'le cascade ne dépend pas du setup de l’exécuteur de test',
+      );
+    });
+  });
+
+  group('horodatages de contenu (synchro v2)', () {
+    test('create_bump_updated_at_avec_horloge_injectee', () async {
+      final (repository: repo, database: db) = openRepository(
+        clock: () => DateTime.fromMillisecondsSinceEpoch(1000),
+      );
+      addTearDown(db.close);
+
+      final created = await ok(repo.create('Route'));
+
+      expect(created.updatedAt, 1000);
+      expect(
+        created.updatedBy,
+        '',
+        reason: 'un bump local est écrit par personne ('' ≡ appareil local)',
+      );
+    });
+
+    test('add_song_et_remove_song_bumpent', () async {
+      var nowMs = 2000;
+      final (repository: repo, database: db) = openRepository(
+        clock: () => DateTime.fromMillisecondsSinceEpoch(nowMs),
+      );
+      addTearDown(db.close);
+      final playlist = await ok(repo.create('Route'));
+
+      final afterAdd = await ok(repo.addSong(playlist.id, kSongA));
+      expect(afterAdd.updatedAt, 2000);
+
+      // Simule un stamp distant « forcé » : le prochain bump local doit le
+      // réécrire à '' (preuve que la mutation réécrit bien les deux colonnes).
+      await db.customStatement(
+        'UPDATE playlists SET updated_by = ? WHERE id = ?',
+        ['remote-x', int.parse(playlist.id)],
+      );
+
+      nowMs = 3000;
+      final afterRemove = await ok(repo.removeSong(playlist.id, kSongA.id));
+      expect(afterRemove.updatedAt, 3000);
+      expect(afterRemove.updatedBy, '', reason: 'le bump réécrit les 2 colonnes');
+    });
+
+    test('rename_ne_bump_pas', () async {
+      var nowMs = 3000;
+      final (repository: repo, database: db) = openRepository(
+        clock: () => DateTime.fromMillisecondsSinceEpoch(nowMs),
+      );
+      addTearDown(db.close);
+      final playlist = await ok(repo.create('Route'));
+
+      nowMs = 4000;
+      final renamed = await ok(repo.rename(playlist.id, 'Autoroute'));
+
+      expect(renamed.updatedAt, 3000, reason: 'renommage ≠ contenu (spec §2)');
+    });
+
+    test('reorder_ne_bump_pas', () async {
+      var nowMs = 3000;
+      final (repository: repo, database: db) = openRepository(
+        clock: () => DateTime.fromMillisecondsSinceEpoch(nowMs),
+      );
+      addTearDown(db.close);
+      final playlist = await ok(repo.create('Route'));
+      await ok(repo.addSong(playlist.id, kSongA));
+      await ok(repo.addSong(playlist.id, kSongB));
+
+      nowMs = 4000;
+      final moved = await ok(repo.reorder(playlist.id, 0, 1));
+
+      expect(moved.updatedAt, 3000, reason: 'réordonnancement ≠ contenu');
+    });
+
+    test('get_or_create_liked_songs_bump_puis_est_stable', () async {
+      var nowMs = 1500;
+      final (repository: repo, database: db) = openRepository(
+        clock: () => DateTime.fromMillisecondsSinceEpoch(nowMs),
+      );
+      addTearDown(db.close);
+
+      final created = await ok(repo.getOrCreateLikedSongs());
+      expect(created.updatedAt, 1500, reason: 'la création est un contenu');
+
+      nowMs = 9999;
+      final reloaded = await ok(repo.getOrCreateLikedSongs());
+      expect(
+        reloaded.updatedAt,
+        1500,
+        reason: 'la relecture ne bump pas',
       );
     });
   });
