@@ -74,28 +74,52 @@ void main() {
     expect(reloaded.deviceName, original);
   });
 
-  test('la référence de synchronisation fait un aller-retour JSON', () async {
+  test('la référence de synchronisation fait un aller-retour JSON v2', () async {
     final config = await SyncConfig.load();
     expect(config.baseline, isNull);
 
     await config.saveBaseline(
       const SyncBaseline(
-        likedSongIds: {'s1', 's2'},
         playlistSongIds: {
           'Road trip': {'s1', 's3'},
           'Chill': <String>{},
         },
-        librarySongIds: {'d1'},
       ),
     );
 
     final reloaded = await SyncConfig.load();
     final baseline = reloaded.baseline;
     expect(baseline, isNotNull);
-    expect(baseline!.likedSongIds, {'s1', 's2'});
-    expect(baseline.playlistSongIds['Road trip'], {'s1', 's3'});
+    expect(baseline!.playlistSongIds['Road trip'], {'s1', 's3'});
     expect(baseline.playlistSongIds['Chill'], isEmpty);
-    expect(baseline.librarySongIds, {'d1'});
+  });
+
+  test('json_v2 porte la version et aucune clé v1 (liked/library)', () async {
+    const baseline = SyncBaseline(
+      playlistSongIds: {
+        'Rock': {'a'},
+      },
+    );
+
+    final json = baseline.toJson();
+
+    expect(json['version'], SyncBaseline.kBaselineVersion);
+    expect(json.containsKey('liked'), isFalse, reason: 'v1 retiré du fil');
+    expect(json.containsKey('library'), isFalse, reason: 'v1 retiré du fil');
+  });
+
+  test('ancienne_baseline_sans_version_rechargee_comme_vide', () async {
+    // Une baseline v1 (sans 'version') persistée par une ancienne build doit
+    // être **vidée** au chargement : sinon le premier cycle v2 comparerait
+    // contre une forme périmée et ré-appliquerait le bug 44→29.
+    SharedPreferences.setMockInitialValues({
+      'sync_baseline':
+          '{"liked":["s1"],"playlists":{"Rock":["a","b"]},"library":[]}',
+    });
+
+    final config = await SyncConfig.load();
+
+    expect(config.baseline, isNull, reason: 'ancienne forme vidée, jamais lue');
   });
 
   test('un dernier passage est horodaté', () async {

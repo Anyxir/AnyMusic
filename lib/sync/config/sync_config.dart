@@ -6,8 +6,9 @@
 /// - `trusted_devices` (TOFU : liste des deviceId de confiance) ;
 /// - `enabled` (sync activée/désactivée) ;
 /// - `sync_on_shutdown` (tentative de sync quand l'app passe en arrière-plan) ;
-/// - `baseline` (dernier état synchronisé, JSON) — sert à calculer les
-///   **suppressions** à pousser au prochain passage ;
+/// - `baseline` (dernier état **convenu**, JSON versionné v2) — sert à
+///   distinguer « un seul côté a changé » (il gagne) de « les deux ont
+///   changé » (union) ; les suppressions voyagent par tombstones ;
 /// - `last_sync_at`.
 library;
 
@@ -32,40 +33,57 @@ class _SyncPrefsKeys {
   static const String lastSyncAt = 'sync_last_sync_at';
 }
 
-/// Dernier état effectivement synchronisé, utilisé pour déduire les
-/// suppressions (le protocole v0 n'a pas de pierres tombales).
+/// Dernier état effectivement **convenu** entre appareils (synchro v2).
+///
+/// Sert à décider, à la réception d'un état distant, si **un seul côté** a
+/// changé depuis le dernier accord (→ ce côté gagne) ou si **les deux** ont
+/// changé (→ union, jamais de perte). Ce n'est **plus** une base de calcul de
+/// suppressions à pousser : les suppressions voyagent par tombstones (spec
+/// §6).
+///
+/// Versionnée : la forme v1 (sans champ `version`) est **vidée** au
+/// chargement — une baseline périmée ne doit jamais arbitrer, sinon le
+/// premier cycle v2 ré-appliquerait le bug 44→29.
 class SyncBaseline {
+  /// Version de la forme persistée ; `fromJson` n'accepte que celle-ci.
+  static const int kBaselineVersion = 2;
+
   const SyncBaseline({
-    required this.likedSongIds,
     required this.playlistSongIds,
-    required this.librarySongIds,
+    this.likedSongIds = const {},
+    this.librarySongIds = const {},
   });
 
-  /// Aucun état synchronisé (première synchronisation).
+  /// Aucun état convenu (première synchronisation, ou baseline vidée).
   const SyncBaseline.empty()
-    : likedSongIds = const {},
-      playlistSongIds = const {},
+    : playlistSongIds = const {},
+      likedSongIds = const {},
       librarySongIds = const {};
 
-  /// Morceaux « Liked Songs » au dernier passage.
-  final Set<String> likedSongIds;
-
-  /// Nom de playlist → identifiants de morceaux, au dernier passage.
+  /// Nom de playlist → identifiants de morceaux **convenus** au dernier
+  /// passe. Clé = nom **avant** renommage éventuel.
   final Map<String, Set<String>> playlistSongIds;
 
-  /// Morceaux téléchargés au dernier passage.
+  /// Anciens champs v1 (favoris / bibliothèque) : **plus persistés** ni lus
+  /// depuis le disque (voir [fromJson]) — conservés en mémoire jusqu'à la
+  /// réécriture complète du planificateur (synchro v2), qui les supprime.
+  final Set<String> likedSongIds;
+
   final Set<String> librarySongIds;
 
   Map<String, Object?> toJson() => {
-    'liked': likedSongIds.toList(),
+    'version': kBaselineVersion,
     'playlists': {
       for (final entry in playlistSongIds.entries)
         entry.key: entry.value.toList(),
     },
-    'library': librarySongIds.toList(),
   };
 
-  static SyncBaseline fromJson(Map<String, Object?> json) {
+  /// Décode une baseline v2. `null` si la forme n'est **pas** la v2 (ancienne
+  /// baseline v1 ou JSON illisible) : l'appelant la vide. Les champs v1
+  /// (`liked`/`library`) sont **ignorés** même s'ils traînent.
+  static SyncBaseline? fromJson(Map<String, Object?> json) {
+    if (json['version'] != kBaselineVersion) return null;
     final playlists = <String, Set<String>>{};
     final rawPlaylists = json['playlists'];
     if (rawPlaylists is Map) {
@@ -76,15 +94,8 @@ class SyncBaseline {
         }
       }
     }
-    return SyncBaseline(
-      likedSongIds: _stringSet(json['liked']),
-      playlistSongIds: playlists,
-      librarySongIds: _stringSet(json['library']),
-    );
+    return SyncBaseline(playlistSongIds: playlists);
   }
-
-  static Set<String> _stringSet(Object? raw) =>
-      raw is List ? raw.whereType<String>().toSet() : <String>{};
 }
 
 /// Configuration de synchronisation (état mutable, persistant).
