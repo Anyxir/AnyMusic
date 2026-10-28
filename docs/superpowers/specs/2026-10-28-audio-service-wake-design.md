@@ -1,0 +1,314 @@
+# Spec : lecture hors application + réveil a froid depuis les AirPods (Android)
+
+- **Date :** 2026-10-28
+- **Statut :** approuvee par l'utilisateur (approche `audio_service`) — en attente
+  d'approbation du design
+- **Statut a la livraison :** implementee (voir plus bas)
+
+## Question de depart
+
+Sur Android, l'utilisateur ferme l'application, met ses AirPods et appuie sur le
+bouton de lecture : **de la musique doit demarrer en arriere-plan**, exactement
+comme Spotify, avec la playlist entiere rappellee — pas seulement le morceau
+courant. L'ecran ne doit pas s'ouvrir tout seul ; une notification de controle
+médias (avec boutons precedent/suivant) doit apparaitre.
+
+## Intention
+
+Le lecteur devient un **service audio Android** veritable : il survit a la mort
+de l'application, gere ses propres commandes systeme (boutons casque,
+notification) et se **relance tout seul** depuis un instantane sur disque de la
+file d'attente. Le contrôleur Dart reste la source unique de verite de la
+lecture : le service l'execute, il ne le duplique pas.
+
+## Succes
+
+- Appuyer sur le bouton play des AirPods alors que l'application est **tuee**
+  (processus Android elimine) demarre la lecture de la playlist sauvegardee en
+  arriere-plan, sans ouvrir l'ecran.
+- Pendant toute la lecture hors-application, la notification de controle affiche
+  le morceau courant et permet play/pause/suivant/precedent ; le bouton casque
+  fait de meme.
+- La playlist entiere (file d'attente, index, position, modes) est restauree,
+  pas seulement le titre courant.
+- Windows conserve exactement son comportement actuel (SMTC via
+  `flutter_media_session`) : aucun regression, aucun changement de contrat.
+- `flutter analyze` sans probleme ; suite complete verte ; formatage applique ;
+  rien de casse en cours de route.
+
+## Non-objectifs
+
+- Aucun ecran ni activite Android ne doit s'ouvrir automatiquement.
+- Pas d'interface de parametrage dediee (permission de notification demandee a
+  la premiere lecture).
+- Pas d'iOS/macOS ici (aucun appareil de test ; le contrat reste ouvert pour
+  plus tard).
+- Pas de changement du contrat domaine `MediaSessionPort` (il est deja correct :
+  metadata ET commandes).
+
+## Contexte
+
+- Le lecteur est un `PlayerNotifier` unique (`lib/features/player/player_controller.dart`)
+  pilotant un `PlayerState` immuable (queue, index, position, repeat, shuffle),
+  avec moteur et resolveur injectes (`playbackEngineProvider`,
+  `streamResolverProvider`) : ces providers sont deja la couture de test et de
+  composition.
+- La session systeme actuelle passe par le contrat **pur** `MediaSessionPort`
+  (`lib/features/player/media_session_bridge.dart`) et une seule implementation
+  de production `FlutterMediaSessionPort`
+  (`lib/data/media/flutter_media_session_port.dart`) : metadata/etat vers le
+  systeme, commandes systeme de retour en broadcast. Le port est
+  **bidirectionnel par conception**.
+- Le contrat `PlayerNotifier` possede deja le pont systeme ->
+  contôleur (`onSystemCommand` : play/pause/suivant/precedent/seek).
+- Aucun service ni receiver Android n'existe dans le manifeste ; le MediaSession
+  actuel vit tant bien que mal dans le widget racine, donc il meurt avec
+  l'application.
+
+## Approches considerees
+
+1. **Service Kotlin ecrit a la main** (ForegroundService + MediaSession +
+   MediaButtonReceiver + pont vers Flutter) : controle total, mais ~400 lignes
+   Kotlin a maintenir, pont isole/ordres de grandeur, et tout le schema de
+   persistance/relance a reinventer. Rejete (complexite, pas de test possible
+   ici).
+2. **Relance directe de l'activite** (l'appui casque relance `MainActivity`) :
+  bloquee par la restriction Android 12+ sur les lancements d'activites depuis
+  l'arriere-plan. Rejete.
+3. **`audio_service` (0.18.x)** : le package standard, maintenu, qui fournit le
+   service foreground (`foregroundServiceType="mediaPlayback"`), le
+   MediaSession, le `MediaButtonReceiver`, la relance apres mort du processus
+   (isole d'arriere-plan Dart) et la generation de la notification. Choisi par
+   l'utilisateur.
+
+## Decisions
+
+### D1. `audio_service` comme couche service Android — retenu
+
+`audio_service` fournit exactement le perimetre qui manque : service foreground
+mediaPlayback, MediaSession, receiver de boutons, relance apres mort de
+processus via un isole Dart d'arriere-plan, notification de controle. Le package
+est stable (0.18.19) et le standard de l'ecosysteme.
+
+### D2. Le contôleur reste source unique ; le handler l'execute — retenu
+
+`AnyAudioHandler` (nouveau, `lib/data/media/audio_service_handler.dart`)
+implemente `AudioHandler` (play/pause/seek/skip/stop/etat) en **deleguant au
+contrat `PlayerNotifier`** deja en place (`onSystemCommand` +
+`playerControllerProvider`) : aucun deuxieme etat de lecture, aucune logique
+dupliquee. Le handler publie aussi `mediaItem` + `playbackState` pour que la
+notification reste a jour. Il est construit **sans dependre du widget tree**,
+puisque l'isole d'arriere-plan n'a pas de `ProviderScope` d'application.
+
+### D3. Le port Android est remplace, le contrat domaine est conserve — retenu
+
+`MediaSessionPort` (contrat pur) ne change pas. Sur Android, l'implementation
+devient `AudioServicePort` (nouveau, `lib/data/media/audio_service_port.dart`)
+qui traduit `setTrack`/`setPlaybackState`/`clearTrack` vers les champs
+`mediaItem`/`playbackState` du handler, et fait le retour inverse : les
+callbacks du handler (play/pause/seek/skip/stop) sont republies dans
+`MediaSessionPort.commands`, deja consomme par le contôleur via
+`onSystemCommand`. Aucun changement dans `MediaSessionListener` ni dans le
+contôleur. Sur Windows, `FlutterMediaSessionPort` (SMTC) reste en place —
+choix de l'implementation par plateforme au montage, pas de `if (Platform)`
+dans la logique.
+
+### D4. Persistance : un instantane de file unique, ecrit par le service — retenu
+
+Un `PlaybackCheckpoint` (nouveau, `lib/data/persistence/playback_checkpoint.dart`)
+serialize `List<Song>` (queue), index, position, repeat, shuffle, et l'instant
+`updatedAt`. Stockage SharedPreferences (`audio_queue_v1`), cle et versionnee
+(une seule valeur JSON, ecrite **une fois par transition** : changement de
+morceau, de file, pause, arret **et seek** — pas a chaque tick de position ;
+un seek suivi d'un kill du processus doit restaurer la position visee, sinon
+le critere « position restauree » ment). Le service arriere-plan l'ecrit et le
+lit ; il est la source du replay. Pas de base Drift ici : une valeur legere,
+revocable, sans migration a prevoir.
+
+*(Revue par le builder, point 6 : le seek manquait dans la liste des moments
+d'ecriture.)*
+
+### D5. Reconstruction depuis l'instantane : au réveil casque ET au
+### relancement de l'app — retenu (étendu par Q3)
+
+L'instantane (`PlaybackCheckpoint`) est la source de toute reconstruction de
+file, **deux chemins confondus** (decision Q3) :
+
+1. **Réveil casque** — Android relance le service (appui casque, processus
+   tué) : l'isole d'arriere-plan construit `AnyAudioHandler`, qui lit le
+   checkpoint, reconstruit la queue dans le `PlayerState` (vide si absent),
+   ouvre le morceau courant via le **meme resolveur de flux** (injection
+   explicite dans l'isole d'arriere-plan, pas de provider global), puis
+   applique la commande recue (play).
+2. **Relancement simple de l'app** (sans casque, service déjà mort) : au
+   montage, l'isole d'app **relit le checkpoint** et restaure la file du
+   contrôleur (index + position), en **pause** — jamais de lecture automatique
+   a l'ouverture (l'utilisateur a fermé l'app, il decide quand reprendre).
+   C'est le meme `PlaybackCheckpoint` et la meme logique de reconstruction,
+   appelee par un autre hote : le code de lecture est unique, seule
+   l'initiation differe.
+
+Dans les deux cas, sans checkpoint valide (vide, corrompu, morceau
+irresoluble) on **ne fabrique rien** : file vide, aucun crash. La permission
+`POST_NOTIFICATIONS` (Android 13+) est demandee une seule fois, a la premiere
+lecture, via `audio_service` — jamais au lancement.
+
+### D6. Manifeste + point d'entree — retenu
+
+- `WAKE_LOCK`, `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_MEDIA_PLAYBACK`
+  (SDK 34+), `POST_NOTIFICATIONS` ajoutes au manifeste.
+- Service `com.ryanheise.audioservice.AudioService` avec
+  `foregroundServiceType="mediaPlayback"`, et `MediaButtonReceiver` pour
+  `MEDIA_BUTTON`.
+- `MainActivity` herite de `AudioServiceActivity` (requis par le package).
+- `AudioService.init(...)` est appele dans `main()` **avant** `runApp`, avec
+  l'isole d'arriere-plan declare (`@pragma('vm:entry-point')`).
+
+### D7. `androidStopForegroundOnPause: false` — retenu (revise apres revue)
+
+Contrairement a ce que la spec initiale posait (defaut `true`, « comme
+Spotify »), la documentation audio_service est formelle : avec le defaut, un
+retour au foreground depuis l'arriere-plan (bouton casque, ecran eteint,
+pause puis reprise) peut lever `ForegroundServiceStartNotAllowedException` sur
+Android 12+. Le repli documente sans prompt d'optimisation batterie (refuse
+ici : pas de UI de parametrage) est `androidStopForegroundOnPause: false` :
+le service et sa notification restent au foreground meme en pause. C'est aussi
+le comportement Spotify (la notification du morceau en pause reste visible).
+
+### D8. Focus audio et interruptions — portee minimale retenue
+
+« Comme Spotify » implique au minimum : une appelerie ou une notif qui prend
+l'audio **met en pause**, et la deconnexion Bluetooth des AirPods **met en
+pause** (jamais de lecture qui se poursuit sur le haut-parleur). Wiring
+`audio_session` (deja transitive) dans le handler : interruptions ->
+pause/relance selon le type, `becomingNoisy` -> pause. Le ducking (baisse de
+volume sur notif) et la reprise automatique apres interruption ne sont PAS
+dans le perimetre (visee plus tard).
+
+### D9. Windows inchange — retenu
+
+`FlutterMediaSessionPort` reste l'implementation Windows ; `AudioService` est
+initialise uniquement sur Android (`defaultTargetPlatform`). La suite de tests
+existe deja sur le contrat pur et sur le contôleur : elle continue de tourner
+sans plugin ni plateforme.
+
+### D10. Reprise d'état à la réouverture pendant la lecture — retenu (Q1)
+
+Decision Q1 : quand l'app est rouverte **pendant que le service joue
+encore**, l'isole d'app **adopte l'etat du service** au lieu de repartir de
+zero. Sans cette passation, on aurait deux mondes qui se battent : un
+`PlayerNotifier` vierge dans l'app + un moteur media_kit en arriere-plan —
+deux lecteurs sur l'audio, et un checkpoint ecrase par une file vide.
+
+Regle de passation (une seule source de maitrise a la fois) :
+- **tant que l'app est fermee**, le service (isole d'arriere-plan) est
+  maitre : il lit/ecrit le checkpoint et pilote le moteur ;
+- **a l'ouverture de l'app**, l'isole d'app devient maitre : elle adopte la
+  queue, l'index, la position et le mode (repeat/shuffle) depuis le
+  checkpoint, **reprend la lecture en cours** sans coupure audible (meme
+  position, pas de re-ouverture qui saute), puis le service lui cede la main
+  — son moteur d'arriere-plan est dispose **dans un ordre regle** (jamais
+  deux moteurs actifs sur l'audio) ;
+- l'ecrivain du checkpoint suit la maitrise : service tant que l'app est
+  fermee, app apres adoption (un seul ecrivain, jamais deux qui se marchent
+  dessus).
+
+*Point de vigilance pour le plan : l'isole d'app qui adopte une file
+« en lecture » doit republier l'etat au contôleur sans re-resoudre le flux ni
+re-ouvrir le moteur a zero (sinon coupure audible). C'est le vrai travail de
+la tache de passation ; le spike (tache 1) doit le couvrir explicitement.*
+
+## Risques et mitigations
+
+1. **media_kit n'a JAMAIS ete prouve sur Android** (risque principal) : le
+   moteur est FFI (libmpv) + canaux de plateforme ; rien ne garantit le
+   demarrage hors du moteur d'application, et la lecture Android d'AnyMusic
+   n'a encore ete verifiee sur aucun appareil (preuve reportee par decision
+   anterieure). Le perimetre « background wake » pose donc une **preuve de
+   base en deux etapes** : (a) media_kit lit une URL en foreground sur un
+   host Android, puis (b) il la lit dans l'isole d'arriere-plan
+   audio_service. *Mitigation : chaque etape est une tache de gate du plan ;
+   si (a) echoue, le sujet devient « lecture Android » et non « reveal a
+   froid », et le plan s'arrete la ; si (a) passe mais (b) echoue, la porte
+   `PlaybackEngine` permet de basculer le seul chemin Android sur
+   `just_audio` sans toucher au contôleur.*
+2. **Durcissement audio Android 17** : la seule image d'essai disponible est
+   Android 17 (API 37), qui introduit de nouvelles restrictions de
+   arriere-plan audio (`cmd audio set-enable-hardening`) non couvertes par la
+   documentation audio_service actuelle. *Mitigation : le spike se joue sur
+   cette image et documente le comportement reel ; si le durcissement casse
+   le reveal, c'est un fait de plan (et non une surprise en production).*
+   **Versions a garantir (decision Q2) :** l'acceptation formelle se joue sur
+   l'AVD Android 17 (la seule dispo ici) — minSdk du projet en dessous,
+   targetSdk/compileSdk au niveau Flutter. Le comportement AirPods reels + la
+   lecture sur telephone physique restent une **validation utilisateur
+   secondaire**, pas une porte du plan.
+3. **Deux MediaSession concurrents** : `flutter_media_session` et
+   `audio_service` se disputent la session Android. *Mitigation : D3 — sur
+   Android, seul `AudioServicePort` est monte ; `FlutterMediaSessionPort`
+   n'est plus instancie sur cette plateforme (choix au montage, testable).*
+4. **Double definition de l'etat de lecture** : risque de derivе contôleur vs
+   service. *Mitigation : D2 — le handler n'a aucun etat propre ; il delegate et
+   reflete. Le spike verifie qu'un `play/pause` casque modifie bien le
+   `PlayerState` publie par le contôleur.*
+5. **Deux moteurs actifs / checkpoint ecrase a la reouverture** : l'isole
+   d'app qui redemarre pendant que le service joue encore. *Mitigation : D10 —
+   passation reglee (un seul maitre, un seul ecrivain, disposal ordonne du
+   moteur d'arriere-plan), couverte explicitement par la tache de passation.*
+6. **Consommation batterie / notification persistante** : avec
+   `androidStopForegroundOnPause: false` (D7), le service reste au foreground
+   meme en pause — le cout est assume au profit de la fiabilite de la reprise.
+   *Mitigation : verifie sur l'AVD (duree de vie, absence de ForegroundService
+   crash).*
+5. **Checkpoint obslete** : morceau supprime de la bibliotheque ou flux
+   resolvable plus. *Mitigation : D5 — un echec de resolution au réveil ferme
+   le service proprement au lieu de planter ; l'utilisateur relancera depuis
+   l'application.*
+
+## Portee des tests
+
+- `PlaybackCheckpoint` : allers-retours JSON (queue, index, position, modes),
+  cle/version, checkpoint absent/corrompu -> vide, ecriture coalescee (une
+  ecriture par transition, pas par tick). Tests pur Dart.
+- `AudioServicePort` : `setTrack`/`setPlaybackState` traduisent vers le handler
+  ; commandes handler -> `MediaSessionPort.commands` ; echec du plugin -> avale
+  (contrat best-effort, comme `FlutterMediaSessionPort`). Test avec un handler
+  factice.
+- `AnyAudioHandler` : play/pause/skip/seek deleguent au contrôleur ; le
+  checkpoint est ecrit a chaque transition ; le réveil sans checkpoint ferme le
+  service. Test en arbre de providers fakes (pas de plugin).
+- **Restauration au relancement simple (D5-2)** : un checkpoint valide est
+  relue au montage de l'app et restaure la file en pause ; un checkpoint
+  absent/corrompu laisse une file vide, aucun crash. Test en arbre de providers.
+- **Passation à la réouverture (D10)** : le contrôleur adopte queue/index/
+  position/modes depuis le checkpoint **sans re-ouvrir le moteur** (une seule
+  `open()`, pas de coupure), et l'ecrivain du checkpoint bascule service -> app.
+  Test avec un faux moteur qui compte les `open()`.
+- Un test d'integration de **réveil** (processus simule : handler reconstruit
+  depuis checkpoint) couvre le chemin critique sans hardware.
+- **Spike (tache 1)** : manuel sur **l'AVD Android 17** (decision Q2), steps
+  documentes dans le rapport de plan ; hors CI. Le comportement AirPods reels
+  est une validation utilisateur secondaire, pas une porte.
+
+## Questions tranchees (2026-10-28, commanditaire)
+
+- **Q1 — reprise d'état à la réouverture** : l'isole d'app **adopte l'état du
+  service** (option A, recommandée). **D10**.
+- **Q2 — matériel / versions Android** : l'acceptation se joue sur l'**AVD
+  Android 17** (`input keyevent` pour les boutons media, verif notification et
+  FGS) ; lecture AirPods reels = validation utilisateur secondaire, hors porte
+  du plan. **Risques 1-2**.
+- **Q3 — restauration au relancement simple (sans casque)** : **oui**, le
+  checkpoint est relu au montage de l'app et restaure la file **en pause**
+  (jamais de lecture auto a l'ouverture). **D5-2**.
+
+## Question ouverte
+
+### iOS
+
+Le meme `AudioHandler` pourrait servir `audio_session` + MPNowPlaying, mais
+aucun appareil de test ici. Visee explicite : plus tard.
+
+## Statut de la livraison
+
+(en attente : sera mis a jour a la fin de l'execution du plan)
