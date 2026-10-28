@@ -207,4 +207,118 @@ void main() {
       expect(result, isA<Err<Object, Failure>>());
     });
   });
+
+  group('protocole v2 — états et tombstones', () {
+    test('version_est_2', () {
+      expect(kSyncProtocolVersion, 2);
+      expect(kSyncProtocolVersionError, 'protocol_version');
+    });
+
+    test('etat_playlists_aller_retour', () {
+      final state = SyncPlaylistState(
+        name: 'Road trip',
+        coverUrl: 'https://example.test/c.jpg',
+        songs: [song('s1'), song('s2')],
+        updatedAt: 1700000000000,
+        updatedBy: 'device-b',
+      );
+
+      final decoded = SyncPlaylistState.fromJson(
+        jsonDecode(jsonEncode(state.toJson())) as Map<String, Object?>,
+      );
+
+      expect(decoded, state, reason: 'égalité de valeur, stamps inclus');
+      expect(decoded.updatedAt, 1700000000000);
+      expect(decoded.updatedBy, 'device-b');
+    });
+
+    test('etat_sans_stamps_recoit_les_defauts', () {
+      // Un état v1 (sans stamps) doit déchiffrer en « immémorial » (0/''),
+      // jamais lever : la tolérance est au niveau du message, pas de l'état.
+      final decoded = SyncPlaylistState.fromJson({
+        'name': 'Road',
+        'songs': <Object?>[],
+      });
+      expect(decoded.updatedAt, 0);
+      expect(decoded.updatedBy, '');
+    });
+
+    test('tombstone_aller_retour', () {
+      const tomb = SyncTombstone(
+        name: 'Chill',
+        deletedAt: 1700000001000,
+        deletedBy: 'device-a',
+      );
+
+      final decoded = SyncTombstone.fromJson(
+        jsonDecode(jsonEncode(tomb.toJson())) as Map<String, Object?>,
+      );
+
+      expect(decoded, tomb);
+    });
+
+    test('message_aller_retour', () {
+      final message = SyncStateMessage(
+        protocolVersion: kSyncProtocolVersion,
+        deviceId: 'dev-a',
+        timestamp: 99,
+        states: [
+          SyncPlaylistState(
+            name: 'Road',
+            songs: [song('s1')],
+            updatedAt: 5,
+            updatedBy: '',
+          ),
+        ],
+        tombstones: const [
+          SyncTombstone(name: 'Chill', deletedAt: 7, deletedBy: 'dev-a'),
+        ],
+      );
+
+      final decoded = SyncStateMessage.fromJson(
+        jsonDecode(jsonEncode(message.toJson())) as Map<String, Object?>,
+      );
+
+      expect(decoded, message);
+      expect(decoded.protocolVersion, 2);
+      expect(decoded.states.single.name, 'Road');
+      expect(decoded.tombstones.single.name, 'Chill');
+    });
+
+    test('ancien_format_ops_rejete', () {
+      // Un corps v1 (ni `protocolVersion`, ni `states`) doit être refusé à la
+      // porte : un pair v1 n'a pas la notion d'état.
+      expect(
+        () => SyncStateMessage.fromJson({
+          'deviceId': 'dev-a',
+          'timestamp': 0,
+          'library': <Object?>[],
+        }),
+        throwsA(isA<SyncProtocolFailure>()),
+      );
+    });
+
+    test('reponse_porte_les_failures', () {
+      final response = SyncStateResponse(
+        protocolVersion: kSyncProtocolVersion,
+        deviceId: 'dev-b',
+        timestamp: 10,
+        failures: const [
+          SyncError(
+            entityType: 'playlist',
+            entityId: 'Road',
+            code: 'invalid_name',
+            message: 'invalid_name',
+          ),
+        ],
+      );
+
+      final decoded = SyncStateResponse.fromJson(
+        jsonDecode(jsonEncode(response.toJson())) as Map<String, Object?>,
+      );
+
+      expect(decoded, response);
+      expect(decoded.failures.single.code, 'invalid_name');
+    });
+  });
 }

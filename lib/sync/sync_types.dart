@@ -12,8 +12,11 @@ typedef DeviceId = String;
 
 /// Horodatage Unix millisecondes (depuis epoch).
 ///
-/// Utilisé pour l'ordre des modifications, **pas** pour la résolution de
-/// conflits (les horloges des deux appareils ne sont pas synchronisées).
+/// Sert d'**arbitre** de la fusion « le plus récent gagne » (protocole v2,
+/// spec §2) : à horodatage de contenu égal, le `deviceId` le plus grand l'emporte
+/// (départage déterministe). Les horloges des appareils ne sont pas
+/// synchronisées au millimètre, mais la combinaison horodatage + départage
+/// reste déterministe et idempotente.
 typedef TimestampMs = int;
 
 /// Version d'un enregistrement, portée par chaque opération.
