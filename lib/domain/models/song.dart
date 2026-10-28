@@ -314,6 +314,50 @@ class Playlist {
   );
 }
 
+/// Tombe de suppression d'une playlist (synchro v2).
+///
+/// Identité = **nom** (les ids locaux sont des auto-incrémentements propres à
+/// chaque base) ; c'est cette valeur qui voyage sur le fil et qui est
+/// persistée dans `playlist_tombstones`. `deletedAt` est un horodatage Unix
+/// ms, `deletedBy` le `deviceId` de l'appareil supprimeur (`''` = local).
+///
+/// Règle d'arbitrage (portée par le moteur, pas ici) : une tombe n'emporte
+/// que si `deletedAt > playlist.updatedAt` **et** le contenu local est
+/// inchangé depuis la baseline — sinon le contenu survit (spec §7.4).
+class PlaylistTombstone {
+  /// Une suppression de [name] survenue à [deletedAt] par [deletedBy].
+  const PlaylistTombstone({
+    required this.name,
+    required this.deletedAt,
+    required this.deletedBy,
+  });
+
+  /// Nom normalisé de la playlist supprimée.
+  final String name;
+
+  /// Horodatage Unix ms de la suppression.
+  final int deletedAt;
+
+  /// Appareil (`deviceId`) supprimeur ; `''` = appareil local.
+  final String deletedBy;
+
+  @override
+  bool operator ==(Object other) =>
+      other is PlaylistTombstone &&
+      runtimeType == other.runtimeType &&
+      other.name == name &&
+      other.deletedAt == deletedAt &&
+      other.deletedBy == deletedBy;
+
+  @override
+  int get hashCode => Object.hash(name, deletedAt, deletedBy);
+
+  @override
+  String toString() =>
+      'PlaylistTombstone($name, @$deletedAt, by ${deletedBy.isEmpty ? 'local'
+          : deletedBy})';
+}
+
 /// Égalité de contenu pour les listes immuables (pas d'import Flutter ici).
 bool _listEquals<T>(List<T> a, List<T> b) {
   if (identical(a, b)) return true;

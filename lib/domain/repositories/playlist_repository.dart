@@ -96,4 +96,33 @@ abstract interface class PlaylistRepository {
   /// Cette playlist est **unique**, non supprimable, non renommable.
   /// Retourne `Err(playlist_liked_songs_creation_failed)` si la création échoue.
   Future<Result<Playlist, Failure>> getOrCreateLikedSongs();
+
+  // -------------------------------------------------------------------------
+  // Tombstones (synchro v2 « le plus récent gagne ») — spec §6.
+  //
+  // Une playlist supprimée localement laisse une **tombe** que le pair peut
+  // recevoir pour la supprimer aussi : la suppression voyage par tombstone,
+  // jamais déduite d'une baseline périmée (cause racine du bug 44→29). Le
+  // dépôt ne fait que stocker et purger — l'arbitrage (« le contenu
+  // concurrent survit ») est porté par le moteur de synchro.
+  // -------------------------------------------------------------------------
+
+  /// Liste les tombstones persistées (ordre arbitraire stable).
+  Future<Result<List<PlaylistTombstone>, Failure>> listTombstones();
+
+  /// Écrit (ou remplace) la tombstone `(name, deletedAt, deletedBy)`.
+  ///
+  /// Remplacement **conditionnel** : la nouvelle tombe n'emporte que si son
+  /// `deletedAt` est **strictement** supérieur à celui déjà stocké pour ce
+  /// nom. Retourne `1` si écrite/remplacée, `0` si écartée (locale plus
+  /// récente).
+  Future<Result<int, Failure>> putTombstone(
+    String name,
+    int deletedAt,
+    String deletedBy,
+  );
+
+  /// Purge les tombstones **strictement antérieures** à [cutoffMs] (rétention
+  /// 30 jours côté moteur). Retourne le nombre de lignes purgées.
+  Future<Result<int, Failure>> purgeTombstonesBefore(int cutoffMs);
 }

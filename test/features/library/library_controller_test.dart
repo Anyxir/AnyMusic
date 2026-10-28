@@ -135,6 +135,21 @@ class FlakyPlaylistRepository implements PlaylistRepository {
 
   @override
   Stream<List<Song>> songs(String playlistId) => Stream.value(const []);
+
+  @override
+  Future<Result<List<PlaylistTombstone>, Failure>> listTombstones() async =>
+      const Ok<List<PlaylistTombstone>, Failure>([]);
+
+  @override
+  Future<Result<int, Failure>> putTombstone(
+    String name,
+    int deletedAt,
+    String deletedBy,
+  ) async => const Ok<int, Failure>(0);
+
+  @override
+  Future<Result<int, Failure>> purgeTombstonesBefore(int cutoffMs) async =>
+      const Ok<int, Failure>(0);
 }
 
 void main() {

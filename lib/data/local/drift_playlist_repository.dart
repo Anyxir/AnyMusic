@@ -113,9 +113,18 @@ class DriftPlaylistRepository implements PlaylistRepository {
   Future<Result<bool, Failure>> remove(String id) => _guard(() async {
     final numeric = int.tryParse(id);
     if (numeric == null) return false;
+    // Nom lu **avant** suppression (même transaction) : c'est lui qui porte
+    // l'identité de la tombstone (les ids locaux ne voyagent pas, spec §6).
+    final row = await (_database.select(
+      _database.playlists,
+    )..where((t) => t.id.equals(numeric))).getSingleOrNull();
+    if (row == null) return false;
     final deleted = await (_database.delete(
       _database.playlists,
     )..where((t) => t.id.equals(numeric))).go();
+    if (deleted > 0) {
+      await _writeTombstone(row.name, _nowMs(), '');
+    }
     return deleted > 0;
   });
 
@@ -229,6 +238,79 @@ class DriftPlaylistRepository implements PlaylistRepository {
         );
     return _loadPlaylistRow(id);
   });
+
+  // -------------------------------------------------------------------------
+  // Contrat — tombstones (synchro v2) : stockage et purge ; l'arbitrage est
+  // porté par le moteur (spec §6-§7), pas ici.
+  // -------------------------------------------------------------------------
+
+  @override
+  Future<Result<List<PlaylistTombstone>, Failure>> listTombstones() =>
+      _guard(() async {
+        final rows = await _database
+            .select(_database.playlistTombstones)
+            .get();
+        return [
+          for (final row in rows)
+            PlaylistTombstone(
+              name: row.name,
+              deletedAt: row.deletedAt,
+              deletedBy: row.deletedBy,
+            ),
+        ];
+      });
+
+  @override
+  Future<Result<int, Failure>> putTombstone(
+    String name,
+    int deletedAt,
+    String deletedBy,
+  ) => _guard(() async {
+    final written = await _writeTombstone(name, deletedAt, deletedBy);
+    return written == null ? 0 : 1;
+  });
+
+  @override
+  Future<Result<int, Failure>> purgeTombstonesBefore(int cutoffMs) => _guard(
+    () => (_database.delete(
+      _database.playlistTombstones,
+    )..where((t) => t.deletedAt.isSmallerThanValue(cutoffMs))).go(),
+  );
+
+  /// Écrit la tombstone si (et seulement si) son `deletedAt` est
+  /// **strictement** supérieur à celui déjà stocké pour ce nom (remplacement
+  /// conditionnel, spec §6). Retourne la ligne écrite, ou `null` si écartée.
+  ///
+  /// À appeler **dans** la transaction du mutateur (jamais seule).
+  Future<PlaylistTombstoneRow?> _writeTombstone(
+    String name,
+    int deletedAt,
+    String deletedBy,
+  ) async {
+    final existing = await (_database.select(
+      _database.playlistTombstones,
+    )..where((t) => t.name.equals(name))).getSingleOrNull();
+    // Égalité stricte : une tombe au même instant n'écrase pas (la locale
+    // survit au départage, spec §2).
+    if (existing != null && existing.deletedAt >= deletedAt) return null;
+    await (_database.delete(
+      _database.playlistTombstones,
+    )..where((t) => t.name.equals(name))).go();
+    await _database
+        .into(_database.playlistTombstones)
+        .insert(
+          PlaylistTombstonesCompanion.insert(
+            name: name,
+            deletedAt: deletedAt,
+            deletedBy: deletedBy,
+          ),
+        );
+    return PlaylistTombstoneRow(
+      name: name,
+      deletedAt: deletedAt,
+      deletedBy: deletedBy,
+    );
+  }
 
   // -------------------------------------------------------------------------
   // Contrat — lectures (flux)
