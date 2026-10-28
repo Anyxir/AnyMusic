@@ -10,6 +10,7 @@
 // résolveur, faux port (aucun canal méthode). `UncontrolledProviderScope`
 // sur un container que le test dispose lui-même (même discipline que
 // `media_session_listener_test.dart`).
+import 'package:anymusic/data/window/noop_taskbar_port.dart';
 import 'package:anymusic/domain/models/player_state.dart';
 import 'package:anymusic/domain/models/song.dart';
 import 'package:anymusic/features/library/library_controller.dart';
@@ -27,6 +28,49 @@ const Song _a = Song(id: 'AAA', title: 'Skyfall', artists: ['Adele']);
 const Song _b = Song(id: 'BBB', title: 'Hello', artists: ['Adele']);
 
 void main() {
+  testWidgets('NoopTaskbarPort : le pont se monte sans override et laisse '
+      'les appels (montage hors Windows)', (tester) async {
+    // Régression du « fond gris » Android (2026-10-28) : hors Windows le port
+    // réel n'est pas surchargé. L'écouteur doit pouvoir monter avec le port
+    // neutre de production sans lever, et la publication devient un no-op.
+    final engine = FakePlaybackEngine();
+    final resolver = FakeStreamResolver.resolving(kFakeStream);
+    final container = ProviderContainer(
+      overrides: [
+        playbackEngineProvider.overrideWithValue(engine),
+        streamResolverProvider.overrideWithValue(resolver),
+        taskbarPortProvider.overrideWithValue(NoopTaskbarPort()),
+        libraryControllerProvider.overrideWith(() {
+          return _FixedLibraryNotifier(const []);
+        }),
+      ],
+    );
+    addTearDown(container.dispose);
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: const TaskbarListener(child: MaterialApp(home: SizedBox())),
+      ),
+    );
+    // Monte sans lever : un port absent ferait échouer `initState`.
+    expect(tester.takeException(), isNull);
+
+    // Le contrôleur tourne toujours : lire son état ne lève pas.
+    expect(container.read(playerControllerProvider).status, PlayerStatus.idle);
+  });
+
+  testWidgets('NoopTaskbarPort : la publication du pont est ignoree (aucun '
+      'appel plateforme)', (tester) async {
+    // Le port neutre de production absorbe tout : ni `setNowPlaying` ni
+    // `clearNowPlaying` ne lèvent, et rien n'est rejeté vers la plateforme.
+    final port = NoopTaskbarPort();
+    await expectLater(
+      port.setNowPlaying(title: 'Skyfall', artist: 'Adele', playing: true),
+      completes,
+    );
+    await expectLater(port.clearNowPlaying(), completes);
+  });
+
   testWidgets('play au repos (idle) lance la lecture des titres aimés', (
     tester,
   ) async {

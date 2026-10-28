@@ -15,6 +15,7 @@ import 'package:anymusic/data/media/flutter_media_session_port.dart';
 import 'package:anymusic/data/remote/listenfree_api_client.dart';
 import 'package:anymusic/data/repositories/music_catalog_repository_impl.dart';
 import 'package:anymusic/data/repositories/stream_resolver_impl.dart';
+import 'package:anymusic/data/window/noop_taskbar_port.dart';
 import 'package:anymusic/data/window/taskbar_thumb_port.dart';
 import 'package:anymusic/features/downloads/lifecycle/auto_download_listener.dart';
 import 'package:anymusic/features/downloads/lifecycle/download_toast_listener.dart';
@@ -126,10 +127,13 @@ Future<void> main() async {
         ),
         // Pont barre des tâches (ITaskbarList3 ThumbBar + titre de
         // fenêtre) : effet de bord best-effort, jamais une condition de
-        // lecture. Uniquement sous le gate Windows — ailleurs le
-        // placeholder qui lève tient la porte.
-        if (Platform.isWindows)
-          taskbarPortProvider.overrideWith((ref) => TaskbarThumbPort()),
+        // lecture. Sous Windows, le port réel ITaskbarList3 ; ailleurs le
+        // port neutre — la barre des tâches n'existe pas hors Windows (sans
+        // ce port, le placeholder qui lève cassait le premier rendu Android :
+        // « fond gris » au démarrage, correction 2026-10-28).
+        taskbarPortProvider.overrideWith(
+          (ref) => Platform.isWindows ? TaskbarThumbPort() : NoopTaskbarPort(),
+        ),
         // Couture de fenêtre (retour 2026-10-25) : lisible uniquement
         // quand la barre est posée — ailleurs le provider par défaut qui
         // jette tient la porte, et rien ne lit la barre.
