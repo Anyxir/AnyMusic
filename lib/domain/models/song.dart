@@ -354,8 +354,7 @@ class PlaylistTombstone {
 
   @override
   String toString() =>
-      'PlaylistTombstone($name, @$deletedAt, by ${deletedBy.isEmpty ? 'local'
-          : deletedBy})';
+      'PlaylistTombstone($name, @$deletedAt, by ${deletedBy.isEmpty ? 'local' : deletedBy})';
 }
 
 /// Égalité de contenu pour les listes immuables (pas d'import Flutter ici).

@@ -26,7 +26,9 @@ Future<T> _ok<T>(Future<Result<T, Failure>> source) async {
   final result = await source;
   return switch (result) {
     Ok<T, Failure>(:final value) => value,
-    Err<T, Failure>(:final failure) => fail('échec inattendu : ${failure.code}'),
+    Err<T, Failure>(:final failure) => fail(
+      'échec inattendu : ${failure.code}',
+    ),
   };
 }
 
@@ -48,10 +50,7 @@ Future<T> _ok<T>(Future<Result<T, Failure>> source) async {
 
 /// Entrées de [playlistId] dans l'ordre de lecture, lues directement (pour
 /// comparer les ids SQLite d'entrée avant/après une écriture).
-Future<List<PlaylistEntryRow>> entryRowsOf(
-  AppDatabase db,
-  String playlistId,
-) {
+Future<List<PlaylistEntryRow>> entryRowsOf(AppDatabase db, String playlistId) {
   final id = int.parse(playlistId);
   return (db.select(db.playlistEntries)
         ..where((t) => t.playlistId.equals(id))
@@ -292,7 +291,11 @@ void main() {
         }),
       );
 
-      expect(seen!.single.name, 'Première', reason: 'lecture dans la transaction');
+      expect(
+        seen!.single.name,
+        'Première',
+        reason: 'lecture dans la transaction',
+      );
     });
   });
 }

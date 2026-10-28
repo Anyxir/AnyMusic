@@ -248,50 +248,47 @@ void main() {
     },
   );
 
-  test(
-    'v3_v4_seme_updated_at_et_cree_playlist_tombstones',
-    () async {
-      final (:directory, :file) = tempDb();
-      await seedV3File(file);
-      final before = DateTime.now().millisecondsSinceEpoch;
+  test('v3_v4_seme_updated_at_et_cree_playlist_tombstones', () async {
+    final (:directory, :file) = tempDb();
+    await seedV3File(file);
+    final before = DateTime.now().millisecondsSinceEpoch;
 
-      // Réouverture par le vrai dépôt : la migration 3→4 s'exécute.
-      final db = AppDatabase(fileConnection(file));
-      addTearDown(db.close);
-      final repository = DriftPlaylistRepository(db);
-      final playlist = (await repository.watchAll().first).single;
-      final after = DateTime.now().millisecondsSinceEpoch;
+    // Réouverture par le vrai dépôt : la migration 3→4 s'exécute.
+    final db = AppDatabase(fileConnection(file));
+    addTearDown(db.close);
+    final repository = DriftPlaylistRepository(db);
+    final playlist = (await repository.watchAll().first).single;
+    final after = DateTime.now().millisecondsSinceEpoch;
 
-      expect(playlist.name, 'Road');
-      // Colonnes v4 lues en SQL brut : `Playlist.updatedAt` du domaine
-      // n'arrive qu'à la tâche 2.
-      final row = await db
-          .customSelect(
-            'SELECT updated_at, updated_by FROM playlists WHERE name = ?',
-            variables: [Variable<String>('Road')],
-          )
-          .getSingle();
-      expect(
-        row.read<int>('updated_at'),
-        inInclusiveRange(before, after),
-        reason: 'le seed v3 doit semer updated_at avec le temps de migration',
-      );
-      expect(
-        row.read<String>('updated_by'),
-        '',
-        reason: 'aucun appareil connu au v3',
-      );
-      // Le contenu migré reste intact.
-      expect(playlist.songs.single.id, 'song-v3');
+    expect(playlist.name, 'Road');
+    // Colonnes v4 lues en SQL brut : `Playlist.updatedAt` du domaine
+    // n'arrive qu'à la tâche 2.
+    final row = await db
+        .customSelect(
+          'SELECT updated_at, updated_by FROM playlists WHERE name = ?',
+          variables: [Variable<String>('Road')],
+        )
+        .getSingle();
+    expect(
+      row.read<int>('updated_at'),
+      inInclusiveRange(before, after),
+      reason: 'le seed v3 doit semer updated_at avec le temps de migration',
+    );
+    expect(
+      row.read<String>('updated_by'),
+      '',
+      reason: 'aucun appareil connu au v3',
+    );
+    // Le contenu migré reste intact.
+    expect(playlist.songs.single.id, 'song-v3');
 
-      // La table de tombstones existe (requête SQL directe : la méthode
-      // `putTombstone` du dépôt n'arrive qu'à la tâche suivante).
-      final tombstones = await db
-          .customSelect('SELECT COUNT(*) AS n FROM playlist_tombstones')
-          .getSingle();
-      expect(tombstones.read<int>('n'), 0);
-    },
-  );
+    // La table de tombstones existe (requête SQL directe : la méthode
+    // `putTombstone` du dépôt n'arrive qu'à la tâche suivante).
+    final tombstones = await db
+        .customSelect('SELECT COUNT(*) AS n FROM playlist_tombstones')
+        .getSingle();
+    expect(tombstones.read<int>('n'), 0);
+  });
 
   test('v4_reouverture_ne_reseed_pas', () async {
     final (:directory, :file) = tempDb();

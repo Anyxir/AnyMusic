@@ -66,10 +66,8 @@ class DriftPlaylistRepository implements PlaylistRepository {
   /// `updated_at` = maintenant, `updated_by` = '' (≡ appareil local, le
   /// dépôt ignore le réseau — la substitution du deviceId réel se fait aux
   /// frontières de synchro, spec §3.1).
-  static PlaylistsCompanion _contentBump(int nowMs) => PlaylistsCompanion(
-    updatedAt: Value(nowMs),
-    updatedBy: const Value(''),
-  );
+  static PlaylistsCompanion _contentBump(int nowMs) =>
+      PlaylistsCompanion(updatedAt: Value(nowMs), updatedBy: const Value(''));
 
   // -------------------------------------------------------------------------
   // Contrat — écritures
@@ -247,9 +245,7 @@ class DriftPlaylistRepository implements PlaylistRepository {
   @override
   Future<Result<List<PlaylistTombstone>, Failure>> listTombstones() =>
       _guard(() async {
-        final rows = await _database
-            .select(_database.playlistTombstones)
-            .get();
+        final rows = await _database.select(_database.playlistTombstones).get();
         return [
           for (final row in rows)
             PlaylistTombstone(
@@ -291,16 +287,16 @@ class DriftPlaylistRepository implements PlaylistRepository {
     // 3) Exécution du plan.
     return switch (plan) {
       SkipRemoteState() => null,
-      WriteRemoteState(:final existingId) => existingId == null
-          ? _createFromPlan(plan)
-          : _updateFromPlan(existingId, plan),
+      WriteRemoteState(:final existingId) =>
+        existingId == null
+            ? _createFromPlan(plan)
+            : _updateFromPlan(existingId, plan),
     };
   });
 
   /// État local complet (valeurs domaine) lu hors flux, dans la transaction.
-  Future<List<Playlist>> _readAllPlaylists() async => _rowsToPlaylists(
-    await _database.customSelect(_watchAllSql).get(),
-  );
+  Future<List<Playlist>> _readAllPlaylists() async =>
+      _rowsToPlaylists(await _database.customSelect(_watchAllSql).get());
 
   /// Crée la playlist décrite par [plan] (stamps écrits tels quels) et ses
   /// entrées denses. Retourne la playlist créée.
@@ -327,9 +323,9 @@ class DriftPlaylistRepository implements PlaylistRepository {
     WriteRemoteState plan,
   ) async {
     final row = await _requirePlaylist(playlistId);
-    await (_database.update(_database.playlists)
-          ..where((t) => t.id.equals(row.id)))
-        .write(
+    await (_database.update(
+      _database.playlists,
+    )..where((t) => t.id.equals(row.id))).write(
       PlaylistsCompanion(
         name: Value(_normalizeName(plan.name) ?? plan.name),
         updatedAt: Value(plan.updatedAt),
@@ -533,10 +529,9 @@ ORDER BY p.id DESC, e.position ASC, e.id ASC
 
   /// Bump de **contenu** : écrit `updated_at` = maintenant et `updated_by`
   /// = '' (local). Appelé seulement par les mutations de contenu (spec §2).
-  Future<void> _bumpContent(int playlistId) =>
-      (_database.update(_database.playlists)
-            ..where((t) => t.id.equals(playlistId)))
-          .write(_contentBump(_nowMs()));
+  Future<void> _bumpContent(int playlistId) => (_database.update(
+    _database.playlists,
+  )..where((t) => t.id.equals(playlistId))).write(_contentBump(_nowMs()));
 
   /// Entrées de [playlistId] dans l'ordre de lecture (position, puis
   /// identifiant pour une stabilité totale).

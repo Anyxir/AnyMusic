@@ -74,25 +74,28 @@ void main() {
     expect(reloaded.deviceName, original);
   });
 
-  test('la référence de synchronisation fait un aller-retour JSON v2', () async {
-    final config = await SyncConfig.load();
-    expect(config.baseline, isNull);
+  test(
+    'la référence de synchronisation fait un aller-retour JSON v2',
+    () async {
+      final config = await SyncConfig.load();
+      expect(config.baseline, isNull);
 
-    await config.saveBaseline(
-      const SyncBaseline(
-        playlistSongIds: {
-          'Road trip': {'s1', 's3'},
-          'Chill': <String>{},
-        },
-      ),
-    );
+      await config.saveBaseline(
+        const SyncBaseline(
+          playlistSongIds: {
+            'Road trip': {'s1', 's3'},
+            'Chill': <String>{},
+          },
+        ),
+      );
 
-    final reloaded = await SyncConfig.load();
-    final baseline = reloaded.baseline;
-    expect(baseline, isNotNull);
-    expect(baseline!.playlistSongIds['Road trip'], {'s1', 's3'});
-    expect(baseline.playlistSongIds['Chill'], isEmpty);
-  });
+      final reloaded = await SyncConfig.load();
+      final baseline = reloaded.baseline;
+      expect(baseline, isNotNull);
+      expect(baseline!.playlistSongIds['Road trip'], {'s1', 's3'});
+      expect(baseline.playlistSongIds['Chill'], isEmpty);
+    },
+  );
 
   test('json_v2 porte la version et aucune clé v1 (liked/library)', () async {
     const baseline = SyncBaseline(

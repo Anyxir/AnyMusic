@@ -524,7 +524,9 @@ void main() {
       expect(
         created.updatedBy,
         '',
-        reason: 'un bump local est écrit par personne ('' ≡ appareil local)',
+        reason:
+            'un bump local est écrit par personne ('
+            ' ≡ appareil local)',
       );
     });
 
@@ -549,7 +551,11 @@ void main() {
       nowMs = 3000;
       final afterRemove = await ok(repo.removeSong(playlist.id, kSongA.id));
       expect(afterRemove.updatedAt, 3000);
-      expect(afterRemove.updatedBy, '', reason: 'le bump réécrit les 2 colonnes');
+      expect(
+        afterRemove.updatedBy,
+        '',
+        reason: 'le bump réécrit les 2 colonnes',
+      );
     });
 
     test('rename_ne_bump_pas', () async {
@@ -594,11 +600,7 @@ void main() {
 
       nowMs = 9999;
       final reloaded = await ok(repo.getOrCreateLikedSongs());
-      expect(
-        reloaded.updatedAt,
-        1500,
-        reason: 'la relecture ne bump pas',
-      );
+      expect(reloaded.updatedAt, 1500, reason: 'la relecture ne bump pas');
     });
   });
 }
