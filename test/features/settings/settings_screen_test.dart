@@ -1,6 +1,8 @@
 import 'package:anymusic/features/settings/presentation/settings_screen.dart';
 import 'package:anymusic/shared/widgets/app_logo.dart';
 import 'package:anymusic/sync/config/sync_config.dart';
+import 'package:anymusic/sync/engine/sync_engine.dart';
+import 'package:anymusic/sync/lifecycle/sync_scheduler.dart';
 import 'package:anymusic/sync/sync_feature.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -8,6 +10,17 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../helpers/app.dart';
+
+/// Contrôleur de statut à état figé : permet d'afficher un résumé de
+/// synchronisation sans exécuter de cycle réel.
+class _FixedStatus extends SyncStatusController {
+  _FixedStatus(this.fixed);
+
+  final SyncStatusState fixed;
+
+  @override
+  SyncStatusState build() => fixed;
+}
 
 void main() {
   late SyncConfig config;
@@ -298,5 +311,95 @@ void main() {
         expect(find.byKey(const Key('downloads-auto-switch')), findsOneWidget);
       },
     );
+  });
+
+  group('contrats sync v2 (T10)', () {
+    testWidgets('la note dit que chaque appareil garde sa bibliothèque', (
+      tester,
+    ) async {
+      await tester.pumpWidget(screen());
+      await tester.pumpAndSettle();
+
+      await scrollTo(tester, find.byKey(const Key('sync-library-note')));
+      final note = tester
+          .widget<Text>(find.byKey(const Key('sync-library-note')))
+          .data!;
+      expect(note, contains('chaque appareil garde sa propre bibliothèque'));
+      expect(
+        note,
+        isNot(contains('Une suppression de téléchargement se propage')),
+        reason: 'le domaine bibliothèque ne traverse plus le fil (v2)',
+      );
+    });
+
+    testWidgets('le résumé affiche les compteurs v2 d un état poussé', (
+      tester,
+    ) async {
+      Widget fixedScreen(SyncStatusState status) => ProviderScope(
+        overrides: [
+          syncConfigProvider.overrideWith((ref) async => config),
+          syncServerProvider.overrideWith((ref) async => null),
+          syncSchedulerProvider.overrideWithValue(null),
+          syncStatusProvider.overrideWith(() => _FixedStatus(status)),
+        ],
+        child: app(const SettingsScreen()),
+      );
+
+      await tester.pumpWidget(
+        fixedScreen(
+          const SyncStatusState(
+            last: SyncSummary(
+              statesPushed: 2,
+              applied: SyncMergeSummary(
+                statesWritten: 3,
+                playlistsCreated: 1,
+                songsAdded: 5,
+                tombstonesApplied: 1,
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await scrollTo(tester, find.byKey(const Key('sync-summary')));
+      final summary = tester
+          .widget<Text>(find.byKey(const Key('sync-summary')))
+          .data!;
+      expect(summary, contains('2 playlist(s) envoyée(s) au pair'));
+      expect(summary, contains('1 playlist(s), 5 morceau(x)'));
+      expect(summary, contains('1 suppression(s) reçus'));
+    });
+
+    testWidgets('l erreur de version de protocole est lisible', (tester) async {
+      Widget errorScreen(String code) => ProviderScope(
+        overrides: [
+          syncConfigProvider.overrideWith((ref) async => config),
+          syncServerProvider.overrideWith((ref) async => null),
+          syncSchedulerProvider.overrideWithValue(null),
+          syncStatusProvider.overrideWith(
+            () => _FixedStatus(SyncStatusState(errorCode: code)),
+          ),
+        ],
+        child: app(const SettingsScreen()),
+      );
+
+      await tester.pumpWidget(errorScreen('sync_protocol_version'));
+      await tester.pumpAndSettle();
+
+      await scrollTo(tester, find.byKey(const Key('sync-error')));
+      final message = tester
+          .widget<Text>(find.byKey(const Key('sync-error')))
+          .data!;
+      expect(message, contains('version'));
+    });
+
+    test('les codes de version de protocole ont un message lisible', () {
+      expect(syncErrorMessage('sync_protocol_version'), contains('version'));
+      expect(
+        syncErrorMessage('sync_transport_protocol_version'),
+        contains('version'),
+      );
+    });
   });
 }

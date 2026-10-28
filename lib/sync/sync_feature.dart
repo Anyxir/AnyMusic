@@ -76,6 +76,9 @@ final syncServerProvider = FutureProvider<SyncServer?>((ref) async {
       await config.trustDevice(deviceId);
       return true;
     },
+    // Baseline « état convenu » de cet appareil : c'est elle qui permet au
+    // moteur d'arbitrer « un seul côté a changé » sur un push reçu (§9-3).
+    baselineOf: () => config.baseline ?? const SyncBaseline.empty(),
   );
   final result = await server.start();
   switch (result) {
@@ -175,6 +178,13 @@ class SyncStatusController extends Notifier<SyncStatusState> {
       final result = await client.getDeviceInfo();
       switch (result) {
         case Ok(value: final info):
+          // Point de négociation (spec §4) : un pair v1 n'annonce aucune
+          // version dans son handshake (≈ 1). Lui parler v2 perdrait ses
+          // données — refus explicite, avant tout enregistrement.
+          if (info.protocolVersion != kSyncProtocolVersion) {
+            state = const SyncStatusState(errorCode: 'sync_protocol_version');
+            return 'sync_protocol_version';
+          }
           if (info.deviceId == config.deviceId) {
             state = const SyncStatusState(errorCode: 'sync_same_device');
             return 'sync_same_device';

@@ -1,5 +1,5 @@
-/// Support des tests de synchronisation LAN : faux dépôt de téléchargements,
-/// fabriques de morceaux/playlists et d'états distants (protocole v2).
+/// Support des tests de synchronisation LAN : fabriques de morceaux/playlists
+/// et d'états distants (protocole v2), appareil de test Drift.
 library;
 
 import 'package:anymusic/core/errors/failures.dart';
@@ -8,7 +8,6 @@ import 'package:anymusic/data/local/app_database.dart';
 import 'package:anymusic/data/local/connection.dart';
 import 'package:anymusic/data/local/drift_playlist_repository.dart';
 import 'package:anymusic/domain/models/song.dart';
-import 'package:anymusic/domain/repositories/download_repository.dart';
 import 'package:anymusic/sync/config/sync_config.dart';
 import 'package:anymusic/sync/engine/sync_engine.dart';
 import 'package:anymusic/sync/protocol/sync_protocol.dart';
@@ -71,80 +70,29 @@ SyncStateMessage remoteMessage(
   tombstones: tombstones,
 );
 
-/// Dépôt de téléchargements en mémoire : `list`/`remove` suffisent au moteur
-/// de synchronisation (les fichiers réels sont couverts par les tests des
-/// téléchargements).
-class FakeDownloadRepository implements DownloadRepository {
-  FakeDownloadRepository([Iterable<String> ids = const []]) : _ids = {...ids};
-
-  final Set<String> _ids;
-
-  /// Appels à [remove], dans l'ordre — permet de prouver la propagation.
-  final List<String> removed = [];
-
-  @override
-  Future<Result<DownloadedTrack, Failure>> download(
-    Song song, {
-    DownloadQuality quality = DownloadQuality.best,
-    DownloadCancelToken? cancelToken,
-    void Function(DownloadProgress)? onProgress,
-  }) async {
-    _ids.add(song.id);
-    return Ok(_track(song.id));
-  }
-
-  @override
-  Future<Result<List<DownloadedTrack>, Failure>> list() async =>
-      Ok([for (final id in _ids) _track(id)]);
-
-  @override
-  Future<Result<DownloadedTrack?, Failure>> find(String id) async =>
-      Ok(_ids.contains(id) ? _track(id) : null);
-
-  @override
-  Future<Result<bool, Failure>> remove(String id) async {
-    removed.add(id);
-    return Ok(_ids.remove(id));
-  }
-
-  @override
-  Future<Result<int, Failure>> bytesUsed() async => Ok(_ids.length * 1024);
-
-  static DownloadedTrack _track(String id) => DownloadedTrack(
-    id: id,
-    title: 'Titre $id',
-    artists: const ['Artiste'],
-    localPath: '/tmp/$id.mp4',
-    qualityLabel: '320kbps',
-    bytes: 1024,
-  );
-}
-
-/// Un « appareil » de test : base Drift mémoire + dépôt de téléchargements en
-/// mémoire + moteur de synchronisation.
+/// Un « appareil » de test : base Drift mémoire + moteur de synchronisation.
+///
+/// La bibliothèque de téléchargements n'est plus un domaine synchronisé (v2) :
+/// un appareil de test n'emporte que ses playlists.
 class DeviceHarness {
   DeviceHarness._({
     required this.database,
     required this.playlists,
-    required this.downloads,
     required this.engine,
   });
 
-  static DeviceHarness create([Iterable<String> downloadIds = const []]) {
+  static DeviceHarness create() {
     final database = AppDatabase(memoryConnection());
     final playlists = DriftPlaylistRepository(database);
-    final downloads = FakeDownloadRepository(downloadIds);
     return DeviceHarness._(
       database: database,
       playlists: playlists,
-      downloads: downloads,
-      engine: SyncEngine(playlistRepo: playlists, downloadRepo: downloads),
+      engine: SyncEngine(playlistRepo: playlists),
     );
   }
 
   final AppDatabase database;
   final DriftPlaylistRepository playlists;
-  final FakeDownloadRepository downloads;
   final SyncEngine engine;
 
   /// Ajoute un favori (Liked Songs).
@@ -205,10 +153,7 @@ class SyncDevice {
     // Horloge du dépôt : lit l'état piloté du test au moment du bump.
     DateTime clock() => DateTime.fromMillisecondsSinceEpoch(device.nowMs);
     final playlists = DriftPlaylistRepository(database, clock: clock);
-    final engine = SyncEngine(
-      playlistRepo: playlists,
-      downloadRepo: FakeDownloadRepository(),
-    );
+    final engine = SyncEngine(playlistRepo: playlists);
     device = SyncDevice._(database, playlists, engine, nowMs, deviceId);
     return device;
   }

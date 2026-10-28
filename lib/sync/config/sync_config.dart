@@ -48,28 +48,15 @@ class SyncBaseline {
   /// Version de la forme persistée ; `fromJson` n'accepte que celle-ci.
   static const int kBaselineVersion = 2;
 
-  const SyncBaseline({
-    required this.playlistSongIds,
-    this.likedSongIds = const {},
-    this.librarySongIds = const {},
-  });
+  const SyncBaseline({required this.playlistSongIds});
 
   /// Aucun état convenu (première synchronisation, ou baseline vidée).
-  const SyncBaseline.empty()
-    : playlistSongIds = const {},
-      likedSongIds = const {},
-      librarySongIds = const {};
+  const SyncBaseline.empty() : playlistSongIds = const {};
 
   /// Nom de playlist → identifiants de morceaux **convenus** au dernier
-  /// passe. Clé = nom **avant** renommage éventuel.
+  /// passe. Clé = nom **après** renommage adopté (les tombstones portent les
+  /// suppressions ; aucun autre domaine n'est convenu, v2).
   final Map<String, Set<String>> playlistSongIds;
-
-  /// Anciens champs v1 (favoris / bibliothèque) : **plus persistés** ni lus
-  /// depuis le disque (voir [fromJson]) — conservés en mémoire jusqu'à la
-  /// réécriture complète du planificateur (synchro v2), qui les supprime.
-  final Set<String> likedSongIds;
-
-  final Set<String> librarySongIds;
 
   Map<String, Object?> toJson() => {
     'version': kBaselineVersion,

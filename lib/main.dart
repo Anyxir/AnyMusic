@@ -113,10 +113,7 @@ Future<void> main() async {
         }),
         ...downloads.overrides,
         ...playlists.overrides,
-        ...buildSyncOverrides(
-          playlistRepo: playlists.playlists,
-          downloadRepo: downloads.downloads,
-        ),
+        ...buildSyncOverrides(playlistRepo: playlists.playlists),
         playbackEngineProvider.overrideWith((ref) {
           final engine = MediaKitPlaybackEngine();
           ref.onDispose(engine.dispose);

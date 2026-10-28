@@ -585,10 +585,9 @@ class _SyncPanel extends ConsumerWidget {
         ],
         const SizedBox(height: 12),
         Text(
-          'Limite assumée : les fichiers audio ne sont pas copiés entre '
-          'appareils (les échanges sont limités à 256 Ko). Une suppression de '
-          'téléchargement se propage ; un ajout reste local à l’appareil qui '
-          'télécharge.',
+          'Les fichiers audio ne sont jamais copiés entre appareils (échange '
+          'limité à 256 Ko) et chaque appareil garde sa propre bibliothèque '
+          'de téléchargements.',
           key: const Key('sync-library-note'),
           style: textTheme.bodySmall?.copyWith(color: tokens.textSecondary),
         ),
@@ -774,10 +773,12 @@ String syncErrorMessage(String code) => switch (code) {
     'Appareil non autorisé : associez-le depuis cet écran.',
   'sync_port_busy' =>
     'Le port 8899 est déjà utilisé par une autre application.',
-  'sync_protocol_library_transfer_out_of_scope' =>
-    'Les fichiers audio ne sont pas copiés entre appareils.',
-  'sync_protocol_library_update_not_supported' =>
-    'La mise à jour d’un téléchargement n’est pas prise en charge.',
+  'sync_protocol_version' =>
+    'L’autre appareil utilise une version plus ancienne du protocole : '
+        'mettez à jour son application.',
+  'sync_transport_protocol_version' =>
+    'Le pair signale une version inattendue du protocole : mettez à jour les '
+        'deux applications.',
   'sync_device_unreachable' => 'Appareil injoignable.',
   'sync_transport_http_404' =>
     'Le pair ne répond pas sur le port 8899 (route absente).',

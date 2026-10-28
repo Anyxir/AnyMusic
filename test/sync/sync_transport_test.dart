@@ -39,7 +39,7 @@ void main() {
   late int port;
 
   setUp(() async {
-    harnessB = DeviceHarness.create(['d1']);
+    harnessB = DeviceHarness.create();
     await harnessB.addPlaylist('Chill', [song('s3')]);
     await harnessB.like(song('s4'));
 

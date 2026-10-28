@@ -60,10 +60,7 @@ Widget _withPlayerComposition(Widget child) {
         playbackEngineProvider.overrideWithValue(FakePlaybackEngine()),
         ...downloads.overrides,
         ...playlists.overrides,
-        ...buildSyncOverrides(
-          playlistRepo: playlists.playlists,
-          downloadRepo: downloads.downloads,
-        ),
+        ...buildSyncOverrides(playlistRepo: playlists.playlists),
       ],
       child: child,
     ),

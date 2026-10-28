@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:anymusic/core/errors/failures.dart';
@@ -92,5 +93,42 @@ void main() {
       'sync_same_device',
     );
     expect(config.hasPairedDevice, isFalse);
+  });
+
+  test('un pair v1 est refusé au handshake, sans appairage', () async {
+    // Pair ancien : même route de handshake, mais aucune notion de version
+    // dans sa réponse (spec §4 — refus au point de négociation).
+    final v1 = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    v1.listen((request) async {
+      await request.drain<void>();
+      request.response.statusCode = HttpStatus.ok;
+      request.response.headers.contentType = ContentType.json;
+      request.response.write(
+        jsonEncode({
+          'deviceId': '33333333-3333-4333-8333-333333333333',
+          'deviceName': 'Vieux PC',
+          'platform': 'windows',
+          'appVersion': '0.9.0',
+        }),
+      );
+      await request.response.close();
+    });
+    addTearDown(() => v1.close(force: true));
+
+    final controller = container.read(syncStatusProvider.notifier);
+
+    expect(
+      await controller.pair('127.0.0.1', port: v1.port),
+      'sync_protocol_version',
+    );
+    expect(
+      container.read(syncStatusProvider).errorCode,
+      'sync_protocol_version',
+    );
+    expect(
+      config.hasPairedDevice,
+      isFalse,
+      reason: 'un pair v1 ne doit jamais être enregistré',
+    );
   });
 }

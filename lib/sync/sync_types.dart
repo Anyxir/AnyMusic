@@ -19,50 +19,6 @@ typedef DeviceId = String;
 /// reste déterministe et idempotente.
 typedef TimestampMs = int;
 
-/// Version d'un enregistrement, portée par chaque opération.
-///
-/// Le couple [deviceId] + [counter] identifie l'auteur d'une modification ;
-/// [timestamp] donne un ordre indicatif. La fusion v0 est déterministe et
-/// idempotente : union des ajouts, suppression propagée explicitement.
-class RecordVersion {
-  const RecordVersion({
-    required this.deviceId,
-    required this.counter,
-    required this.timestamp,
-  });
-
-  /// Auteur de la dernière modification.
-  final DeviceId deviceId;
-
-  /// Compteur monotone local (0 pour une opération dérivée d'un diff).
-  final int counter;
-
-  /// Horodatage local de la version (ms depuis epoch).
-  final TimestampMs timestamp;
-
-  Map<String, Object> toJson() => {
-    'deviceId': deviceId,
-    'counter': counter,
-    'timestamp': timestamp,
-  };
-
-  static RecordVersion fromJson(Map<String, Object> json) => RecordVersion(
-    deviceId: json['deviceId'] as String,
-    counter: json['counter'] as int,
-    timestamp: json['timestamp'] as int,
-  );
-
-  @override
-  bool operator ==(Object other) =>
-      other is RecordVersion &&
-      other.deviceId == deviceId &&
-      other.counter == counter &&
-      other.timestamp == timestamp;
-
-  @override
-  int get hashCode => Object.hash(deviceId, counter, timestamp);
-}
-
 /// Erreur d'application d'une opération de synchronisation.
 class SyncError {
   const SyncError({

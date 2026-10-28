@@ -23,7 +23,6 @@ import 'package:anymusic/data/downloads/local_first_stream_resolver.dart';
 import 'package:anymusic/data/local/app_database.dart';
 import 'package:anymusic/data/local/drift_playlist_repository.dart';
 import 'package:anymusic/data/remote/listenfree_api_client.dart';
-import 'package:anymusic/domain/repositories/download_repository.dart';
 import 'package:anymusic/domain/repositories/playlist_repository.dart';
 import 'package:anymusic/domain/repositories/stream_resolver.dart';
 import 'package:anymusic/features/downloads/downloads_controller.dart';
@@ -122,14 +121,14 @@ PlaylistWiring buildPlaylistWiring({required AppDatabase database}) {
   );
 }
 
-/// Overrides de la **synchronisation LAN** (Phase F) : le moteur reçoit les
-/// deux dépôts réels déjà construits (mêmes instances que celles publiées aux
-/// features) — aucune seconde ouverture de base ni second index de fichiers.
-List<Override> buildSyncOverrides({
-  required PlaylistRepository playlistRepo,
-  required DownloadRepository downloadRepo,
-}) => [
-  syncEngineProvider.overrideWithValue(
-    SyncEngine(playlistRepo: playlistRepo, downloadRepo: downloadRepo),
-  ),
-];
+/// Overrides de la **synchronisation LAN** (Phase F, v2 « le plus récent
+/// gagne ») : le moteur reçoit le dépôt playlists réel (même instance que
+/// celle publiée aux features) — aucune seconde ouverture de base. La
+/// bibliothèque de téléchargements ne traverse plus le protocole.
+List<Override> buildSyncOverrides({required PlaylistRepository playlistRepo}) {
+  return [
+    syncEngineProvider.overrideWithValue(
+      SyncEngine(playlistRepo: playlistRepo),
+    ),
+  ];
+}
