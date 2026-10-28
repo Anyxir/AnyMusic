@@ -487,13 +487,8 @@ class SyncPlaylistState {
       other.updatedBy == updatedBy;
 
   @override
-  int get hashCode => Object.hash(
-    name,
-    coverUrl,
-    Object.hashAll(songs),
-    updatedAt,
-    updatedBy,
-  );
+  int get hashCode =>
+      Object.hash(name, coverUrl, Object.hashAll(songs), updatedAt, updatedBy);
 }
 
 /// Égalité de valeur d'une liste de [Song] (identité par `id` + métadonnées).
@@ -680,6 +675,75 @@ class SyncStateResponse {
 
 bool _failuresEqual(List<SyncError> a, List<SyncError> b) =>
     a.length == b.length && a.every((e) => b.contains(e));
+
+/// Instantané de l'état synchronisable d'un appareil (pull, protocole v2).
+///
+/// Contient l'état **complet** de ses playlists (Liked Songs comprise, en
+/// tant qu'état ordinaire) et ses tombstones. `protocolVersion` doit valoir
+/// [kSyncProtocolVersion] : un instantané sans cette notion est un pair v1,
+/// refusé en 400 `protocol_version` (spec §4).
+class SyncStateSnapshot {
+  const SyncStateSnapshot({
+    required this.protocolVersion,
+    required this.deviceId,
+    required this.generatedAt,
+    required this.states,
+    required this.tombstones,
+  });
+
+  final int protocolVersion;
+  final DeviceId deviceId;
+  final TimestampMs generatedAt;
+  final List<SyncPlaylistState> states;
+  final List<SyncTombstone> tombstones;
+
+  Map<String, Object?> toJson() => {
+    'protocolVersion': protocolVersion,
+    'deviceId': deviceId,
+    'generatedAt': generatedAt,
+    'states': [for (final s in states) s.toJson()],
+    'tombstones': [for (final t in tombstones) t.toJson()],
+  };
+
+  static SyncStateSnapshot fromJson(Map<String, Object?> json) {
+    final states = json['states'];
+    final tombstones = json['tombstones'];
+    if (states is! List || tombstones is! List) {
+      throw const SyncProtocolFailure('malformed_state_snapshot');
+    }
+    return SyncStateSnapshot(
+      protocolVersion: (json['protocolVersion'] as int?) ?? 1,
+      deviceId: json['deviceId'] as String,
+      generatedAt: json['generatedAt'] as int,
+      states: [
+        for (final raw in states)
+          SyncPlaylistState.fromJson((raw as Map).cast<String, Object?>()),
+      ],
+      tombstones: [
+        for (final raw in tombstones)
+          SyncTombstone.fromJson((raw as Map).cast<String, Object?>()),
+      ],
+    );
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      other is SyncStateSnapshot &&
+      other.protocolVersion == protocolVersion &&
+      other.deviceId == deviceId &&
+      other.generatedAt == generatedAt &&
+      _statesEqual(other.states, states) &&
+      _tombstonesEqual(other.tombstones, tombstones);
+
+  @override
+  int get hashCode => Object.hash(
+    protocolVersion,
+    deviceId,
+    generatedAt,
+    Object.hashAll(states),
+    Object.hashAll(tombstones),
+  );
+}
 
 /// Instantané de l'état synchronisable d'un appareil (pull).
 ///
