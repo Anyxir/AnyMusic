@@ -83,7 +83,8 @@ class SyncMergeSummary {
   /// survivances de tombstone) : la baseline suivante s'y reconstruit.
   final Map<String, Set<String>> mergedContents;
 
-  /// Noms supprimés à retirer de la baseline.
+  /// Noms disparus de la locale (supprimés **ou renommés**) à retirer de la
+  /// baseline — la clé adoptée après un renommage entre par [mergedContents].
   final Set<String> removedNames;
 
   /// `true` si le cycle n'a rien écrit ni supprimé.
@@ -659,6 +660,7 @@ class SyncEngine {
 
       RemoteStatePlan? plan;
       var addedHere = 0;
+      String? renamedFromHere;
       RemoteStatePlan planner(List<Playlist> local) {
         final decided = _planState(
           local: local,
@@ -671,6 +673,7 @@ class SyncEngine {
         );
         plan = decided.plan;
         addedHere = decided.added;
+        renamedFromHere = decided.renamedFrom;
         return decided.plan;
       }
 
@@ -690,6 +693,10 @@ class SyncEngine {
         mergedContents[executed.name] = {
           for (final song in executed.songs) song.id,
         };
+        // Renommage adopté : l'ancien nom disparaît de la baseline suivante
+        // (spec §9.4 re-cléfée, sans clé fantôme).
+        final renamedFrom = renamedFromHere;
+        if (renamedFrom != null) removedNames.add(renamedFrom);
       }
     }
 
@@ -803,12 +810,13 @@ class SyncEngine {
 
   /// Décision pure pour un état distant [remote] (spec §5.3, §7.1-7.2).
   ///
-  /// Rend le plan d'écriture et le nombre de morceaux absents de la cible
-  /// avant écriture. [usedIds] suit les locales déjà appariées dans le cycle
-  /// (jamais deux fois la même cible), [incomingNames] les noms reçus (une
-  /// locale portant l'un d'eux n'est pas un candidat de renommage ; Liked
+  /// Rend le plan d'écriture, le nombre de morceaux absents de la cible avant
+  /// écriture, et l'ancien nom si le plan adopte un renommage (à retirer de
+  /// la baseline, §9.4). [usedIds] suit les locales déjà appariées dans le
+  /// cycle (jamais deux fois la même cible), [incomingNames] les noms reçus
+  /// (une locale portant l'un d'eux n'est pas un candidat de renommage ; Liked
   /// Songs n'en est jamais un, §5.2).
-  ({RemoteStatePlan plan, int added}) _planState({
+  ({RemoteStatePlan plan, int added, String? renamedFrom}) _planState({
     required List<Playlist> local,
     required SyncPlaylistState remote,
     required String name,
@@ -827,13 +835,13 @@ class SyncEngine {
         }
       }
       if (liked == null || !usedIds.add(liked.id)) {
-        return (plan: const SkipRemoteState(), added: 0);
+        return (plan: const SkipRemoteState(), added: 0, renamedFrom: null);
       }
-      return _merge(
-        local: liked,
+      return _decide(
+        candidate: liked,
         remote: remote,
-        baselineContent: baseline.playlistSongIds[liked.name],
-        finalName: name,
+        baseline: baseline,
+        name: name,
         myDeviceId: myDeviceId,
       );
     }
@@ -842,14 +850,13 @@ class SyncEngine {
     for (final playlist in local) {
       if (playlist.name != name || usedIds.contains(playlist.id)) continue;
       usedIds.add(playlist.id);
-      final decided = _merge(
-        local: playlist,
+      return _decide(
+        candidate: playlist,
         remote: remote,
-        baselineContent: baseline.playlistSongIds[playlist.name],
-        finalName: name,
+        baseline: baseline,
+        name: name,
         myDeviceId: myDeviceId,
       );
-      return decided;
     }
 
     final remoteIds = [for (final song in remote.songs) song.id];
@@ -873,22 +880,22 @@ class SyncEngine {
       if (byBaseline.length == 1) {
         final candidate = byBaseline.single;
         usedIds.add(candidate.id);
-        return _merge(
-          local: candidate,
+        return _decide(
+          candidate: candidate,
           remote: remote,
-          baselineContent: baseline.playlistSongIds[candidate.name],
-          finalName: name,
+          baseline: baseline,
+          name: name,
           myDeviceId: myDeviceId,
         );
       }
       if (byEquality.length == 1) {
         final candidate = byEquality.single;
         usedIds.add(candidate.id);
-        return _merge(
-          local: candidate,
+        return _decide(
+          candidate: candidate,
           remote: remote,
-          baselineContent: baseline.playlistSongIds[candidate.name],
-          finalName: name,
+          baseline: baseline,
+          name: name,
           myDeviceId: myDeviceId,
         );
       }
@@ -896,7 +903,7 @@ class SyncEngine {
       // dernière synchro → ignorer (jamais de création fantôme, §5.3).
       for (final agreed in baseline.playlistSongIds.values) {
         if (_sameSet(agreed, remoteIds)) {
-          return (plan: const SkipRemoteState(), added: 0);
+          return (plan: const SkipRemoteState(), added: 0, renamedFrom: null);
         }
       }
     }
@@ -911,6 +918,30 @@ class SyncEngine {
         updatedBy: remote.updatedBy,
       ),
       added: remoteIds.length,
+      renamedFrom: null,
+    );
+  }
+
+  /// Fusionne la cible [candidate] avec l'état distant et signale si le plan
+  /// adopte un renommage (ancien nom ≠ nom final).
+  ({RemoteStatePlan plan, int added, String? renamedFrom}) _decide({
+    required Playlist candidate,
+    required SyncPlaylistState remote,
+    required SyncBaseline baseline,
+    required String name,
+    required String myDeviceId,
+  }) {
+    final decided = _merge(
+      local: candidate,
+      remote: remote,
+      baselineContent: baseline.playlistSongIds[candidate.name],
+      finalName: name,
+      myDeviceId: myDeviceId,
+    );
+    return (
+      plan: decided.plan,
+      added: decided.added,
+      renamedFrom: candidate.name == name ? null : candidate.name,
     );
   }
 

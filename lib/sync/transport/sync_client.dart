@@ -5,6 +5,10 @@
 /// SQLite avant de répondre ; 1,5 s coupait les gros pushes). Pas de retry
 /// automatique : un échec est rendu à l'appelant, qui décide.
 /// Validation payload ≤ 256 KB.
+///
+/// Protocole v2 : l'en-tête `x-protocol-version` part sur **toutes** les
+/// requêtes, et un 400 sans version dans son corps est mappé
+/// `protocol_version` — c'est un pair v1 qui refuse (ou ignore) le nôtre.
 library;
 
 import 'dart:async';
@@ -41,7 +45,11 @@ class SyncClient {
         baseUrl: baseUrl,
         connectTimeout: connectTimeout,
         receiveTimeout: receiveTimeout,
-        headers: {'Content-Type': 'application/json', 'x-device-id': deviceId},
+        headers: {
+          'Content-Type': 'application/json',
+          'x-device-id': deviceId,
+          'x-protocol-version': '$kSyncProtocolVersion',
+        },
         validateStatus: (status) => status != null && status < 500,
       ),
     );
@@ -114,7 +122,11 @@ class SyncClient {
     try {
       final response = await _dio.post(
         SyncRoutes.pair,
-        data: {'deviceId': deviceId, 'deviceName': deviceName},
+        data: {
+          'deviceId': deviceId,
+          'deviceName': deviceName,
+          'protocolVersion': kSyncProtocolVersion,
+        },
         options: Options(headers: {'Content-Type': 'application/json'}),
       );
       if (response.statusCode == 200) {
@@ -134,39 +146,12 @@ class SyncClient {
     }
   }
 
-  /// Synchronise un domaine : `POST /sync/v1/{domain}`.
-  Future<Result<SyncDomainResponse, Failure>> syncDomain({
-    required String domain, // 'library' | 'playlists' | 'favorites'
-    required SyncDomainPayload payload,
-  }) async {
-    try {
-      final response = await _dio.post(
-        '/sync/v1/$domain',
-        data: payload.toJson(),
-        options: Options(headers: {'Content-Type': 'application/json'}),
-      );
-      if (response.statusCode == 200) {
-        final data = response.data;
-        if (data is! Map) {
-          return const Err(
-            SyncValidationFailure('domain_response_not_an_object'),
-          );
-        }
-        return Ok(SyncDomainResponse.fromJson(data.cast<String, Object?>()));
-      }
-      if (response.statusCode == 403) {
-        return Err(const SyncTransportFailure('device_not_trusted'));
-      }
-      return Err(
-        SyncTransportFailure('sync_$domain failed: ${response.statusCode}'),
-      );
-    } on DioException catch (e) {
-      return Err(_mapDioError(e));
-    }
-  }
-
-  /// Lit l'instantané du pair : `GET /sync/v1/snapshot`.
-  Future<Result<SyncSnapshot, Failure>> snapshot() async {
+  /// Lit l'état du pair : `GET /sync/v1/snapshot` (protocole v2).
+  ///
+  /// Le serveur exige l'en-tête `x-protocol-version: 2` (envoyé globalement) ;
+  /// un 400 sans version dans son corps vient d'un pair v1 et est mappé
+  /// `protocol_version` (incompatibilité explicite, pas un échec obscur).
+  Future<Result<SyncStateSnapshot, Failure>> snapshot() async {
     try {
       final response = await _dio.get(SyncRoutes.snapshot);
       if (response.statusCode == 200) {
@@ -175,13 +160,16 @@ class SyncClient {
           return const Err(SyncValidationFailure('snapshot_not_an_object'));
         }
         try {
-          return Ok(SyncSnapshot.fromJson(data.cast<String, Object?>()));
+          return Ok(SyncStateSnapshot.fromJson(data.cast<String, Object?>()));
         } catch (e) {
           return Err(SyncValidationFailure('snapshot_invalid: $e'));
         }
       }
       if (response.statusCode == 403) {
         return const Err(SyncTransportFailure('device_not_trusted'));
+      }
+      if (response.statusCode == 400) {
+        return Err(_map400(response));
       }
       return Err(
         SyncTransportFailure('snapshot_failed: ${response.statusCode}'),
@@ -191,38 +179,58 @@ class SyncClient {
     }
   }
 
-  /// Synchronisation complète : `POST /sync/v1/full-sync`.
-  Future<Result<FullSyncResponse, Failure>> fullSync(
-    FullSyncPayload payload,
+  /// Pousse l'état complet de cet appareil : `POST /sync/v1/full-sync`
+  /// (protocole v2 — le corps porte `protocolVersion`).
+  ///
+  /// Le pair fusionne en LWW et renvoie les échecs typés d'application dans
+  /// [SyncStateResponse.failures] — jamais une exception.
+  Future<Result<SyncStateResponse, Failure>> pushState(
+    SyncStateMessage message,
   ) async {
     try {
       final response = await _dio.post(
-        '/sync/v1/full-sync',
-        data: payload.toJson(),
+        SyncRoutes.fullSync,
+        data: message.toJson(),
         options: Options(headers: {'Content-Type': 'application/json'}),
       );
       if (response.statusCode == 200) {
         final data = response.data;
         if (data is! Map) {
-          return const Err(
-            SyncValidationFailure('full_sync_response_not_an_object'),
-          );
+          return const Err(SyncValidationFailure('push_state_not_an_object'));
         }
         try {
-          return Ok(FullSyncResponse.fromJson(data.cast<String, Object?>()));
+          return Ok(SyncStateResponse.fromJson(data.cast<String, Object?>()));
         } catch (e) {
-          return Err(SyncValidationFailure('full_sync_invalid: $e'));
+          return Err(SyncValidationFailure('push_state_invalid: $e'));
         }
       }
       if (response.statusCode == 403) {
-        return Err(const SyncTransportFailure('device_not_trusted'));
+        return const Err(SyncTransportFailure('device_not_trusted'));
+      }
+      if (response.statusCode == 400) {
+        return Err(_map400(response));
       }
       return Err(
-        SyncTransportFailure('full_sync_failed: ${response.statusCode}'),
+        SyncTransportFailure('push_state_failed: ${response.statusCode}'),
       );
     } on DioException catch (e) {
       return Err(_mapDioError(e));
     }
+  }
+
+  /// Mappe un 400 : « sans version dans le corps » = pair v1 refusé le nôtre
+  /// (incompatibilité de protocole) ; « 400 porteur de sa version » = refus
+  /// légitime d'un pair v2 (payload malformé, etc.).
+  Failure _map400(Response<dynamic> response) {
+    final data = response.data;
+    final body = data is Map
+        ? data.cast<String, Object?>()
+        : const <String, Object?>{};
+    if (body['protocolVersion'] == null ||
+        body['code'] == kSyncProtocolVersionError) {
+      return const SyncTransportFailure('protocol_version');
+    }
+    return const SyncTransportFailure('http_400');
   }
 
   /// Ferme le client (libère les ressources Dio).

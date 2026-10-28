@@ -619,10 +619,10 @@ class _SummaryView extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
-          '${summary.acceptedOperations} opération(s) acceptée(s) par le pair, '
-          '${applied.likedSongsAdded} favori(s), '
-          '${applied.playlistsCreated} playlist(s) et '
-          '${applied.songsAdded} morceau(x) reçus.',
+          '${summary.statesPushed} playlist(s) envoyée(s) au pair ; '
+          '${applied.playlistsCreated} playlist(s), '
+          '${applied.songsAdded} morceau(x) et '
+          '${applied.tombstonesApplied} suppression(s) reçus.',
           key: const Key('sync-summary'),
           style: textTheme.bodyMedium?.copyWith(color: tokens.textPrimary),
         ),

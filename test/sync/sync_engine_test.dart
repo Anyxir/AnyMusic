@@ -494,6 +494,32 @@ void main() {
       expect(renamed!.updatedAt, 2000); // max(1000, 2000) du renommage.
     });
 
+    test('renommage_signale_l_ancien_nom_pour_la_baseline', () async {
+      // L'ancien nom doit sortir dans `removedNames` : la baseline se
+      // re-cléfée sous le nom adopté, sans clé fantôme (spec §9.4).
+      final baseline = SyncBaseline(
+        playlistSongIds: {
+          'Road': {'a', 'b'},
+        },
+      );
+      await device.create('Road', songIds: ['a', 'b']);
+
+      final summary = await device.apply(
+        remoteSnapshot([
+          remoteState(
+            'Road trip',
+            ['a', 'b'],
+            updatedAt: 2000,
+            updatedBy: 'dev-b',
+          ),
+        ]),
+        baseline: baseline,
+      );
+
+      expect(summary.removedNames, contains('Road'));
+      expect(summary.mergedContents['Road trip'], {'a', 'b'});
+    });
+
     test('renommage_par_egalite_sans_baseline_candidat_unique', () async {
       await device.create('Road', songIds: ['a', 'b']);
 
