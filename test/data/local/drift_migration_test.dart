@@ -16,7 +16,7 @@ import 'package:anymusic/data/local/connection.dart';
 import 'package:anymusic/data/local/drift_playlist_repository.dart';
 import 'package:anymusic/domain/models/song.dart';
 import 'package:drift/drift.dart'
-    show OpeningDetails, QueryExecutor, QueryExecutorUser;
+    show OpeningDetails, QueryExecutor, QueryExecutorUser, Variable;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -93,11 +93,73 @@ class _LegacyOpener implements QueryExecutorUser {
   ) async {}
 }
 
+/// Schéma v3 figé (avant la synchro v2) : `playlists` SANS
+/// `updated_at`/`updated_by`, `playlist_entries` AVEC `year`/`artist_ids`,
+/// aucune table `playlist_tombstones`.
+const _seedStatementsV3 = <String>[
+  'CREATE TABLE playlists ('
+      'id INTEGER PRIMARY KEY AUTOINCREMENT, '
+      'name TEXT NOT NULL, '
+      'cover_url TEXT NULL, '
+      'is_liked_songs INTEGER NOT NULL DEFAULT 0, '
+      'CHECK (length(trim(name)) > 0 AND length(name) <= 100)) STRICT;',
+  'CREATE TABLE playlist_entries ('
+      'id INTEGER PRIMARY KEY AUTOINCREMENT, '
+      'playlist_id INTEGER NOT NULL REFERENCES playlists (id) '
+      'ON DELETE CASCADE, '
+      'position INTEGER NOT NULL CHECK (position >= 0), '
+      'song_id TEXT NOT NULL, '
+      'title TEXT NOT NULL, '
+      'artists TEXT NOT NULL, '
+      'album_name TEXT NULL, '
+      'duration_seconds INTEGER NULL, '
+      'cover_url TEXT NULL, '
+      "year TEXT NULL, "
+      "artist_ids TEXT NOT NULL DEFAULT '[]') STRICT;",
+  'CREATE UNIQUE INDEX playlist_entries_playlist_song '
+      'ON playlist_entries (playlist_id, song_id);',
+  "INSERT INTO playlists (id, name, cover_url, is_liked_songs) "
+      "VALUES (1, 'Road', NULL, 0);",
+  'INSERT INTO playlist_entries '
+      '(id, playlist_id, position, song_id, title, artists, album_name, '
+      'duration_seconds, cover_url, year, artist_ids) '
+      "VALUES (1, 1, 0, 'song-v3', 'Skyfall', '[\"Adele\"]', "
+      "'21', 286, NULL, '2012', '[\"art-adele\"]');",
+  'PRAGMA user_version = 3;',
+];
+
+/// Sème [file] au schéma v3 (création + comblement), le referme.
+Future<void> seedV3File(File file) async {
+  final legacy = NativeDatabase(file, setup: localSetup());
+  try {
+    await legacy.ensureOpen(const _V3Opener());
+    for (final statement in _seedStatementsV3) {
+      await legacy.runCustom(statement);
+    }
+  } finally {
+    await legacy.close();
+  }
+}
+
+/// Utilisateur d'ouverture minimal au schéma v3.
+class _V3Opener implements QueryExecutorUser {
+  const _V3Opener();
+
+  @override
+  int get schemaVersion => 3;
+
+  @override
+  Future<void> beforeOpen(
+    QueryExecutor executor,
+    OpeningDetails details,
+  ) async {}
+}
+
 void main() {
-  test('schemaVersion vaut 3 (migration complète)', () {
+  test('schemaVersion vaut 4 (migration complète)', () {
     final db = AppDatabase(memoryConnection());
     addTearDown(db.close);
-    expect(db.schemaVersion, 3);
+    expect(db.schemaVersion, 4);
   });
 
   test('fichier v2 : migration 2→3 ajoute les colonnes et relit l ancienne '
@@ -185,4 +247,77 @@ void main() {
       expect(row.songs.single.artistIds, ['bob-1']);
     },
   );
+
+  test(
+    'v3_v4_seme_updated_at_et_cree_playlist_tombstones',
+    () async {
+      final (:directory, :file) = tempDb();
+      await seedV3File(file);
+      final before = DateTime.now().millisecondsSinceEpoch;
+
+      // Réouverture par le vrai dépôt : la migration 3→4 s'exécute.
+      final db = AppDatabase(fileConnection(file));
+      addTearDown(db.close);
+      final repository = DriftPlaylistRepository(db);
+      final playlist = (await repository.watchAll().first).single;
+      final after = DateTime.now().millisecondsSinceEpoch;
+
+      expect(playlist.name, 'Road');
+      // Colonnes v4 lues en SQL brut : `Playlist.updatedAt` du domaine
+      // n'arrive qu'à la tâche 2.
+      final row = await db
+          .customSelect(
+            'SELECT updated_at, updated_by FROM playlists WHERE name = ?',
+            variables: [Variable<String>('Road')],
+          )
+          .getSingle();
+      expect(
+        row.read<int>('updated_at'),
+        inInclusiveRange(before, after),
+        reason: 'le seed v3 doit semer updated_at avec le temps de migration',
+      );
+      expect(
+        row.read<String>('updated_by'),
+        '',
+        reason: 'aucun appareil connu au v3',
+      );
+      // Le contenu migré reste intact.
+      expect(playlist.songs.single.id, 'song-v3');
+
+      // La table de tombstones existe (requête SQL directe : la méthode
+      // `putTombstone` du dépôt n'arrive qu'à la tâche suivante).
+      final tombstones = await db
+          .customSelect('SELECT COUNT(*) AS n FROM playlist_tombstones')
+          .getSingle();
+      expect(tombstones.read<int>('n'), 0);
+    },
+  );
+
+  test('v4_reouverture_ne_reseed_pas', () async {
+    final (:directory, :file) = tempDb();
+    await seedV3File(file);
+
+    Future<({int updatedAt, String updatedBy})> readStamp(
+      AppDatabase db,
+    ) async {
+      final row = await db
+          .customSelect('SELECT updated_at, updated_by FROM playlists')
+          .getSingle();
+      return (
+        updatedAt: row.read<int>('updated_at'),
+        updatedBy: row.read<String>('updated_by'),
+      );
+    }
+
+    final first = AppDatabase(fileConnection(file));
+    final seeded = await readStamp(first);
+    await first.close();
+
+    // Réouverture d'une base déjà v4 : aucun re-seed, stamp inchangé.
+    final second = AppDatabase(fileConnection(file));
+    addTearDown(second.close);
+    final reloaded = await readStamp(second);
+    expect(reloaded.updatedAt, seeded.updatedAt);
+    expect(reloaded.updatedBy, seeded.updatedBy);
+  });
 }

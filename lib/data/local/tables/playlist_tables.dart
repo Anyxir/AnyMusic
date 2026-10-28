@@ -32,6 +32,18 @@ class Playlists extends Table {
   /// non supprimable, non renommable). Gérée par l'application, pas par l'utilisateur.
   BoolColumn get isLikedSongs => boolean().withDefault(const Constant(false))();
 
+  /// Horodatage Unix ms de la **dernière modification de contenu** (ajout ou
+  /// retrait de morceau, création). Ajouté par la migration v3 → v4 (synchro
+  /// v2 « le plus récent gagne ») : c'est l'arbitre LWW par playlist. Ne
+  /// bouge **jamais** sur un renommage ni un réordonnancement (spec §2).
+  /// `0` = ligne migrée avant le v4 (le seed de migration la remplit).
+  IntColumn get updatedAt => integer().withDefault(const Constant(0))();
+
+  /// Identifiant de l'appareil (`deviceId`) à l'origine du dernier bump de
+  /// contenu, `''` = appareil local (dépôt) — substitué aux frontières de
+  /// synchro. Départage à horodatage égal (spec §2).
+  TextColumn get updatedBy => text().withDefault(const Constant(''))();
+
   @override
   bool get isStrict => true;
 
@@ -103,4 +115,31 @@ class PlaylistEntries extends Table {
 
   @override
   List<String> get customConstraints => const ['CHECK (position >= 0)'];
+}
+
+/// Tombe de suppression d'une playlist (synchro v2) : `(name, deletedAt,
+/// deletedBy)`. Une playlist supprimée localement laisse ici une trace que le
+/// pair peut recevoir pour la supprimer aussi — la suppression voyage par
+/// **tombstone**, jamais déduite d'une baseline périmée (spec §6).
+///
+/// Identité = **nom normalisé** (les ids locaux sont des auto-incrémentements
+/// propres à chaque base). `deletedAt` est un horodatage Unix ms, `deletedBy`
+/// le `deviceId` de l'appareil qui a supprimé (`''` = local). Remplacée par
+/// `REPLACE` seulement si plus récente (le dépôt porte cette règle).
+@DataClassName('PlaylistTombstoneRow')
+class PlaylistTombstones extends Table {
+  /// Nom de la playlist supprimée (clé primaire : une tombe par nom).
+  TextColumn get name => text()();
+
+  /// Horodatage Unix ms de la suppression.
+  IntColumn get deletedAt => integer()();
+
+  /// Appareil (`deviceId`) à l'origine de la suppression, `''` = local.
+  TextColumn get deletedBy => text()();
+
+  @override
+  Set<Column> get primaryKey => {name};
+
+  @override
+  bool get isStrict => true;
 }

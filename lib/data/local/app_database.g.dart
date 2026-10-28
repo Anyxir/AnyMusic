@@ -57,8 +57,39 @@ class $PlaylistsTable extends Playlists
     ),
     defaultValue: const Constant(false),
   );
+  static const VerificationMeta _updatedAtMeta = const VerificationMeta(
+    'updatedAt',
+  );
   @override
-  List<GeneratedColumn> get $columns => [id, name, coverUrl, isLikedSongs];
+  late final GeneratedColumn<int> updatedAt = GeneratedColumn<int>(
+    'updated_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
+  static const VerificationMeta _updatedByMeta = const VerificationMeta(
+    'updatedBy',
+  );
+  @override
+  late final GeneratedColumn<String> updatedBy = GeneratedColumn<String>(
+    'updated_by',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(''),
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    name,
+    coverUrl,
+    isLikedSongs,
+    updatedAt,
+    updatedBy,
+  ];
   @override
   String get aliasedName => _alias ?? actualTableName;
   @override
@@ -97,6 +128,18 @@ class $PlaylistsTable extends Playlists
         ),
       );
     }
+    if (data.containsKey('updated_at')) {
+      context.handle(
+        _updatedAtMeta,
+        updatedAt.isAcceptableOrUnknown(data['updated_at']!, _updatedAtMeta),
+      );
+    }
+    if (data.containsKey('updated_by')) {
+      context.handle(
+        _updatedByMeta,
+        updatedBy.isAcceptableOrUnknown(data['updated_by']!, _updatedByMeta),
+      );
+    }
     return context;
   }
 
@@ -121,6 +164,14 @@ class $PlaylistsTable extends Playlists
       isLikedSongs: attachedDatabase.typeMapping.read(
         DriftSqlType.bool,
         data['${effectivePrefix}is_liked_songs'],
+      )!,
+      updatedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}updated_at'],
+      )!,
+      updatedBy: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}updated_by'],
       )!,
     );
   }
@@ -147,11 +198,25 @@ class PlaylistRow extends DataClass implements Insertable<PlaylistRow> {
   /// Indique si c'est la playlist spéciale "Liked Songs" (une seule par utilisateur,
   /// non supprimable, non renommable). Gérée par l'application, pas par l'utilisateur.
   final bool isLikedSongs;
+
+  /// Horodatage Unix ms de la **dernière modification de contenu** (ajout ou
+  /// retrait de morceau, création). Ajouté par la migration v3 → v4 (synchro
+  /// v2 « le plus récent gagne ») : c'est l'arbitre LWW par playlist. Ne
+  /// bouge **jamais** sur un renommage ni un réordonnancement (spec §2).
+  /// `0` = ligne migrée avant le v4 (le seed de migration la remplit).
+  final int updatedAt;
+
+  /// Identifiant de l'appareil (`deviceId`) à l'origine du dernier bump de
+  /// contenu, `''` = appareil local (dépôt) — substitué aux frontières de
+  /// synchro. Départage à horodatage égal (spec §2).
+  final String updatedBy;
   const PlaylistRow({
     required this.id,
     required this.name,
     this.coverUrl,
     required this.isLikedSongs,
+    required this.updatedAt,
+    required this.updatedBy,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -162,6 +227,8 @@ class PlaylistRow extends DataClass implements Insertable<PlaylistRow> {
       map['cover_url'] = Variable<String>(coverUrl);
     }
     map['is_liked_songs'] = Variable<bool>(isLikedSongs);
+    map['updated_at'] = Variable<int>(updatedAt);
+    map['updated_by'] = Variable<String>(updatedBy);
     return map;
   }
 
@@ -173,6 +240,8 @@ class PlaylistRow extends DataClass implements Insertable<PlaylistRow> {
           ? const Value.absent()
           : Value(coverUrl),
       isLikedSongs: Value(isLikedSongs),
+      updatedAt: Value(updatedAt),
+      updatedBy: Value(updatedBy),
     );
   }
 
@@ -186,6 +255,8 @@ class PlaylistRow extends DataClass implements Insertable<PlaylistRow> {
       name: serializer.fromJson<String>(json['name']),
       coverUrl: serializer.fromJson<String?>(json['coverUrl']),
       isLikedSongs: serializer.fromJson<bool>(json['isLikedSongs']),
+      updatedAt: serializer.fromJson<int>(json['updatedAt']),
+      updatedBy: serializer.fromJson<String>(json['updatedBy']),
     );
   }
   @override
@@ -196,6 +267,8 @@ class PlaylistRow extends DataClass implements Insertable<PlaylistRow> {
       'name': serializer.toJson<String>(name),
       'coverUrl': serializer.toJson<String?>(coverUrl),
       'isLikedSongs': serializer.toJson<bool>(isLikedSongs),
+      'updatedAt': serializer.toJson<int>(updatedAt),
+      'updatedBy': serializer.toJson<String>(updatedBy),
     };
   }
 
@@ -204,11 +277,15 @@ class PlaylistRow extends DataClass implements Insertable<PlaylistRow> {
     String? name,
     Value<String?> coverUrl = const Value.absent(),
     bool? isLikedSongs,
+    int? updatedAt,
+    String? updatedBy,
   }) => PlaylistRow(
     id: id ?? this.id,
     name: name ?? this.name,
     coverUrl: coverUrl.present ? coverUrl.value : this.coverUrl,
     isLikedSongs: isLikedSongs ?? this.isLikedSongs,
+    updatedAt: updatedAt ?? this.updatedAt,
+    updatedBy: updatedBy ?? this.updatedBy,
   );
   PlaylistRow copyWithCompanion(PlaylistsCompanion data) {
     return PlaylistRow(
@@ -218,6 +295,8 @@ class PlaylistRow extends DataClass implements Insertable<PlaylistRow> {
       isLikedSongs: data.isLikedSongs.present
           ? data.isLikedSongs.value
           : this.isLikedSongs,
+      updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
+      updatedBy: data.updatedBy.present ? data.updatedBy.value : this.updatedBy,
     );
   }
 
@@ -227,13 +306,16 @@ class PlaylistRow extends DataClass implements Insertable<PlaylistRow> {
           ..write('id: $id, ')
           ..write('name: $name, ')
           ..write('coverUrl: $coverUrl, ')
-          ..write('isLikedSongs: $isLikedSongs')
+          ..write('isLikedSongs: $isLikedSongs, ')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('updatedBy: $updatedBy')
           ..write(')'))
         .toString();
   }
 
   @override
-  int get hashCode => Object.hash(id, name, coverUrl, isLikedSongs);
+  int get hashCode =>
+      Object.hash(id, name, coverUrl, isLikedSongs, updatedAt, updatedBy);
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
@@ -241,7 +323,9 @@ class PlaylistRow extends DataClass implements Insertable<PlaylistRow> {
           other.id == this.id &&
           other.name == this.name &&
           other.coverUrl == this.coverUrl &&
-          other.isLikedSongs == this.isLikedSongs);
+          other.isLikedSongs == this.isLikedSongs &&
+          other.updatedAt == this.updatedAt &&
+          other.updatedBy == this.updatedBy);
 }
 
 class PlaylistsCompanion extends UpdateCompanion<PlaylistRow> {
@@ -249,29 +333,39 @@ class PlaylistsCompanion extends UpdateCompanion<PlaylistRow> {
   final Value<String> name;
   final Value<String?> coverUrl;
   final Value<bool> isLikedSongs;
+  final Value<int> updatedAt;
+  final Value<String> updatedBy;
   const PlaylistsCompanion({
     this.id = const Value.absent(),
     this.name = const Value.absent(),
     this.coverUrl = const Value.absent(),
     this.isLikedSongs = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+    this.updatedBy = const Value.absent(),
   });
   PlaylistsCompanion.insert({
     this.id = const Value.absent(),
     required String name,
     this.coverUrl = const Value.absent(),
     this.isLikedSongs = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+    this.updatedBy = const Value.absent(),
   }) : name = Value(name);
   static Insertable<PlaylistRow> custom({
     Expression<int>? id,
     Expression<String>? name,
     Expression<String>? coverUrl,
     Expression<bool>? isLikedSongs,
+    Expression<int>? updatedAt,
+    Expression<String>? updatedBy,
   }) {
     return RawValuesInsertable({
       if (id != null) 'id': id,
       if (name != null) 'name': name,
       if (coverUrl != null) 'cover_url': coverUrl,
       if (isLikedSongs != null) 'is_liked_songs': isLikedSongs,
+      if (updatedAt != null) 'updated_at': updatedAt,
+      if (updatedBy != null) 'updated_by': updatedBy,
     });
   }
 
@@ -280,12 +374,16 @@ class PlaylistsCompanion extends UpdateCompanion<PlaylistRow> {
     Value<String>? name,
     Value<String?>? coverUrl,
     Value<bool>? isLikedSongs,
+    Value<int>? updatedAt,
+    Value<String>? updatedBy,
   }) {
     return PlaylistsCompanion(
       id: id ?? this.id,
       name: name ?? this.name,
       coverUrl: coverUrl ?? this.coverUrl,
       isLikedSongs: isLikedSongs ?? this.isLikedSongs,
+      updatedAt: updatedAt ?? this.updatedAt,
+      updatedBy: updatedBy ?? this.updatedBy,
     );
   }
 
@@ -304,6 +402,12 @@ class PlaylistsCompanion extends UpdateCompanion<PlaylistRow> {
     if (isLikedSongs.present) {
       map['is_liked_songs'] = Variable<bool>(isLikedSongs.value);
     }
+    if (updatedAt.present) {
+      map['updated_at'] = Variable<int>(updatedAt.value);
+    }
+    if (updatedBy.present) {
+      map['updated_by'] = Variable<String>(updatedBy.value);
+    }
     return map;
   }
 
@@ -313,7 +417,9 @@ class PlaylistsCompanion extends UpdateCompanion<PlaylistRow> {
           ..write('id: $id, ')
           ..write('name: $name, ')
           ..write('coverUrl: $coverUrl, ')
-          ..write('isLikedSongs: $isLikedSongs')
+          ..write('isLikedSongs: $isLikedSongs, ')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('updatedBy: $updatedBy')
           ..write(')'))
         .toString();
   }
@@ -1005,6 +1111,283 @@ class PlaylistEntriesCompanion extends UpdateCompanion<PlaylistEntryRow> {
   }
 }
 
+class $PlaylistTombstonesTable extends PlaylistTombstones
+    with TableInfo<$PlaylistTombstonesTable, PlaylistTombstoneRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $PlaylistTombstonesTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _nameMeta = const VerificationMeta('name');
+  @override
+  late final GeneratedColumn<String> name = GeneratedColumn<String>(
+    'name',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _deletedAtMeta = const VerificationMeta(
+    'deletedAt',
+  );
+  @override
+  late final GeneratedColumn<int> deletedAt = GeneratedColumn<int>(
+    'deleted_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _deletedByMeta = const VerificationMeta(
+    'deletedBy',
+  );
+  @override
+  late final GeneratedColumn<String> deletedBy = GeneratedColumn<String>(
+    'deleted_by',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [name, deletedAt, deletedBy];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'playlist_tombstones';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<PlaylistTombstoneRow> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('name')) {
+      context.handle(
+        _nameMeta,
+        name.isAcceptableOrUnknown(data['name']!, _nameMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_nameMeta);
+    }
+    if (data.containsKey('deleted_at')) {
+      context.handle(
+        _deletedAtMeta,
+        deletedAt.isAcceptableOrUnknown(data['deleted_at']!, _deletedAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_deletedAtMeta);
+    }
+    if (data.containsKey('deleted_by')) {
+      context.handle(
+        _deletedByMeta,
+        deletedBy.isAcceptableOrUnknown(data['deleted_by']!, _deletedByMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_deletedByMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {name};
+  @override
+  PlaylistTombstoneRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return PlaylistTombstoneRow(
+      name: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}name'],
+      )!,
+      deletedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}deleted_at'],
+      )!,
+      deletedBy: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}deleted_by'],
+      )!,
+    );
+  }
+
+  @override
+  $PlaylistTombstonesTable createAlias(String alias) {
+    return $PlaylistTombstonesTable(attachedDatabase, alias);
+  }
+
+  @override
+  bool get isStrict => true;
+}
+
+class PlaylistTombstoneRow extends DataClass
+    implements Insertable<PlaylistTombstoneRow> {
+  /// Nom de la playlist supprimée (clé primaire : une tombe par nom).
+  final String name;
+
+  /// Horodatage Unix ms de la suppression.
+  final int deletedAt;
+
+  /// Appareil (`deviceId`) à l'origine de la suppression, `''` = local.
+  final String deletedBy;
+  const PlaylistTombstoneRow({
+    required this.name,
+    required this.deletedAt,
+    required this.deletedBy,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['name'] = Variable<String>(name);
+    map['deleted_at'] = Variable<int>(deletedAt);
+    map['deleted_by'] = Variable<String>(deletedBy);
+    return map;
+  }
+
+  PlaylistTombstonesCompanion toCompanion(bool nullToAbsent) {
+    return PlaylistTombstonesCompanion(
+      name: Value(name),
+      deletedAt: Value(deletedAt),
+      deletedBy: Value(deletedBy),
+    );
+  }
+
+  factory PlaylistTombstoneRow.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return PlaylistTombstoneRow(
+      name: serializer.fromJson<String>(json['name']),
+      deletedAt: serializer.fromJson<int>(json['deletedAt']),
+      deletedBy: serializer.fromJson<String>(json['deletedBy']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'name': serializer.toJson<String>(name),
+      'deletedAt': serializer.toJson<int>(deletedAt),
+      'deletedBy': serializer.toJson<String>(deletedBy),
+    };
+  }
+
+  PlaylistTombstoneRow copyWith({
+    String? name,
+    int? deletedAt,
+    String? deletedBy,
+  }) => PlaylistTombstoneRow(
+    name: name ?? this.name,
+    deletedAt: deletedAt ?? this.deletedAt,
+    deletedBy: deletedBy ?? this.deletedBy,
+  );
+  PlaylistTombstoneRow copyWithCompanion(PlaylistTombstonesCompanion data) {
+    return PlaylistTombstoneRow(
+      name: data.name.present ? data.name.value : this.name,
+      deletedAt: data.deletedAt.present ? data.deletedAt.value : this.deletedAt,
+      deletedBy: data.deletedBy.present ? data.deletedBy.value : this.deletedBy,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('PlaylistTombstoneRow(')
+          ..write('name: $name, ')
+          ..write('deletedAt: $deletedAt, ')
+          ..write('deletedBy: $deletedBy')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(name, deletedAt, deletedBy);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is PlaylistTombstoneRow &&
+          other.name == this.name &&
+          other.deletedAt == this.deletedAt &&
+          other.deletedBy == this.deletedBy);
+}
+
+class PlaylistTombstonesCompanion
+    extends UpdateCompanion<PlaylistTombstoneRow> {
+  final Value<String> name;
+  final Value<int> deletedAt;
+  final Value<String> deletedBy;
+  final Value<int> rowid;
+  const PlaylistTombstonesCompanion({
+    this.name = const Value.absent(),
+    this.deletedAt = const Value.absent(),
+    this.deletedBy = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  PlaylistTombstonesCompanion.insert({
+    required String name,
+    required int deletedAt,
+    required String deletedBy,
+    this.rowid = const Value.absent(),
+  }) : name = Value(name),
+       deletedAt = Value(deletedAt),
+       deletedBy = Value(deletedBy);
+  static Insertable<PlaylistTombstoneRow> custom({
+    Expression<String>? name,
+    Expression<int>? deletedAt,
+    Expression<String>? deletedBy,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (name != null) 'name': name,
+      if (deletedAt != null) 'deleted_at': deletedAt,
+      if (deletedBy != null) 'deleted_by': deletedBy,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  PlaylistTombstonesCompanion copyWith({
+    Value<String>? name,
+    Value<int>? deletedAt,
+    Value<String>? deletedBy,
+    Value<int>? rowid,
+  }) {
+    return PlaylistTombstonesCompanion(
+      name: name ?? this.name,
+      deletedAt: deletedAt ?? this.deletedAt,
+      deletedBy: deletedBy ?? this.deletedBy,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (name.present) {
+      map['name'] = Variable<String>(name.value);
+    }
+    if (deletedAt.present) {
+      map['deleted_at'] = Variable<int>(deletedAt.value);
+    }
+    if (deletedBy.present) {
+      map['deleted_by'] = Variable<String>(deletedBy.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('PlaylistTombstonesCompanion(')
+          ..write('name: $name, ')
+          ..write('deletedAt: $deletedAt, ')
+          ..write('deletedBy: $deletedBy, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 abstract class _$AppDatabase extends GeneratedDatabase {
   _$AppDatabase(QueryExecutor e) : super(e);
   $AppDatabaseManager get managers => $AppDatabaseManager(this);
@@ -1012,6 +1395,8 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   late final $PlaylistEntriesTable playlistEntries = $PlaylistEntriesTable(
     this,
   );
+  late final $PlaylistTombstonesTable playlistTombstones =
+      $PlaylistTombstonesTable(this);
   late final Index playlistEntriesPlaylistSong = Index(
     'playlist_entries_playlist_song',
     'CREATE UNIQUE INDEX playlist_entries_playlist_song ON playlist_entries (playlist_id, song_id)',
@@ -1023,6 +1408,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   List<DatabaseSchemaEntity> get allSchemaEntities => [
     playlists,
     playlistEntries,
+    playlistTombstones,
     playlistEntriesPlaylistSong,
   ];
   @override
@@ -1042,12 +1428,16 @@ typedef $$PlaylistsTableCreateCompanionBuilder = PlaylistsCompanion Function({
   required String name,
   Value<String?> coverUrl,
   Value<bool> isLikedSongs,
+  Value<int> updatedAt,
+  Value<String> updatedBy,
 });
 typedef $$PlaylistsTableUpdateCompanionBuilder = PlaylistsCompanion Function({
   Value<int> id,
   Value<String> name,
   Value<String?> coverUrl,
   Value<bool> isLikedSongs,
+  Value<int> updatedAt,
+  Value<String> updatedBy,
 });
 
 final class $$PlaylistsTableReferences
@@ -1101,6 +1491,16 @@ class $$PlaylistsTableFilterComposer
 
   ColumnFilters<bool> get isLikedSongs => $composableBuilder(
     column: $table.isLikedSongs,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get updatedBy => $composableBuilder(
+    column: $table.updatedBy,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -1158,6 +1558,16 @@ class $$PlaylistsTableOrderingComposer
     column: $table.isLikedSongs,
     builder: (column) => ColumnOrderings(column),
   );
+
+  ColumnOrderings<int> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get updatedBy => $composableBuilder(
+    column: $table.updatedBy,
+    builder: (column) => ColumnOrderings(column),
+  );
 }
 
 class $$PlaylistsTableAnnotationComposer
@@ -1182,6 +1592,12 @@ class $$PlaylistsTableAnnotationComposer
     column: $table.isLikedSongs,
     builder: (column) => column,
   );
+
+  GeneratedColumn<int> get updatedAt =>
+      $composableBuilder(column: $table.updatedAt, builder: (column) => column);
+
+  GeneratedColumn<String> get updatedBy =>
+      $composableBuilder(column: $table.updatedBy, builder: (column) => column);
 
   Expression<T> playlistEntriesRefs<T extends Object>(
     Expression<T> Function($$PlaylistEntriesTableAnnotationComposer a) f,
@@ -1241,11 +1657,15 @@ class $$PlaylistsTableTableManager
                 Value<String> name = const Value.absent(),
                 Value<String?> coverUrl = const Value.absent(),
                 Value<bool> isLikedSongs = const Value.absent(),
+                Value<int> updatedAt = const Value.absent(),
+                Value<String> updatedBy = const Value.absent(),
               }) => PlaylistsCompanion(
                 id: id,
                 name: name,
                 coverUrl: coverUrl,
                 isLikedSongs: isLikedSongs,
+                updatedAt: updatedAt,
+                updatedBy: updatedBy,
               ),
           createCompanionCallback:
               ({
@@ -1253,11 +1673,15 @@ class $$PlaylistsTableTableManager
                 required String name,
                 Value<String?> coverUrl = const Value.absent(),
                 Value<bool> isLikedSongs = const Value.absent(),
+                Value<int> updatedAt = const Value.absent(),
+                Value<String> updatedBy = const Value.absent(),
               }) => PlaylistsCompanion.insert(
                 id: id,
                 name: name,
                 coverUrl: coverUrl,
                 isLikedSongs: isLikedSongs,
+                updatedAt: updatedAt,
+                updatedBy: updatedBy,
               ),
           withReferenceMapper: (p0) => p0
               .map(
@@ -1749,6 +2173,192 @@ typedef $$PlaylistEntriesTableProcessedTableManager =
       PlaylistEntryRow,
       PrefetchHooks Function({bool playlistId})
     >;
+typedef $$PlaylistTombstonesTableCreateCompanionBuilder =
+    PlaylistTombstonesCompanion Function({
+      required String name,
+      required int deletedAt,
+      required String deletedBy,
+      Value<int> rowid,
+    });
+typedef $$PlaylistTombstonesTableUpdateCompanionBuilder =
+    PlaylistTombstonesCompanion Function({
+      Value<String> name,
+      Value<int> deletedAt,
+      Value<String> deletedBy,
+      Value<int> rowid,
+    });
+
+class $$PlaylistTombstonesTableFilterComposer
+    extends Composer<_$AppDatabase, $PlaylistTombstonesTable> {
+  $$PlaylistTombstonesTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get name => $composableBuilder(
+    column: $table.name,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get deletedAt => $composableBuilder(
+    column: $table.deletedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get deletedBy => $composableBuilder(
+    column: $table.deletedBy,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$PlaylistTombstonesTableOrderingComposer
+    extends Composer<_$AppDatabase, $PlaylistTombstonesTable> {
+  $$PlaylistTombstonesTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get name => $composableBuilder(
+    column: $table.name,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get deletedAt => $composableBuilder(
+    column: $table.deletedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get deletedBy => $composableBuilder(
+    column: $table.deletedBy,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$PlaylistTombstonesTableAnnotationComposer
+    extends Composer<_$AppDatabase, $PlaylistTombstonesTable> {
+  $$PlaylistTombstonesTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get name =>
+      $composableBuilder(column: $table.name, builder: (column) => column);
+
+  GeneratedColumn<int> get deletedAt =>
+      $composableBuilder(column: $table.deletedAt, builder: (column) => column);
+
+  GeneratedColumn<String> get deletedBy =>
+      $composableBuilder(column: $table.deletedBy, builder: (column) => column);
+}
+
+class $$PlaylistTombstonesTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $PlaylistTombstonesTable,
+          PlaylistTombstoneRow,
+          $$PlaylistTombstonesTableFilterComposer,
+          $$PlaylistTombstonesTableOrderingComposer,
+          $$PlaylistTombstonesTableAnnotationComposer,
+          $$PlaylistTombstonesTableCreateCompanionBuilder,
+          $$PlaylistTombstonesTableUpdateCompanionBuilder,
+          (
+            PlaylistTombstoneRow,
+            BaseReferences<
+              _$AppDatabase,
+              $PlaylistTombstonesTable,
+              PlaylistTombstoneRow
+            >,
+          ),
+          PlaylistTombstoneRow,
+          PrefetchHooks Function()
+        > {
+  $$PlaylistTombstonesTableTableManager(
+    _$AppDatabase db,
+    $PlaylistTombstonesTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$PlaylistTombstonesTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$PlaylistTombstonesTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$PlaylistTombstonesTableAnnotationComposer(
+                $db: db,
+                $table: table,
+              ),
+          updateCompanionCallback:
+              ({
+                Value<String> name = const Value.absent(),
+                Value<int> deletedAt = const Value.absent(),
+                Value<String> deletedBy = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => PlaylistTombstonesCompanion(
+                name: name,
+                deletedAt: deletedAt,
+                deletedBy: deletedBy,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String name,
+                required int deletedAt,
+                required String deletedBy,
+                Value<int> rowid = const Value.absent(),
+              }) => PlaylistTombstonesCompanion.insert(
+                name: name,
+                deletedAt: deletedAt,
+                deletedBy: deletedBy,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$PlaylistTombstonesTable, PlaylistTombstoneRow>(
+                    table,
+                  ),
+                  BaseReferences<
+                    _$AppDatabase,
+                    $PlaylistTombstonesTable,
+                    PlaylistTombstoneRow
+                  >(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$PlaylistTombstonesTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $PlaylistTombstonesTable,
+      PlaylistTombstoneRow,
+      $$PlaylistTombstonesTableFilterComposer,
+      $$PlaylistTombstonesTableOrderingComposer,
+      $$PlaylistTombstonesTableAnnotationComposer,
+      $$PlaylistTombstonesTableCreateCompanionBuilder,
+      $$PlaylistTombstonesTableUpdateCompanionBuilder,
+      (
+        PlaylistTombstoneRow,
+        BaseReferences<
+          _$AppDatabase,
+          $PlaylistTombstonesTable,
+          PlaylistTombstoneRow
+        >,
+      ),
+      PlaylistTombstoneRow,
+      PrefetchHooks Function()
+    >;
 
 class $AppDatabaseManager {
   final _$AppDatabase _db;
@@ -1757,4 +2367,6 @@ class $AppDatabaseManager {
       $$PlaylistsTableTableManager(_db, _db.playlists);
   $$PlaylistEntriesTableTableManager get playlistEntries =>
       $$PlaylistEntriesTableTableManager(_db, _db.playlistEntries);
+  $$PlaylistTombstonesTableTableManager get playlistTombstones =>
+      $$PlaylistTombstonesTableTableManager(_db, _db.playlistTombstones);
 }
