@@ -72,6 +72,13 @@ dev_dependencies:
   drift_dev: ^2.35.1
   build_runner: ^2.4.13
 
+  # Faux `SharedPreferencesStorePlatform` qui COMPTE les écritures du
+  # checkpoint (plan T5) : le store est la seule couche où l'on peut
+  # intercepter `setString` sans framework de mock. D�pendance transitive
+  # de `shared_preferences`, promue ici en directe de D�VELOPPEMENT pour
+  # satisfaire `depend_on_referenced_packages` — jamais dans un exécutable.
+  shared_preferences_platform_interface: ^2.4.2
+
   # Support d'exécution de la preuve d'écoute sur appareil (package du SDK
   # Flutter — tâche 6 : integration_test/playback_proof_test.dart).
   integration_test:
