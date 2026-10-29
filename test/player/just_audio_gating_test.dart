@@ -23,8 +23,12 @@ import 'package:flutter_test/flutter_test.dart';
 /// `flutter_media_session` et SF Symbols `flutter_sficon`, approuvés par le
 /// commanditaire). Toute autre clé fait échouer la garde. Vague 3
 /// (retours 2026-10-25, tâche 5) : `window_manager` (barre de titre
-/// Windows personnalisée, MIT) approuvé par le commanditaire.
+/// Windows personnalisée, MIT) approuvé par le commanditaire. Réveil
+/// AirPods 2026-10-28 (spec approuvée `audio-service-wake`, D1) :
+/// `audio_service` (service foreground Android + MediaSession + boutons
+/// casque, MIT) — cadrage exact en [_approvedWakeDependencies].
 const List<String> _allowlistedDependencies = [
+  'audio_service',
   'cupertino_icons',
   'dio',
   'drift',
@@ -50,13 +54,17 @@ const List<String> _allowlistedDependencies = [
 /// découverte en **dev_dependencies uniquement**, parce que la tâche 5 de la
 /// phase D a choisi et justifié le chemin « codegen » du brief. Ce sont des
 /// outils de génération, jamais des dépendances audio : la porte qu'est ce
-/// test reste fermée à toute clé de runtime non approuvée.
+/// test reste fermée à toute clé de runtime non approuvée. Réveil AirPods
+/// 2026-10-28 (spec approuvée, D1/T5) : `shared_preferences_platform_interface`
+/// — faux store qui COMPTE les écritures du checkpoint, **test-only**
+/// (dépendance transitive de `shared_preferences`, promue en dev).
 const List<String> _allowlistedDevDependencies = [
   'build_runner',
   'drift_dev',
   'flutter_lints',
   'flutter_test',
   'integration_test',
+  'shared_preferences_platform_interface',
 ];
 
 /// Dépendances audio approuvées par le commanditaire, au cadrage exact
@@ -97,6 +105,14 @@ const Map<String, String> _approvedWave2Dependencies = {
 /// aujourd'hui `window_manager` se résout en 0.5.2.
 const Map<String, String> _approvedRetoursWaveDependencies = {
   'window_manager': '^0.5.2',
+};
+
+/// Dépendances du réveil AirPods / lecture hors-application approuvées par
+/// le commanditaire (spec approuvée `audio-service-wake-design`, D1, 2026-
+/// 10-28) : `audio_service` au gamut exact — service foreground
+/// `mediaPlayback`, MediaSession Android, réveil par bouton casque.
+const Map<String, String> _approvedWakeDependencies = {
+  'audio_service': '^0.18.19',
 };
 
 /// Dépendances audio retirées du pubspec par le commanditaire (Phase D,
@@ -192,6 +208,15 @@ void main() {
         );
       }
       for (final entry in _approvedRetoursWaveDependencies.entries) {
+        expect(
+          dependencies[entry.key],
+          entry.value,
+          reason:
+              "pubspec.yaml doit déclarer ${entry.key}: ${entry.value} "
+              "(cadrage exact approuvé, aucune autre version)",
+        );
+      }
+      for (final entry in _approvedWakeDependencies.entries) {
         expect(
           dependencies[entry.key],
           entry.value,
