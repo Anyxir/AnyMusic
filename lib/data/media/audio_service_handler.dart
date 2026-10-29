@@ -1,30 +1,44 @@
-/// Handler `audio_service` (spec D2, plan T3) : le traducteur entre les
-/// commandes du système média Android (notification, boutons casque) et le
-/// contrôleur du lecteur.
+/// Handler `audio_service` (spec D2/D3, plan T3 + T7) : le traducteur entre
+/// les commandes du système média Android (notification, boutons casque) et
+/// le contrôleur du lecteur.
 ///
 /// **Aucun état de lecture propre.** Le contrôleur `PlayerNotifier` reste la
-/// seule source de vérité : chaque méthode du handler lit l'état courant puis
-/// délègue (`togglePlayPause`/`next`/`previous`/`seekTo`). Les gardes rejouent
-/// la même discipline que `MediaSessionListener._handleCommand` : une commande
-/// « lecture » déjà en lecture est neutre, jamais un basculement — le système
-/// peut doubler son intention.
+/// seule source de vérité. Deux modes d'exécution, un seul exécuteur
+/// (spec D3) :
+///
+/// - **pont branché** (app au premier plan : `MediaSessionBridge` écoute
+///   [commands] via `AudioServicePort`) : le handler ne fait que **republier**
+///   la commande — c'est le pont (déjà muni des gardes) qui délègue au
+///   contrôleur. Exécution unique, jamais de double bascule ;
+/// - **pont absent** (isolat d'arrière-plan audio_service, ou montage non
+///   encore branché) : le handler **délègue directement**, avec les mêmes
+///   gardes. Le routage est auto-réparant : dès qu'un consommateur arrive
+///   sur [commands], la délégation directe s'éteint (et se rallume s'il
+///   disparaît).
 ///
 /// Le handler vit **hors du widget tree** : il reçoit un [ProviderContainer]
-/// (l'application fournit celui du `ProviderScope`, l'isolat d'arrière-plan
-/// audio_service un container monté à la main dans `main()`). Il publie aussi
-/// [mediaItem] et [playbackState] pour que la notification et le verrouillage
-/// restent à jour.
+/// (l'application fournit celui du scope, l'isolat d'arrière-plan un
+/// container monté à la main dans `main()`). Il publie aussi [mediaItem] et
+/// [playbackState] pour que la notification et le verrouillage restent à
+/// jour — les canaux de publication sont ceux que consomme `AudioServicePort`
+/// (spec D3).
 library;
 
+import 'dart:async';
+
+import 'package:anymusic/data/media/audio_service_port.dart';
 import 'package:anymusic/domain/models/player_state.dart';
 import 'package:anymusic/domain/models/song.dart';
+import 'package:anymusic/features/player/media_session_bridge.dart';
 import 'package:anymusic/features/player/player_controller.dart';
 import 'package:audio_service/audio_service.dart';
+import 'package:audio_session/audio_session.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 /// Handler audio_service branché sur le contrôleur du lecteur.
-class AnyAudioHandler extends BaseAudioHandler {
-  /// Un handler qui délégue au contrôleur lu dans le container fourni.
+class AnyAudioHandler extends BaseAudioHandler implements AudioHandlerTarget {
+  /// Un handler qui délègue au contrôleur lu dans le container fourni.
   AnyAudioHandler(this._container) {
     // Chaque publication du contrôleur devient la notification système.
     // `fireImmediately` : au montage, l'état courant (souvent vide) est déjà
@@ -39,10 +53,33 @@ class AnyAudioHandler extends BaseAudioHandler {
   final ProviderContainer _container;
   late final ProviderSubscription<PlayerState> _subscription;
 
+  /// Commandes système à republier vers le pont (spec D3). Broadcast : le
+  /// pont du widget tree s'y abonne ; l'isolat d'arrière-plan, non.
+  final _commands = StreamController<MediaSessionCommand>.broadcast();
+
+  /// Dernier traitement publié par le contrôleur — conservé tel quel quand
+  /// le port republie un état (il ne connaît que lecture/pause + position).
+  AudioProcessingState _processing = AudioProcessingState.idle;
+
+  /// Abonnements `audio_session` (spec D8), résiliés à la fin de vie.
+  StreamSubscription<AudioInterruptionEvent>? _interruptionSubscription;
+  StreamSubscription<void>? _noisySubscription;
+
+  @override
+  Stream<MediaSessionCommand> get commands => _commands.stream;
+
+  /// Vrai dès qu'un consommateur écoute [commands] : le pont du widget tree
+  /// est branché et c'est lui qui exécute (exécution unique, spec D3).
+  bool get _pontBranche => _commands.hasListener;
+
   /// Commande « lecture » : reprend si et seulement si la lecture est en
   /// pause. Déjà en lecture → neutre (le système peut répéter son intention).
   @override
   Future<void> play() async {
+    if (_pontBranche) {
+      _commands.add(const MediaSessionCommand(MediaSessionCommandType.play));
+      return;
+    }
     if (state.status == PlayerStatus.paused) {
       await _notifier.togglePlayPause();
     }
@@ -51,25 +88,137 @@ class AnyAudioHandler extends BaseAudioHandler {
   /// Commande « pause » : met en pause si et seulement si la lecture joue.
   @override
   Future<void> pause() async {
+    if (_pontBranche) {
+      _commands.add(const MediaSessionCommand(MediaSessionCommandType.pause));
+      return;
+    }
     if (state.status == PlayerStatus.playing) {
       await _notifier.togglePlayPause();
     }
   }
 
   @override
-  Future<void> skipToNext() => _notifier.next();
+  Future<void> skipToNext() {
+    if (_pontBranche) {
+      _commands.add(const MediaSessionCommand(MediaSessionCommandType.next));
+      return Future.value();
+    }
+    return _notifier.next();
+  }
 
   @override
-  Future<void> skipToPrevious() => _notifier.previous();
+  Future<void> skipToPrevious() {
+    if (_pontBranche) {
+      _commands.add(
+        const MediaSessionCommand(MediaSessionCommandType.previous),
+      );
+      return Future.value();
+    }
+    return _notifier.previous();
+  }
 
   @override
-  Future<void> seek(Duration position) => _notifier.seekTo(position);
+  Future<void> seek(Duration position) {
+    if (_pontBranche) {
+      _commands.add(
+        MediaSessionCommand(MediaSessionCommandType.seekTo, position: position),
+      );
+      return Future.value();
+    }
+    return _notifier.seekTo(position);
+  }
 
   /// Commande « stop » : stoppe la lecture (pause), sans jamais fermer le
-  /// service — la notification reste pour une reprise (spec D7).
+  /// service — la notification reste pour une reprise (spec D7). La pause
+  /// suit le routage de [pause].
   @override
-  Future<void> stop() async {
+  Future<void> stop() => pause();
+
+  /// Interruption audio (spec D8) : une interruption qui **commence** met en
+  /// pause — sauf ducking, hors périmètre. La **fin** d'interruption ne
+  /// relance jamais : la reprise reste manuelle.
+  Future<void> onAudioInterruption(AudioInterruptionEvent event) async {
+    if (!event.begin) return;
+    if (event.type == AudioInterruptionType.duck) return;
     await pause();
+  }
+
+  /// Déconnexion du périphérique (AirPods retirées, spec D8) : pause
+  /// immédiate — jamais de lecture qui se poursuit sur le haut-parleur.
+  Future<void> onBecomingNoisy() => pause();
+
+  /// Configuration de la session audio (spec D8, best-effort) : session
+  /// « musique », interruptions et `becomingNoisy` branchés sur les méthodes
+  /// du handler. Un refus de la plateforme est avalé — la session système
+  /// n'est jamais une condition de lecture.
+  Future<void> startAudioSession() async {
+    try {
+      final session = await AudioSession.instance;
+      // Abonnements avant configuration : aucun événement ne doit pouvoir
+      // se glisser entre les deux.
+      _interruptionSubscription = session.interruptionEventStream.listen(
+        onAudioInterruption,
+      );
+      _noisySubscription = session.becomingNoisyEventStream.listen(
+        (_) => onBecomingNoisy(),
+      );
+      await session.configure(const AudioSessionConfiguration.music());
+    } catch (error) {
+      debugPrint('AudioSession indisponible — $error');
+    }
+  }
+
+  /// Publie la piste de la notification (spec D3, appelé par le port). La
+  /// clé vient du contrôleur — le contrat `setTrack` n'en porte pas, jamais
+  /// d'identifiant fabriqué. Sans morceau courant : rien à publier, la
+  /// notification reste sans piste.
+  @override
+  void publishTrack({
+    required String title,
+    required String artist,
+    String? album,
+    String? artworkUrl,
+    Duration? duration,
+  }) {
+    final song = state.song;
+    mediaItem.add(
+      song == null
+          ? null
+          : MediaItem(
+              id: song.id,
+              title: title,
+              artist: artist,
+              album: album,
+              artUri: artworkUrl == null ? null : Uri.tryParse(artworkUrl),
+              duration: duration,
+            ),
+    );
+  }
+
+  /// Publie l'état de lecture de la notification (spec D3, appelé par le
+  /// port) : le port ne connaît que lecture/pause + position ; le
+  /// traitement (loading/ready/completed…) est le miroir du contrôleur,
+  /// jamais réinventé.
+  @override
+  void publishPlaybackState({
+    required bool playing,
+    required Duration position,
+  }) {
+    playbackState.add(
+      PlaybackState(
+        playing: playing,
+        processingState: _processing,
+        updatePosition: position,
+        updateTime: DateTime.now(),
+        controls: const [],
+      ),
+    );
+  }
+
+  /// Retire la piste de la notification (file vidée, fin de lecture).
+  @override
+  void clearTrack() {
+    mediaItem.add(null);
   }
 
   /// Traduit l'état du contrôleur vers la notification (métadonnées +
@@ -78,11 +227,12 @@ class AnyAudioHandler extends BaseAudioHandler {
     final song = player.song;
     mediaItem.add(song == null ? null : _toMediaItem(song));
 
+    _processing = _toProcessingState(player.status);
     final playing = player.status == PlayerStatus.playing;
     playbackState.add(
       PlaybackState(
         playing: playing,
-        processingState: _toProcessingState(player.status),
+        processingState: _processing,
         updatePosition: player.position,
         updateTime: DateTime.now(),
         // Rien n'est ajouté ici : les contrôles du casque viennent du port
@@ -119,8 +269,12 @@ class AnyAudioHandler extends BaseAudioHandler {
         PlayerStatus.failed => AudioProcessingState.error,
       };
 
-  /// Résilie l'abonnement au contrôleur (fin de vie du handler).
+  /// Résilie les abonnements (contrôleur + session audio) et ferme le flux
+  /// des commandes (fin de vie du handler).
   void dispose() {
     _subscription.close();
+    _interruptionSubscription?.cancel();
+    _noisySubscription?.cancel();
+    _commands.close();
   }
 }

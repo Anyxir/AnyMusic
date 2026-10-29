@@ -1,5 +1,7 @@
+import 'dart:async';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:anymusic/app/composition.dart';
 import 'package:anymusic/app/router.dart';
@@ -11,6 +13,8 @@ import 'package:anymusic/core/theme/app_tokens.dart';
 import 'package:anymusic/data/audio/media_kit_playback_engine.dart';
 import 'package:anymusic/data/local/app_database.dart';
 import 'package:anymusic/data/local/connection.dart';
+import 'package:anymusic/data/media/audio_service_handler.dart';
+import 'package:anymusic/data/media/audio_service_port.dart';
 import 'package:anymusic/data/media/flutter_media_session_port.dart';
 import 'package:anymusic/data/remote/listenfree_api_client.dart';
 import 'package:anymusic/data/repositories/music_catalog_repository_impl.dart';
@@ -70,13 +74,16 @@ import 'package:window_manager/window_manager.dart';
 /// `WidgetsFlutterBinding.ensureInitialized()` **avant tout**, puis
 /// `await LiquidGlassWidgets.initialize()` (préchauffage des shaders, I/O
 /// disque — requiert le binding), puis `LiquidGlassWidgets.wrap(...)`
-/// **au-dessus** du `ProviderScope` (`adaptiveQuality`,
+/// **au-dessus** du scope (`adaptiveQuality`,
 /// `respectSystemAccessibility`, `brightnessResolver: Theme.maybeBrightnessOf`
 /// pour que le verre suive le `ThemeMode` du `MaterialApp` sombre).
 /// Les tests ne passent jamais par `main()` — le harnais les enveloppe avec
 /// le même `wrap` en qualité `minimal` (zéro shader).
-/// Les hôtes (client HTTP, dossier, base) vivent avant `runApp` : le client
-/// est fermé avec le scope, la base et le dossier durent tant que l'app.
+/// Les hôtes (client HTTP, dossier, base) vivent avant `runApp` : le
+/// conteneur des providers est construit **à la main** ici (réveil AirPods,
+/// spec D2/T7) et posé via `UncontrolledProviderScope` — il n'est jamais
+/// démonté, donc jamais disposer : le client, le moteur et la base durent
+/// tant que le processus, ce qui correspond à leur besoin.
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await LiquidGlassWidgets.initialize();
@@ -98,48 +105,81 @@ Future<void> main() async {
   );
   final navigatorKey = GlobalKey<NavigatorState>();
 
+  // Conteneur de providers monté à la main (réveil AirPods, spec D2/T7) :
+  // le handler audio_service vit HORS du widget tree et doit partager le
+  // MÊME conteneur que l'UI (le pont publie vers ses canaux, le contrôleur
+  // est lu dedans). `ProviderScope` construirait son propre conteneur,
+  // inaccessible depuis `main()` : on le construit ici et on pose
+  // `UncontrolledProviderScope`, qui ne le démonte pas — durée de vie du
+  // processus, jamais démonté en production (les `ref.onDispose` ne sont
+  // donc jamais déclenchés : le client HTTP et le moteur durent tant que
+  // le processus, ce qui correspond exactement à leur besoin).
+  final withWindowTitleBar = Platform.isWindows;
+  late final AnyAudioHandler androidHandler;
+  final container = ProviderContainer(
+    overrides: [
+      searchRepositoryProvider.overrideWith((ref) {
+        ref.onDispose(httpClient.close);
+        return ListenFreeMusicCatalogRepository(apiClient);
+      }),
+      ...downloads.overrides,
+      ...playlists.overrides,
+      ...buildSyncOverrides(playlistRepo: playlists.playlists),
+      playbackEngineProvider.overrideWith((ref) {
+        final engine = MediaKitPlaybackEngine();
+        ref.onDispose(engine.dispose);
+        return engine;
+      }),
+      // Pont média système : SMTC Windows (inchangé, spec D9) ; sur
+      // Android, la MediaSession d'`audio_service` derrière le même
+      // contrat — choix fait AU MONTAGE, la logique ne voit que le
+      // contrat (spec D3). La closure est paresseuse : le handler n'est
+      // construit qu'après le conteneur, et ce port n'est lu qu'au
+      // montage du pont (jamais en test).
+      mediaSessionPortProvider.overrideWith(
+        (ref) => defaultTargetPlatform == TargetPlatform.android
+            ? AudioServicePort(androidHandler)
+            : FlutterMediaSessionPort(),
+      ),
+      // Pont barre des tâches (ITaskbarList3 ThumbBar + titre de
+      // fenêtre) : effet de bord best-effort, jamais une condition de
+      // lecture. Sous Windows, le port réel ITaskbarList3 ; ailleurs le
+      // port neutre — la barre des tâches n'existe pas hors Windows (sans
+      // ce port, le placeholder qui lève cassait le premier rendu Android :
+      // « fond gris » au démarrage, correction 2026-10-28).
+      taskbarPortProvider.overrideWith(
+        (ref) => Platform.isWindows ? TaskbarThumbPort() : NoopTaskbarPort(),
+      ),
+      // Couture de fenêtre (retour 2026-10-25) : lisible uniquement
+      // quand la barre est posée — ailleurs le provider par défaut qui
+      // jette tient la porte, et rien ne lit la barre.
+      if (withWindowTitleBar)
+        windowOpsProvider.overrideWithValue(WindowManagerOps()),
+    ],
+  );
+
+  // Handler audio_service unique de l'isole d'app — Android uniquement
+  // (spec D9 : Windows garde sa SMTC, aucun service). Le pont du widget
+  // tree publie vers ses canaux (spec D3) ; le service d'arrière-plan
+  // (T8) montera son propre container avec le MÊME code de handler. La
+  // session audio (D8 : interruption -> pause, becomingNoisy -> pause,
+  // jamais de reprise automatique) se configure sans jamais bloquer le
+  // démarrage (best-effort).
+  if (defaultTargetPlatform == TargetPlatform.android) {
+    androidHandler = AnyAudioHandler(container);
+    unawaited(androidHandler.startAudioSession());
+  }
+
   // Arbre commun aux deux chemins de lancement ; le chemin Windows ajoute
   // la couture de fenêtre réelle et pose la barre de titre au-dessus du
   // routeur.
-  Widget appTree({required bool withWindowTitleBar}) => LiquidGlassWidgets.wrap(
+  Widget appTree() => LiquidGlassWidgets.wrap(
     adaptiveQuality: true,
     respectSystemAccessibility: true,
     brightnessResolver: Theme.maybeBrightnessOf,
     theme: buildAnymusicGlassTheme(),
-    child: ProviderScope(
-      overrides: [
-        searchRepositoryProvider.overrideWith((ref) {
-          ref.onDispose(httpClient.close);
-          return ListenFreeMusicCatalogRepository(apiClient);
-        }),
-        ...downloads.overrides,
-        ...playlists.overrides,
-        ...buildSyncOverrides(playlistRepo: playlists.playlists),
-        playbackEngineProvider.overrideWith((ref) {
-          final engine = MediaKitPlaybackEngine();
-          ref.onDispose(engine.dispose);
-          return engine;
-        }),
-        // Pont média système (SMTC Windows / MediaSession Android) :
-        // effet de bord best-effort, jamais une condition de lecture.
-        mediaSessionPortProvider.overrideWith(
-          (ref) => FlutterMediaSessionPort(),
-        ),
-        // Pont barre des tâches (ITaskbarList3 ThumbBar + titre de
-        // fenêtre) : effet de bord best-effort, jamais une condition de
-        // lecture. Sous Windows, le port réel ITaskbarList3 ; ailleurs le
-        // port neutre — la barre des tâches n'existe pas hors Windows (sans
-        // ce port, le placeholder qui lève cassait le premier rendu Android :
-        // « fond gris » au démarrage, correction 2026-10-28).
-        taskbarPortProvider.overrideWith(
-          (ref) => Platform.isWindows ? TaskbarThumbPort() : NoopTaskbarPort(),
-        ),
-        // Couture de fenêtre (retour 2026-10-25) : lisible uniquement
-        // quand la barre est posée — ailleurs le provider par défaut qui
-        // jette tient la porte, et rien ne lit la barre.
-        if (withWindowTitleBar)
-          windowOpsProvider.overrideWithValue(WindowManagerOps()),
-      ],
+    child: UncontrolledProviderScope(
+      container: container,
       child: AutoDownloadListener(
         // Toasts de téléchargement (refonte T8) : le listener vit au-dessus
         // du MaterialApp et sert ses toasts par l'Overlay du Navigator
@@ -174,11 +214,11 @@ Future<void> main() async {
         title: 'AnyMusic',
         center: true,
       ),
-      () => runApp(appTree(withWindowTitleBar: true)),
+      () => runApp(appTree()),
     );
   } else {
     // Chemin inchangé pour toutes les autres plateformes.
-    runApp(appTree(withWindowTitleBar: false));
+    runApp(appTree());
   }
 }
 
