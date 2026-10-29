@@ -48,6 +48,12 @@ dependencies:
   # Service foreground mediaPlayback Android — réveil depuis les AirPods,
   # notification de contrôle, relance après mort de processus (spec D1).
   audio_service: ^0.18.19
+  # Focus audio Android (spec réveil AirPods D8, portée minimale) : session
+  # d'audio système — interruption (appel/notif) -> pause, becomingNoisy
+  # (déconnexion AirPods) -> pause, jamais de ducking ni de reprise auto.
+  # Dépendance transitive d'audio_service, promue en directe pour un import
+  # explicite (`depend_on_referenced_packages`).
+  audio_session: ^0.2.4
   shared_preferences: ^2.5.6
   dio: ^5.11.1
   uuid: ^4.6.0

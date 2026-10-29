@@ -29,6 +29,7 @@ import 'package:flutter_test/flutter_test.dart';
 /// casque, MIT) — cadrage exact en [_approvedWakeDependencies].
 const List<String> _allowlistedDependencies = [
   'audio_service',
+  'audio_session',
   'cupertino_icons',
   'dio',
   'drift',
@@ -110,9 +111,12 @@ const Map<String, String> _approvedRetoursWaveDependencies = {
 /// Dépendances du réveil AirPods / lecture hors-application approuvées par
 /// le commanditaire (spec approuvée `audio-service-wake-design`, D1, 2026-
 /// 10-28) : `audio_service` au gamut exact — service foreground
-/// `mediaPlayback`, MediaSession Android, réveil par bouton casque.
+/// `mediaPlayback`, MediaSession Android, réveil par bouton casque. D8
+/// (focus audio minimal, même spec) : `audio_session` — interruptions ->
+/// pause, becomingNoisy -> pause.
 const Map<String, String> _approvedWakeDependencies = {
   'audio_service': '^0.18.19',
+  'audio_session': '^0.2.4',
 };
 
 /// Dépendances audio retirées du pubspec par le commanditaire (Phase D,
