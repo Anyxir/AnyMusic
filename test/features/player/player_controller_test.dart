@@ -6,6 +6,7 @@ import 'dart:async';
 
 import 'package:anymusic/core/errors/failures.dart';
 import 'package:anymusic/core/errors/result.dart';
+import 'package:anymusic/data/persistence/playback_checkpoint.dart';
 import 'package:anymusic/domain/models/player_state.dart';
 import 'package:anymusic/domain/models/song.dart';
 import 'package:anymusic/domain/repositories/stream_resolver.dart';
@@ -562,6 +563,108 @@ void main() {
     await notifier.toggleMute();
     expect(h.container.read(playerControllerProvider).muted, isFalse);
     expect(h.engine.mutedCalls, [true, false]);
+  });
+
+  group('restoreFromCheckpoint (spec D5-2 : relancement simple, en pause)', () {
+    const kCheckpoint = PlaybackCheckpoint(
+      queue: [_song, _songB],
+      currentIndex: 1,
+      position: Duration(seconds: 42),
+      repeatMode: RepeatMode.all,
+      shuffle: true,
+      updatedAt: 1730000000000,
+    );
+
+    test('reconstruit la file, l\'index et la position, SANS play()', () async {
+      final h = _harness(resolver: FakeStreamResolver.resolving(kFakeStream));
+      final notifier = h.container.read(playerControllerProvider.notifier);
+
+      await notifier.restoreFromCheckpoint(kCheckpoint);
+      // Le moteur confirme la fin de chargement — sans jamais avoir joué.
+      h.engine.emitProcessingState(PlaybackProcessingState.ready);
+      await _settle();
+
+      final state = h.container.read(playerControllerProvider);
+      expect(state.queue, [_song, _songB]);
+      expect(state.currentIndex, 1);
+      expect(state.song, _songB, reason: 'la piste courante est index 1');
+      expect(
+        state.status,
+        PlayerStatus.paused,
+        reason: 'D5-2 : jamais de lecture automatique au montage',
+      );
+      expect(state.position, const Duration(seconds: 42));
+      expect(
+        state.repeatMode,
+        RepeatMode.all,
+        reason: 'D5 : les modes du checkpoint sont restaurés',
+      );
+      expect(state.shuffle, isTrue, reason: 'D5 : idem pour le mélange');
+      expect(
+        h.engine.playCalls,
+        0,
+        reason: 'aucun play() à la restauration — le moteur reste silencieux',
+      );
+      expect(h.engine.pauseCalls, 0, reason: 'inutile de pauser : jamais joué');
+      expect(h.engine.opened, [
+        kFakeStream,
+      ], reason: 'la piste courante est bien ouverte (prête à jouer)');
+      expect(h.engine.seeks, [
+        const Duration(seconds: 42),
+      ], reason: 'la position de reprise est demandée au moteur');
+    });
+
+    test(
+      'un checkpoint à file vide ne fait rien (aucun appel moteur)',
+      () async {
+        final h = _harness(resolver: FakeStreamResolver.resolving(kFakeStream));
+        final notifier = h.container.read(playerControllerProvider.notifier);
+        const empty = PlaybackCheckpoint(
+          queue: [],
+          currentIndex: 0,
+          position: Duration.zero,
+          repeatMode: RepeatMode.off,
+          shuffle: false,
+          updatedAt: 1,
+        );
+
+        await notifier.restoreFromCheckpoint(empty);
+        await _settle();
+
+        expect(h.engine.opened, isEmpty, reason: 'rien à ouvrir, rien à jouer');
+        expect(h.engine.playCalls, 0);
+        expect(
+          h.container.read(playerControllerProvider).status,
+          PlayerStatus.idle,
+          reason: 'l\'état reste vierge : jamais de contenu fabriqué',
+        );
+      },
+    );
+
+    test(
+      'un index hors bornes est borné à la file (pas d\'invention)',
+      () async {
+        final h = _harness(resolver: FakeStreamResolver.resolving(kFakeStream));
+        final notifier = h.container.read(playerControllerProvider.notifier);
+        const outOfRange = PlaybackCheckpoint(
+          queue: [_song, _songB],
+          currentIndex: 99,
+          position: Duration.zero,
+          repeatMode: RepeatMode.off,
+          shuffle: false,
+          updatedAt: 1,
+        );
+
+        await notifier.restoreFromCheckpoint(outOfRange);
+        h.engine.emitProcessingState(PlaybackProcessingState.ready);
+        await _settle();
+
+        final state = h.container.read(playerControllerProvider);
+        expect(state.currentIndex, 1, reason: 'borné au dernier index');
+        expect(state.song, _songB);
+        expect(state.status, PlayerStatus.paused);
+      },
+    );
   });
 }
 

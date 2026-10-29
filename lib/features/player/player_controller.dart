@@ -25,6 +25,7 @@ import 'dart:math';
 
 import 'package:anymusic/core/errors/failures.dart';
 import 'package:anymusic/core/errors/result.dart';
+import 'package:anymusic/data/persistence/playback_checkpoint.dart';
 import 'package:anymusic/domain/models/player_state.dart';
 import 'package:anymusic/domain/models/song.dart';
 import 'package:anymusic/domain/repositories/playback_engine.dart';
@@ -179,11 +180,13 @@ class PlayerNotifier extends Notifier<PlayerState> {
     Song song, {
     required List<Song> queue,
     required int? currentIndex,
+    bool autoPlay = true,
+    Duration startPosition = Duration.zero,
   }) async {
     final generation = ++_generation;
     _processing = PlaybackProcessingState.loading;
     _playing = false;
-    _playIntent = true;
+    _playIntent = autoPlay;
 
     // Durée de catalogue connue : affichable pendant le chargement, jamais
     // inventée ; remplacée par la durée réelle dès que le moteur la publie.
@@ -193,7 +196,10 @@ class PlayerNotifier extends Notifier<PlayerState> {
     state = PlayerState(
       song: song,
       status: PlayerStatus.loading,
-      position: Duration.zero,
+      // [startPosition] renseignée = reprise d'un checkpoint (spec D5-2) :
+      // la position de reprise est réelle (dernière connue), affichable dès
+      // le chargement — zéro ailleurs, jamais de position inventée.
+      position: startPosition,
       duration: catalogDuration == null
           ? null
           : Duration(seconds: catalogDuration),
@@ -249,7 +255,14 @@ class PlayerNotifier extends Notifier<PlayerState> {
           // ouverte ne doit alors jamais démarrer à son profit — le morceau
           // demandé la remplacera par la sienne.
           if (!_isCurrent(generation)) return;
-          await _engine.play();
+          if (autoPlay) {
+            await _engine.play();
+          } else if (startPosition > Duration.zero) {
+            // Reprise en pause (spec D5-2) : la lecture est interdite, mais
+            // la position de reprise doit être demandée au moteur — un simple
+            // relancement restaure la position visee.
+            await _engine.seek(startPosition);
+          }
         } catch (error) {
           if (_isCurrent(generation)) _fail(error);
         }
@@ -275,6 +288,30 @@ class PlayerNotifier extends Notifier<PlayerState> {
       songs[index],
       queue: List<Song>.unmodifiable(songs),
       currentIndex: index,
+    );
+  }
+
+  /// Restaure un [PlaybackCheckpoint] (spec D5-2, plan T6) : file, index,
+  /// position et modes, **sans jamais lire** — le contrôleur se retrouve en
+  /// `paused`, prêt à jouer sur commande (un simple relancement de l'app ne
+  /// doit pas déclencher de lecture toute seule).
+  ///
+  /// File vide : aucune action (rien de restaurable, jamais d'état fabriqué).
+  /// Index hors bornes : borné à la file (jamais d'invention hors file).
+  Future<void> restoreFromCheckpoint(PlaybackCheckpoint checkpoint) async {
+    if (checkpoint.queue.isEmpty) return;
+    var index = checkpoint.currentIndex;
+    if (index < 0) index = 0;
+    if (index >= checkpoint.queue.length) index = checkpoint.queue.length - 1;
+    // Les modes sont restaurés AVANT `_play`, qui les préserve tels quels.
+    setRepeatMode(checkpoint.repeatMode);
+    setShuffle(checkpoint.shuffle);
+    await _play(
+      checkpoint.queue[index],
+      queue: List<Song>.unmodifiable(checkpoint.queue),
+      currentIndex: index,
+      autoPlay: false,
+      startPosition: checkpoint.position,
     );
   }
 
