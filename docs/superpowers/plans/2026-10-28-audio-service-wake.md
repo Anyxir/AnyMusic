@@ -31,7 +31,7 @@
 
 ---
 
-### Task 1: Spike — media_kit joue dans l'isole d'arrière-plan (PORTE)
+### Task 1: Spike — media_kit joue dans l'isole d'arrière-plan (PORTE) — ✅ TERMINE (PASSE)
 
 **Files:**
 - Create: `tool/spike_background_audio.dart` (script jetable, hors `lib/`, non committé à la fin)
@@ -53,13 +53,18 @@ Script `tool/spike_background_audio.dart` : `AudioService.init` avec un handler 
 
 `adb shell cmd audio set-enable-hardening` (état) ; répéter le réveil. Documenter le comportement réel.
 
-- [ ] **Step 4: Écrire le verdict dans la spec + décider**
+- [x] **Step 4: Écrire le verdict dans la spec + décider**
 
 Si media_kit joue : « spike OK », on continue. Sinon : « bascule just_audio » (T3/T5 remplacent l'adaptateur Android par `just_audio` derrière `PlaybackEngine`), et on ajuste le plan.
 
+> **Verdict (2026-10-28) : spike OK — on continue.** media_kit init + joue en
+> isolat d'arrière-plan (preuves en §Statut de la spec) ; durcissement Android
+> 17 non bloquant (FGS mediaPlayback exempté) ; bascule just_audio non requise.
+> Open item routage « app morte → réveil » reporté T10 (voir spec).
+
 ---
 
-### Task 2: Dépendance + manifeste + MainActivity
+### Task 2: Dépendance + manifeste + MainActivity — ✅ TERMINE (commit `23e739c`)
 
 **Files:**
 - Modify: `pubspec.yaml` (ajouter `audio_service: ^0.18.19` en `dependencies`)
@@ -80,15 +85,15 @@ Permissions `WAKE_LOCK`, `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_MEDIA_PLAYBAC
 
 - [ ] **Step 3: MainActivity hérite de AudioServiceActivity**
 
-Changer la super-classe de `MainActivity` en `io.flutter.plugins.audioservice.AudioServiceActivity` (spec D6, requis par le package).
+Changer la super-classe de `MainActivity` en `com.ryanheise.audioservice.AudioServiceActivity` (spec D6, requis par le package ; **chemin verifie dans le pub cache 0.18.19** — `io.flutter.plugins...` est inexistant).
 
-- [ ] **Step 4: Vérifier la compilation**
+- [x] **Step 4: Vérifier la compilation**
 
 `flutter build apk --debug` → BUILD SUCCESSFUL (le service n'est pas encore initialisé côté Dart, mais il compile et lie).
 
 ---
 
-### Task 3: `AnyAudioHandler` — délégation au contrôleur (sans service réel, testable)
+### Task 3: `AnyAudioHandler` — délégation au contrôleur (sans service réel, testable) — ✅ TERMINE (commit `fb2daaf`)
 
 **Files:**
 - Create: `lib/data/media/audio_service_handler.dart`
@@ -120,7 +125,7 @@ Dans `lib/data/media/audio_service_handler.dart` : chaque méthode `AudioHandler
 
 ---
 
-### Task 4: `PlaybackCheckpoint` — instantané JSON versionné
+### Task 4: `PlaybackCheckpoint` — instantané JSON versionné — ✅ TERMINE (commit `46e02c1`)
 
 **Files:**
 - Create: `lib/data/persistence/playback_checkpoint.dart`
@@ -150,7 +155,7 @@ Serialisation JSON versionnée ; chaque `Song` est réduit à ses champs de doma
 
 ---
 
-### Task 5: Écriture du checkpoint à chaque transition
+### Task 5: Écriture du checkpoint à chaque transition — ✅ TERMINE (commit `db292a1`)
 
 **Files:**
 - Modify: `lib/data/media/audio_service_handler.dart` (ou un petit service `lib/data/persistence/checkpoint_writer.dart` si plus propre)
@@ -174,7 +179,7 @@ Le handler (ou le writer) s'abonne aux transitions du contrôleur et appelle `Pl
 
 ---
 
-### Task 6: Restauration au relancement simple (D5-2, en pause)
+### Task 6: Restauration au relancement simple (D5-2, en pause) — ✅ TERMINE (commit `1bf04b7`)
 
 **Files:**
 - Modify: `lib/features/player/player_controller.dart` (ajouter `Future<void> restoreFromCheckpoint(PlaybackCheckpoint)`)
@@ -198,7 +203,7 @@ Reconstruction via le chemin `setQueue` existant, puis `seekTo(position)`, sans 
 
 ---
 
-### Task 7: `AudioServicePort` + choix au montage (D3)
+### Task 7: `AudioServicePort` + choix au montage (D3) — ✅ TERMINE (commit `e9b47d6`)
 
 **Files:**
 - Create: `lib/data/media/audio_service_port.dart`
@@ -230,7 +235,7 @@ Dans `main.dart` : sur Android (`defaultTargetPlatform == TargetPlatform.android
 
 ---
 
-### Task 8: `AudioService.init` + isole d'arrière-plan (D6)
+### Task 8: `AudioService.init` + isole d'arrière-plan (D6) — ✅ TERMINE (commit `5354ea1`)
 
 **Files:**
 - Modify: `lib/main.dart` (`AudioService.init` avant `runApp`, sur Android uniquement)
@@ -252,7 +257,7 @@ Avant `runApp`, sous gate `defaultTargetPlatform == TargetPlatform.android`, app
 
 ---
 
-### Task 9: Passation à la réouverture (D10) + réveil casque dans l'isole d'arrière-plan
+### Task 9: Passation à la réouverture (D10) + réveil casque dans l'isole d'arrière-plan — ✅ TERMINE (commit `d3aa17a`)
 
 **Files:**
 - Modify: `lib/main.dart` (adoption au montage côté app)
@@ -261,35 +266,43 @@ Avant `runApp`, sous gate `defaultTargetPlatform == TargetPlatform.android`, app
 
 **Interfaces:**
 - Consommet: tout ce qui précède.
-- Produit: deux chemins de reconstruction (**même** code, hôte différent) — (1) réveil casque : l'isole d'arrière-plan lit le checkpoint, reconstruit, **joue** ; (2) réouverture d'app : l'isole d'app adopte la file **sans ré-ouvrir le moteur** (une seule `open()`, pas de coupure) et bascule l'écrivain du checkpoint sur l'app.
+- Produit: deux chemins de reconstruction (**même** code, hôte différent) — (1) réveil casque : le service lit le checkpoint, reconstruit, **joue** ; (2) réouverture d'app : le conteneur adopte la file **sans ré-ouvrir le moteur** (une seule `open()`, pas de coupure) et l'écrivain du checkpoint observe déjà le contrôleur partagé.
 
-- [ ] **Step 1: Test de reprise sans coupure (rouge)**
+> **Réconciliation (recherche T8/T9)** : il n'y a qu'**un seul isolat** — `AudioServiceActivity` réutilise le moteur Flutter mis en cache, donc UI et service partagent le **même** `ProviderContainer` et le **même** `PlayerNotifier`. La « passation » D10 se réduit à : le montage ne restaure que si la file est vide (une lecture en cours — adoptée par ce conteneur — n'est jamais dérangée, une seule `open()`). La course montage ↔ réveil est close par le gate mono-instance `restoreFromCheckpointIfIdle` du contrôleur (une seule reconstruction, la même `open()`), et l'intention `play` du bouton casque attend la reconstruction (`checkpointRestoration`) puis survit au chargement (`_whenSettled`) avant d'être appliquée.
 
-Un faux moteur compte les `open()` ; on adopte un checkpoint en lecture → **exactement une** `open()`, pas de `play()` supplémentaire si déjà en lecture, la position est conservée.
+- [x] **Step 1: Test de reprise sans coupure (rouge)**
 
-- [ ] **Step 2: Vérifier le rouge** → FAIL.
+Un faux moteur compte les `open()` ; on adopte un checkpoint en lecture → **exactement une** `open()`, pas de `play()` supplémentaire si déjà en lecture, la position est conservée. + course montage ↔ réveil (une seule `open()`), + réveil `play()` sur file vide (restore puis lecture), + intention play survivant au chargement, + garde-source du montage `main()`.
 
-- [ ] **Step 3: Implémenter la passation + le réveil arrière-plan.**
+- [x] **Step 2: Vérifier le rouge** → FAIL (2 fichiers non compilants + garde-source en échec).
 
-- [ ] **Step 4: Vérifier le vert** → PASS. **Commit.**
+- [x] **Step 3: Implémenter la passation + le réveil arrière-plan.**
+
+- [x] **Step 4: Vérifier le vert** → PASS. **Commit** `d3aa17a`.
 
 ---
 
-### Task 10: Gates finaux + builds + vérification émulateur
+### Task 10: Gates finaux + builds + vérification émulateur — ✅ TERMINE
 
 **Files:**
-- aucun (vérification)
+- aucun (vérification) — sauf correctif constaté (voir plus bas)
 
-- [ ] **Step 1: Suite complète + analyze + format**
+- [x] **Step 1: Suite complète + analyze + format**
 
-`flutter test` (734+ nouveaux verts, 0 échec), `flutter analyze` sans objet, `dart format .` 0 modifié.
+`flutter test` : **792 verts / 3 skips, 0 échec** ; `flutter analyze` sans objet ; `dart format .` 0 modifié.
 
-- [ ] **Step 2: Builds**
+- [x] **Step 2: Builds**
 
-`flutter build windows --release` (inchangé, doit passer), `flutter build apk --release` (doit passer ; attention à l'artefact `GeneratedPluginRegistrant.java` debug→release, le supprimer si sale).
+`flutter build windows --release` → `√ Built build\windows\x64\runner\Release\anymusic.exe`. `flutter build apk --release` → `√ Built build\app\outputs\flutter-apk\app-release.apk (84.8MB)`.
 
-- [ ] **Step 3: Vérification émulateur**
+- [x] **Step 3: Vérification émulateur** (AVD `anymusic`, API 37, APK release)
 
-Installer l'APK, lancer la lecture, `force-stop`, `input keyevent 85` → la musique reprend en arrière-plan avec notification. Rouvrir l'app → la file est adoptée sans coupure.
+- lecture en avant-plan : MediaSession `PLAYING`, metadata `Skyfall, Adele` ;
+- mise au fond : la lecture continue, notification `transport` **FOREGROUND_SERVICE** postée (D7) sur le channel `com.anymusic.anymusic.channel.audio` ;
+- bouton système (`keyevent 85`) en arrière-plan : `PAUSED`, puis reprise `PLAYING` à 53,7 s (jamais de reprise à zéro) ;
+- `force-stop` puis `keyevent 85` : **rien ne se réveille** — limitation adb documentée depuis T1 (état `stopped`) ; le réveil « app morte → bouton casque » reste à valider sur téléphone réel + AirPods (Q2) ;
+- relance de l'app : file et morceau **adoptés en pause** (D5-2, aucun `state:started`, bouton « Lire »), position restaurée à 0:59 puis reprise publiée à 67,8 s (après le correctif ci-dessous).
 
-- [ ] **Step 4: Mettre à jour le statut de la spec + commit final.**
+**Correctif constaté (commit `48e1064`)** : la vérification a prouvé que le vrai moteur (media_kit) **ignore ou écrase le seek envoyé pendant le chargement** — la position repartait de zéro malgré le seek demandé par `restoreFromCheckpoint`. Le contrat `PlayerNotifier` mémorise désormais la position de reprise et la **ré-applique dès que le moteur publie `ready`** (annulée si une commande utilisateur prend le relais pendant le chargement) — TDD, 3 tests.
+
+- [x] **Step 4: Mettre à jour le statut de la spec + commit final.**

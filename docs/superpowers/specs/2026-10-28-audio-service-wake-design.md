@@ -1,8 +1,10 @@
 # Spec : lecture hors application + réveil a froid depuis les AirPods (Android)
 
 - **Date :** 2026-10-28
-- **Statut :** approuvee par l'utilisateur (approche `audio_service`) — en attente
-  d'approbation du design
+- **Statut :** approuvee par l'utilisateur (approche `audio_service`), plan
+  10 taches redige — **implementation commitee T1 a T10** sur
+  `refonte-liquid-glass`, verification emulateur passee (voir « Statut de
+  la livraison »)
 - **Statut a la livraison :** implementee (voir plus bas)
 
 ## Question de depart
@@ -311,4 +313,97 @@ aucun appareil de test ici. Visee explicite : plus tard.
 
 ## Statut de la livraison
 
-(en attente : sera mis a jour a la fin de l'execution du plan)
+**T1 (spike media_kit en isolat d'arriere-plan) — VERDICT : PASSE** (2026-10-28,
+AVD `anymusic` API 37 / Android 17, spike `tool/spike_background_audio.dart`,
+APK release, non committé).
+
+Prouves :
+- **media_kit s'initialise et JOUE dans l'isole d'arriere-plan** (processus
+  `3855` demarre à froid par le service, sans aucune UI) : libs natives
+  `media_kit_libs_android_audio attached` + `libmediakitandroidhelper.so ok`,
+  `MediaKit.ensureInitialized()` dans `main()` re-appelle en arriere-plan ;
+  `[SPIKE] play() isole=#681628086` (isole **different** du premier plan
+  `#1025575123`) ; track audio `piid:151 u/pid:10235/3855 state:started
+  usage=USAGE_MEDIA 44100`.
+- **Durcissement Android 17 : non bloquant** pour le FGS mediaPlayback : track
+  `mutedState:none` stable apres 12 s (delai de grace), `isForeground=true
+  types=0x00000002`, aucun `AudioHardening ... muted` apres la lecture de
+  fond. Les logs `AudioHardening muted` observes concernent des instants SANS
+  FGS foreground — le service mediaPlayback (D6/D7) est ce qui exempte la
+  lecture.
+- **Routage bouton média (actif) : OK** — `keyevent 85` routé vers la session
+  d'un service vivant (`KEYCODE_MEDIA_PLAY_PAUSE` → `MEDIA_SESSION_CALLBACK` →
+  play en arriere-plan). `play/pause` casque modifie bien l'etat (spec risque).
+
+**Bascule just_audio : NON requise** — media_kit est retenu comme moteur du
+chemin arriere-plan.
+
+**Open item transporte vers T10 (routage, NON un probleme media_kit)** :
+demontrer le reseau « bouton média → eveil d'un app **totalement mort** » n'a
+pas pu se faire fidèlement sous adb sur cet emulateur (pas de `adb root` pour
+SIGKILL une app en FGS sans `stopped` ; `force-stop`/`pm clear` mettent
+`stopped=true` qui bloque les receivers manifestes ; `am kill` exige l'absence
+de FGS donc l'app n'etait plus le dernier media actif). Le mecanisme existe —
+`MediaResumeListener`/`ResumeMediaBrowser` (SystemUI) **a essaye** de se
+connecter au `AudioService` au bouton media quand le service vivait, echouant
+sur `No children` (le spike n'expose aucun contenu navigable). Consequence de
+conception pour T3/T9 : le handler doit exposer une **racine navigable + la
+file** (children) pour que la reprise systeme trouve a quoi jouer. La
+verification de bout en bout reseau mort→reprise se fait en **T10** avec le
+vrai handler, puis validation secondaire sur telephone reel + AirPods (Q2).
+
+### Commits (T2 a T9, `refonte-liquid-glass`)
+
+- T2 `23e739c` — dependance `audio_service` + `MainActivity`
+  `FlutterFragmentActivity` (porte de la MediaSession) ;
+- T3 `fb2daaf` — `AnyAudioHandler` : delegation au contrôleur, aucune copie
+  d'etat de lecture ;
+- T4 `46e02c1` — `PlaybackCheckpoint` : instantane JSON versionne v1, formes
+  illisibles → `null`, jamais d'exception ;
+- T5 `db292a1` — `CheckpointWriter` : une ecriture par transition (dont seek,
+  D4 revise), jamais par tick ;
+- T6 `1bf04b7` — `restoreFromCheckpoint` : file, index, position, modes, en
+  pause (D5-2) ;
+- T7 `4398548` + `e9b47d6` — focus audio D8 (interruption → pause, jamais de
+  reprise auto) ; `AudioServicePort` : notification a jour + commandes
+  republiees vers le pont (D3) ;
+- T8 `5354ea1` — `AudioService.init` avant `runApp` : service foreground D7,
+  entrypoint arriere-plan (pragma `vm:entry-point`, D6) ;
+- T9 `d3aa17a` — montage du checkpoint + reconstruction au reveil casque
+  (D5/D10) : gate mono-instance `restoreFromCheckpointIfIdle` (montage et
+  reveil partagent une seule reconstruction, une seule `open()`), intention
+  `play` appliquee apres reconstruction **et** chargement ;
+- T10 `48e1064` — correctif constate a la verification : media_kit ignore le
+  seek envoye pendant le chargement du flux — la position de reprise est
+  desormais reappliquee des que le moteur publie `ready` (annulee si une
+  commande utilisateur prend le relais).
+
+Portee verifiee en test (792 verts / 3 skips ; analyze sans objet) :
+delegation du handler, publication notification, checkpoint ecrit/relu,
+restauration en pause au montage, reveil `play()` → restauration → lecture,
+course montage/reveil (une seule `open()`), D10 (une lecture en cours n'est
+jamais re-ouverte ni rechargee), re-application du seek de reprise.
+
+### Verification emulateur (T10, AVD `anymusic` API 37, APK release)
+
+- **Lecture + notification (D3/D7)** : session `PLAYING` avec metadata
+  (`Skyfall, Adele`) ; mise au fond : la lecture continue ; notification
+  `transport` **FOREGROUND_SERVICE** postee sur le channel
+  `com.anymusic.anymusic.channel.audio`.
+- **Boutons casque (D2)** : `keyevent 85` en arriere-plan → `PAUSED`, puis
+  reprise `PLAYING` a 53,7 s (jamais de reprise a zero).
+- **Relance de l'app (D5-2)** : file et morceau adopts **en pause** (aucun
+  `state:started`, bouton « Lire »), position restauree a 0:59, reprise
+  publiee a 67,8 s apres le correctif `48e1064`.
+
+### Open item : reveil « app morte → bouton casque » (validation Q2)
+
+Non demontrable fidellement sous adb : `force-stop` met le package en etat
+`stopped` (bloque les receivers manifestes) et `am kill` refuse de tuer un
+processus en FGS — apres `force-stop` + `keyevent 85`, rien ne se reveille
+(observe). Le mecanisme lui-meme est celui prouve au spike T1 (service
+relance a froid, media_kit joue dans l'isole d'arriere-plan). Reste a
+valider sur **telephone reel + AirPods** (Q2) ; a surveiller : le handler
+n'expose pas encore de racine MediaBrowser navigable
+(`getRootMediaId`/`getChildren`) — le routage systeme reussi au T1 visait
+une session vivante.
