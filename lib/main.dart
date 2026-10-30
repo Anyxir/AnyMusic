@@ -21,6 +21,7 @@ import 'package:anymusic/data/repositories/music_catalog_repository_impl.dart';
 import 'package:anymusic/data/repositories/stream_resolver_impl.dart';
 import 'package:anymusic/data/window/noop_taskbar_port.dart';
 import 'package:anymusic/data/window/taskbar_thumb_port.dart';
+import 'package:audio_service/audio_service.dart';
 import 'package:anymusic/features/downloads/lifecycle/auto_download_listener.dart';
 import 'package:anymusic/features/downloads/lifecycle/download_toast_listener.dart';
 import 'package:anymusic/features/player/media_session_listener.dart';
@@ -84,6 +85,13 @@ import 'package:window_manager/window_manager.dart';
 /// spec D2/T7) et posé via `UncontrolledProviderScope` — il n'est jamais
 /// démonté, donc jamais disposer : le client, le moteur et la base durent
 /// tant que le processus, ce qui correspond à leur besoin.
+///
+/// `audio_service` 0.18 relance **ce même `main()`** dans un isolat
+/// d'arrière-plan quand le service est créé sans processus (appui casque
+/// après mort) — `DartEntrypoint.createDefault()`, route `/` : aucun
+/// entrypoint séparé, le montage ci-dessous sert dans les deux rôles. Le
+/// pragma documente ce rôle et protège contre tout élagage (spec D6).
+@pragma('vm:entry-point')
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await LiquidGlassWidgets.initialize();
@@ -158,15 +166,34 @@ Future<void> main() async {
     ],
   );
 
-  // Handler audio_service unique de l'isole d'app — Android uniquement
-  // (spec D9 : Windows garde sa SMTC, aucun service). Le pont du widget
-  // tree publie vers ses canaux (spec D3) ; le service d'arrière-plan
-  // (T8) montera son propre container avec le MÊME code de handler. La
-  // session audio (D8 : interruption -> pause, becomingNoisy -> pause,
-  // jamais de reprise automatique) se configure sans jamais bloquer le
-  // démarrage (best-effort).
+  // Handler audio_service unique de l'isole — Android uniquement (spec D9 :
+  // Windows garde sa SMTC, aucun service). `AudioServiceActivity` réutilise
+  // le moteur mis en cache par le réveil : UI et service partagent CE
+  // conteneur, un seul `PlayerNotifier` commande le moteur (aucune passation
+  // à faire, spec D10). Le réveil casque après mort du processus relance
+  // `main()` tel quel dans un isolat d'arrière-plan (`createDefault`) : ce
+  // même montage est alors le point d'entrée du service.
+  //
+  // Enregistrement AVANT `runApp` (spec D6) : les intentions casque sont
+  // délivrées dès que le service existe. `androidStopForegroundOnPause:
+  // false` (spec D7) : le service et sa notification survivent à la pause —
+  // reprise sans `ForegroundServiceStartNotAllowedException` sur Android
+  // 12+, et la notification du morceau en pause reste visible (comme
+  // Spotify). `androidNotificationOngoing` est volontairement absent : le
+  // package l'exige couplé à `stopForegroundOnPause: true`, l'inverse de
+  // D7 — l'assert du constructeur l'interdit, et D7 garde déjà la
+  // notification. La session audio (D8 : interruption -> pause,
+  // becomingNoisy -> pause, jamais de reprise automatique) se configure
+  // sans jamais bloquer le démarrage (best-effort).
   if (defaultTargetPlatform == TargetPlatform.android) {
-    androidHandler = AnyAudioHandler(container);
+    androidHandler = await AudioService.init(
+      builder: () => AnyAudioHandler(container),
+      config: const AudioServiceConfig(
+        androidNotificationChannelId: 'com.anymusic.anymusic.channel.audio',
+        androidNotificationChannelName: 'Lecture audio',
+        androidStopForegroundOnPause: false,
+      ),
+    );
     unawaited(androidHandler.startAudioSession());
   }
 
