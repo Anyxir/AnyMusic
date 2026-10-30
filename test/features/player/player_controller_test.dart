@@ -609,9 +609,17 @@ void main() {
       expect(h.engine.opened, [
         kFakeStream,
       ], reason: 'la piste courante est bien ouverte (prête à jouer)');
-      expect(h.engine.seeks, [
-        const Duration(seconds: 42),
-      ], reason: 'la position de reprise est demandée au moteur');
+      expect(
+        h.engine.seeks,
+        [
+          const Duration(seconds: 42),
+          // Ré-appliqué à `ready` : le vrai moteur ignore le seek envoyé
+          // pendant le chargement (constat émulateur, plan T10) — la
+          // position de reprise doit donc revenir une seconde fois.
+          const Duration(seconds: 42),
+        ],
+        reason: 'la position de reprise est demandée au moteur, prête comprise',
+      );
     });
 
     test(
@@ -762,6 +770,78 @@ void main() {
           h.container.read(playerControllerProvider).status,
           PlayerStatus.paused,
         );
+      },
+    );
+  });
+
+  group('seek de reprise ré-appliqué à ready (spec D5-2, constat T10)', () {
+    // Le vrai moteur (media_kit) ignore ou écrase le seek envoyé pendant le
+    // chargement du flux : vérifié sur émulateur (plan T10), la lecture
+    // repartait de zéro malgré le seek demandé. Le contrat ré-applique donc
+    // la position de reprise dès que le moteur publie `ready`.
+    const kCheckpoint = PlaybackCheckpoint(
+      queue: [_song, _songB],
+      currentIndex: 1,
+      position: Duration(seconds: 42),
+      repeatMode: RepeatMode.off,
+      shuffle: false,
+      updatedAt: 1730000000000,
+    );
+
+    test(
+      'restauration : le seek revient quand le moteur publie ready',
+      () async {
+        final h = _harness(resolver: FakeStreamResolver.resolving(kFakeStream));
+        final notifier = h.container.read(playerControllerProvider.notifier);
+
+        await notifier.restoreFromCheckpoint(kCheckpoint);
+        expect(h.engine.seeks, [const Duration(seconds: 42)]);
+
+        h.engine.emitProcessingState(PlaybackProcessingState.ready);
+        await _settle();
+
+        expect(h.engine.seeks, [
+          const Duration(seconds: 42),
+          const Duration(seconds: 42),
+        ], reason: 'le moteur prêt reçoit la position de reprise une 2e fois');
+        expect(
+          h.container.read(playerControllerProvider).status,
+          PlayerStatus.paused,
+          reason: 'la ré-application du seek ne joue jamais',
+        );
+        expect(h.engine.playCalls, 0);
+      },
+    );
+
+    test(
+      'lecture normale : aucun seek ré-appliqué (pas de position en attente)',
+      () async {
+        final h = _harness(resolver: FakeStreamResolver.resolving(kFakeStream));
+        final notifier = h.container.read(playerControllerProvider.notifier);
+
+        await notifier.playSong(_song);
+        h.engine.emitProcessingState(PlaybackProcessingState.ready);
+        await _settle();
+
+        expect(h.engine.seeks, isEmpty);
+      },
+    );
+
+    test(
+      'une commande utilisateur pendant le chargement annule la ré-application',
+      () async {
+        final h = _harness(resolver: FakeStreamResolver.resolving(kFakeStream));
+        final notifier = h.container.read(playerControllerProvider.notifier);
+
+        await notifier.restoreFromCheckpoint(kCheckpoint);
+        // L'utilisateur choisit un autre morceau avant la fin du chargement :
+        // la position périmée ne doit jamais être ré-appliquée à la piste
+        // qui la remplace.
+        await notifier.playSong(_songB);
+        h.engine.emitProcessingState(PlaybackProcessingState.ready);
+        await _settle();
+
+        expect(h.engine.seeks, [const Duration(seconds: 42)]);
       },
     );
   });

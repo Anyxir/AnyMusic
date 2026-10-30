@@ -113,6 +113,10 @@ class PlayerNotifier extends Notifier<PlayerState> {
   /// [restoreFromCheckpointIfIdle].
   Future<void>? _restoreInFlight;
 
+  /// Position de reprise demandée au moteur pendant le chargement, à
+  /// ré-appliquer dès que le moteur publie `ready` (spec D5-2).
+  Duration? _pendingRestoreSeek;
+
   @override
   PlayerState build() {
     final engine = ref.read(playbackEngineProvider);
@@ -140,6 +144,15 @@ class PlayerNotifier extends Notifier<PlayerState> {
         if (!_holdsCurrentTrack) return;
         _processing = value;
         _update();
+        // Fin de chargement : la position de reprise mémorisée est
+        // redemandée au moteur (spec D5-2) — pendant le chargement, media_kit
+        // ignore ou écrase le seek initial (constat émulateur, plan T10).
+        // Une commande survenue entre-temps a déjà annulé la mémorisation.
+        final pendingSeek = _pendingRestoreSeek;
+        if (value == PlaybackProcessingState.ready && pendingSeek != null) {
+          _pendingRestoreSeek = null;
+          unawaited(_engine.seek(pendingSeek));
+        }
         // Fin de piste : avance automatique selon `repeatMode` (spec §8.2,
         // `completed` est un statut de premier plan). La garde de génération
         // ci-dessous retoque toute action périmée ; en fin de file sans
@@ -191,6 +204,8 @@ class PlayerNotifier extends Notifier<PlayerState> {
     _processing = PlaybackProcessingState.loading;
     _playing = false;
     _playIntent = autoPlay;
+    // Toute demande de reprise périmée disparaît avec la nouvelle piste.
+    _pendingRestoreSeek = null;
 
     // Durée de catalogue connue : affichable pendant le chargement, jamais
     // inventée ; remplacée par la durée réelle dès que le moteur la publie.
@@ -264,7 +279,11 @@ class PlayerNotifier extends Notifier<PlayerState> {
           } else if (startPosition > Duration.zero) {
             // Reprise en pause (spec D5-2) : la lecture est interdite, mais
             // la position de reprise doit être demandée au moteur — un simple
-            // relancement restaure la position visee.
+            // relancement restaure la position visée. Le vrai moteur
+            // (media_kit) ignore ou écrase ce seek tant que le flux charge
+            // (constat émulateur, plan T10) : la position est mémorisée pour
+            // être redemandée dès que le moteur publie `ready`.
+            _pendingRestoreSeek = startPosition;
             await _engine.seek(startPosition);
           }
         } catch (error) {
