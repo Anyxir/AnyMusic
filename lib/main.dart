@@ -16,6 +16,8 @@ import 'package:anymusic/data/local/connection.dart';
 import 'package:anymusic/data/media/audio_service_handler.dart';
 import 'package:anymusic/data/media/audio_service_port.dart';
 import 'package:anymusic/data/media/flutter_media_session_port.dart';
+import 'package:anymusic/data/persistence/checkpoint_writer.dart';
+import 'package:anymusic/data/persistence/playback_checkpoint.dart';
 import 'package:anymusic/data/remote/listenfree_api_client.dart';
 import 'package:anymusic/data/repositories/music_catalog_repository_impl.dart';
 import 'package:anymusic/data/repositories/stream_resolver_impl.dart';
@@ -36,6 +38,7 @@ import 'package:go_router/go_router.dart';
 import 'package:http/http.dart' as http;
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import 'package:path_provider/path_provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:window_manager/window_manager.dart';
 
 /// Point d'entrée : composition des dépendances + scope de providers +
@@ -166,6 +169,12 @@ Future<void> main() async {
     ],
   );
 
+  // Checkpoint de lecture (spec D4/D5) : les préférences sont lues UNE fois
+  // ici, partagées par l'écrivain, la restauration au montage et le loader
+  // du handler — les deux rôles de l'isolat (app au premier plan, service
+  // de réveil) passent par ce même montage.
+  final prefs = await SharedPreferences.getInstance();
+
   // Handler audio_service unique de l'isole — Android uniquement (spec D9 :
   // Windows garde sa SMTC, aucun service). `AudioServiceActivity` réutilise
   // le moteur mis en cache par le réveil : UI et service partagent CE
@@ -187,7 +196,13 @@ Future<void> main() async {
   // sans jamais bloquer le démarrage (best-effort).
   if (defaultTargetPlatform == TargetPlatform.android) {
     androidHandler = await AudioService.init(
-      builder: () => AnyAudioHandler(container),
+      // `loadCheckpoint` (spec D5-1) : au réveil casque d'un processus mort,
+      // la commande « play » reconstruit la file depuis ce point de reprise
+      // — injection à la composition, jamais un appel plugin dans le handler.
+      builder: () => AnyAudioHandler(
+        container,
+        loadCheckpoint: () async => PlaybackCheckpoint.load(prefs),
+      ),
       config: const AudioServiceConfig(
         androidNotificationChannelId: 'com.anymusic.anymusic.channel.audio',
         androidNotificationChannelName: 'Lecture audio',
@@ -195,6 +210,24 @@ Future<void> main() async {
       ),
     );
     unawaited(androidHandler.startAudioSession());
+  }
+
+  // Checkpoint : l'écrivain observe le contrôleur (spec D4) — sans lui,
+  // aucune transition n'est persistée et le prochain réveil n'a rien à
+  // reconstruire. La restauration au montage (spec D5-2) reprend la file EN
+  // PAUSE : jamais de lecture automatique à l'ouverture. Le gate du
+  // contrôleur (`restoreFromCheckpointIfIdle`) la rend sûre même si un
+  // réveil casque a déjà lancé la sienne — une seule reconstruction, une
+  // seule `open()` (spec D10 : une lecture en cours n'est jamais touchée).
+  // Non bloquante : le premier frame n'attend ni le disque ni le moteur.
+  CheckpointWriter(container: container, prefs: prefs).start();
+  final checkpoint = PlaybackCheckpoint.load(prefs);
+  if (checkpoint != null) {
+    unawaited(
+      container
+          .read(playerControllerProvider.notifier)
+          .restoreFromCheckpointIfIdle(checkpoint),
+    );
   }
 
   // Arbre commun aux deux chemins de lancement ; le chemin Windows ajoute

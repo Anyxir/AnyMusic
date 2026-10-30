@@ -10,6 +10,7 @@
 // le faux moteur — preuve que la commande est bien passée par le contrôleur.
 import 'dart:async';
 
+import 'package:anymusic/data/persistence/playback_checkpoint.dart';
 import 'package:anymusic/domain/models/player_state.dart';
 import 'package:anymusic/domain/models/song.dart';
 import 'package:anymusic/features/player/media_session_bridge.dart';
@@ -28,6 +29,17 @@ const Song _b = Song(id: 'BBB', title: 'Hello', artists: ['Adele']);
 /// Troisième morceau : indispensable pour prouver qu'une commande « suivant »
 /// ne saute JAMAIS deux morceaux (file d'au moins 3 pistes).
 const Song _c = Song(id: 'CCC', title: 'Rolling', artists: ['Adele']);
+
+/// Checkpoint d'un réveil casque : la file telle qu'elle a été laissée avant
+/// la mort du processus (spec D5-1).
+const PlaybackCheckpoint kWakeCheckpoint = PlaybackCheckpoint(
+  queue: [_a, _b],
+  currentIndex: 1,
+  position: Duration(seconds: 42),
+  repeatMode: RepeatMode.off,
+  shuffle: false,
+  updatedAt: 1730000000000,
+);
 
 void main() {
   test(
@@ -486,6 +498,143 @@ void main() {
       );
     },
   );
+
+  group('réveil casque (spec D5-1 : reconstruire depuis le checkpoint)', () {
+    test('play() sur file vide restaure le checkpoint puis joue', () async {
+      final h = await _mount(loadCheckpoint: () async => kWakeCheckpoint);
+      // Contrôleur vierge : le processus est mort, le service naît du
+      // réveil casque — la file n'existe que dans le checkpoint.
+
+      final flight = h.handler.play();
+      await pumpEventQueue();
+      h.engine.emitProcessingState(PlaybackProcessingState.ready);
+      await flight;
+      h.engine.emitPlaying(true);
+      await pumpEventQueue();
+
+      final state = h.container.read(playerControllerProvider);
+      expect(state.queue, [_a, _b]);
+      expect(state.currentIndex, 1);
+      expect(state.song, _b, reason: 'la piste courante du checkpoint');
+      expect(state.position, const Duration(seconds: 42));
+      expect(h.engine.opened, [kFakeStream], reason: 'UNE SEULE ouverture');
+      expect(
+        h.engine.playCalls,
+        1,
+        reason: 'D5-1 : l\'intention play suit la reconstruction',
+      );
+      expect(
+        state.status,
+        PlayerStatus.playing,
+        reason: 'le réveil casque repart en lecture, pas en pause',
+      );
+    });
+
+    test(
+      'montage + réveil concurrents : une seule open(), play appliqué',
+      () async {
+        final h = await _mount(loadCheckpoint: () async => kWakeCheckpoint);
+        final notifier = h.container.read(playerControllerProvider.notifier);
+
+        // Le montage de l'app relit le checkpoint au moment exact où le
+        // bouton casque arrive : les deux voient la file vide.
+        final mount = notifier.restoreFromCheckpointIfIdle(kWakeCheckpoint);
+        final flight = h.handler.play();
+        await pumpEventQueue();
+        h.engine.emitProcessingState(PlaybackProcessingState.ready);
+        await Future.wait([mount, flight]);
+        h.engine.emitPlaying(true);
+        await pumpEventQueue();
+
+        expect(h.engine.opened, [
+          kFakeStream,
+        ], reason: 'le gate partagé interdit la double reconstruction');
+        expect(h.engine.playCalls, 1);
+        expect(
+          h.container.read(playerControllerProvider).status,
+          PlayerStatus.playing,
+        );
+      },
+    );
+
+    test(
+      'play() sans checkpoint : rien à reconstruire, jamais d\'état fabriqué',
+      () async {
+        final h = await _mount(loadCheckpoint: () async => null);
+
+        await h.handler.play();
+        await pumpEventQueue();
+
+        final state = h.container.read(playerControllerProvider);
+        expect(state.status, PlayerStatus.idle);
+        expect(state.queue, isEmpty);
+        expect(h.engine.opened, isEmpty);
+        expect(h.engine.playCalls, 0);
+      },
+    );
+
+    test(
+      'play() avec file déjà chargée : bascule, le checkpoint n\'est pas relu',
+      () async {
+        var loads = 0;
+        final h = await _mount(
+          loadCheckpoint: () async {
+            loads++;
+            return kWakeCheckpoint;
+          },
+        );
+        await h.play(_a);
+        await h.container
+            .read(playerControllerProvider.notifier)
+            .togglePlayPause();
+        h.engine.emitPlaying(false);
+        await pumpEventQueue();
+
+        await h.handler.play();
+        await pumpEventQueue();
+        h.engine.emitPlaying(true);
+        await pumpEventQueue();
+
+        expect(loads, 0, reason: 'file non vide : jamais de relecture (D10)');
+        expect(h.engine.opened.length, 1, reason: 'UNE SEULE open()');
+        expect(
+          h.container.read(playerControllerProvider).status,
+          PlayerStatus.playing,
+        );
+      },
+    );
+
+    test(
+      'pont branché : play republié, le checkpoint n\'est JAMAIS lu',
+      () async {
+        var loads = 0;
+        final h = await _mount(
+          loadCheckpoint: () async {
+            loads++;
+            return kWakeCheckpoint;
+          },
+        );
+        final received = <MediaSessionCommand>[];
+        final subscription = h.handler.commands.listen(received.add);
+        addTearDown(subscription.cancel);
+
+        await h.handler.play();
+        await pumpEventQueue();
+
+        expect(
+          loads,
+          0,
+          reason: 'le pont décide : le handler ne restaure rien',
+        );
+        expect(received.single.type, MediaSessionCommandType.play);
+        expect(
+          h.engine.opened,
+          isEmpty,
+          reason: 'file vide : le pont est neutre',
+        );
+      },
+    );
+  });
 }
 
 /// Harnais : container contrôlé par le test, faux moteur, handler branché dessus.
@@ -507,7 +656,12 @@ class _HandlerHarness {
 }
 
 /// Construit le container (faux moteur / résolveur) et le handler, sans widget.
-Future<_HandlerHarness> _mount() async {
+///
+/// [loadCheckpoint] simule l'accès au checkpoint injecté à la composition
+/// (spec D5-1) : par défaut aucun — le handler ne restaure rien.
+Future<_HandlerHarness> _mount({
+  Future<PlaybackCheckpoint?> Function()? loadCheckpoint,
+}) async {
   final engine = FakePlaybackEngine();
   final container = ProviderContainer(
     overrides: [
@@ -518,7 +672,7 @@ Future<_HandlerHarness> _mount() async {
     ],
   );
   addTearDown(container.dispose);
-  final handler = AnyAudioHandler(container);
+  final handler = AnyAudioHandler(container, loadCheckpoint: loadCheckpoint);
   addTearDown(handler.dispose);
   return _HandlerHarness._(container, engine, handler);
 }

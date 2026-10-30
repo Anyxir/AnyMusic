@@ -666,6 +666,105 @@ void main() {
       },
     );
   });
+
+  group('restoreFromCheckpointIfIdle (spec D5-2/D10 : un seul chemin)', () {
+    const kCheckpoint = PlaybackCheckpoint(
+      queue: [_song, _songB],
+      currentIndex: 1,
+      position: Duration(seconds: 42),
+      repeatMode: RepeatMode.off,
+      shuffle: false,
+      updatedAt: 1730000000000,
+    );
+
+    test('null, ou file déjà chargée : JAMAIS de restauration (D10)', () async {
+      final h = _harness(resolver: FakeStreamResolver.resolving(kFakeStream));
+      final notifier = h.container.read(playerControllerProvider.notifier);
+
+      await notifier.restoreFromCheckpointIfIdle(null);
+      expect(
+        h.engine.opened,
+        isEmpty,
+        reason: 'pas de checkpoint, rien à faire',
+      );
+
+      // Lecture en cours (cas D10 : l'UI relancée partage le conteneur du
+      // service) : la restauration ne doit jamais la déranger.
+      await notifier.playSong(_song);
+      h.engine
+        ..emitProcessingState(PlaybackProcessingState.ready)
+        ..emitPlaying(true);
+      await _settle();
+      final openedBefore = h.engine.opened.length;
+      final positionBefore = h.container
+          .read(playerControllerProvider)
+          .position;
+
+      await notifier.restoreFromCheckpointIfIdle(kCheckpoint);
+      await _settle();
+
+      expect(
+        h.engine.opened.length,
+        openedBefore,
+        reason:
+            'D10 : UNE SEULE open(), la lecture en cours n\'est pas réouverte',
+      );
+      expect(h.engine.playCalls, 1, reason: 'aucun play() supplémentaire');
+      expect(
+        h.container.read(playerControllerProvider).song,
+        _song,
+        reason: 'le morceau en cours reste le morceau en cours',
+      );
+      expect(
+        h.container.read(playerControllerProvider).position,
+        positionBefore,
+        reason: 'position conservée',
+      );
+    });
+
+    test(
+      'appels concurrents (montage + réveil) : une seule reconstruction',
+      () async {
+        final h = _harness(resolver: FakeStreamResolver.resolving(kFakeStream));
+        final notifier = h.container.read(playerControllerProvider.notifier);
+
+        // Le montage de l'app relit le checkpoint au moment exact où le
+        // bouton casque arrive au handler : les deux voient la file vide.
+        final mount = notifier.restoreFromCheckpointIfIdle(kCheckpoint);
+        final wake = notifier.restoreFromCheckpointIfIdle(kCheckpoint);
+        await Future.wait([mount, wake]);
+        h.engine.emitProcessingState(PlaybackProcessingState.ready);
+        await _settle();
+
+        expect(h.engine.opened, [
+          kFakeStream,
+        ], reason: 'montage + réveil partagent la MÊME opération, une open()');
+        final state = h.container.read(playerControllerProvider);
+        expect(state.queue, [_song, _songB]);
+        expect(state.currentIndex, 1);
+        expect(state.status, PlayerStatus.paused);
+      },
+    );
+
+    test(
+      'le gate se libère : un appel suivant traite bien son checkpoint',
+      () async {
+        final h = _harness(resolver: FakeStreamResolver.resolving(kFakeStream));
+        final notifier = h.container.read(playerControllerProvider.notifier);
+
+        await notifier.restoreFromCheckpointIfIdle(null);
+        await notifier.restoreFromCheckpointIfIdle(kCheckpoint);
+        h.engine.emitProcessingState(PlaybackProcessingState.ready);
+        await _settle();
+
+        expect(h.engine.opened, [kFakeStream]);
+        expect(
+          h.container.read(playerControllerProvider).status,
+          PlayerStatus.paused,
+        );
+      },
+    );
+  });
 }
 
 /// Résolveur dont la réponse est tenue par le test ([completeOk]).

@@ -109,6 +109,10 @@ class PlayerNotifier extends Notifier<PlayerState> {
   /// changement de file sans reconstruire l'ordre à chaque avance.
   List<Song>? _shuffleOrderQueue;
 
+  /// Restauration de checkpoint en vol, le cas échéant — voir
+  /// [restoreFromCheckpointIfIdle].
+  Future<void>? _restoreInFlight;
+
   @override
   PlayerState build() {
     final engine = ref.read(playbackEngineProvider);
@@ -314,6 +318,42 @@ class PlayerNotifier extends Notifier<PlayerState> {
       startPosition: checkpoint.position,
     );
   }
+
+  /// Restaure [checkpoint] si — et seulement si — la file est encore vide,
+  /// **en une seule opération** (spec D5-2 au montage, D5-1 au réveil casque).
+  ///
+  /// Deux chemins peuvent arriver ensemble : le montage de l'app relit le
+  /// checkpoint pendant que le bouton casque délivre `play()` au handler —
+  /// les deux voient la file vide. Le gate partagé (ce contrôleur est une
+  /// instance unique par isolat, et l'app comme le service partagent le
+  /// même) leur donne la MÊME restauration : une reconstruction, une seule
+  /// `open()` sur le moteur, aucun chargement supplanté.
+  ///
+  /// Un contrôleur qui a déjà une file n'est jamais dérangé (spec D10 : la
+  /// lecture en cours — adoptée par ce même conteneur à la réouverture —
+  /// se poursuit sans réouverture ni reprise à zéro). [checkpoint] `null`
+  /// (rien de persisté, ou illisible) : neutre, jamais d'état fabriqué.
+  Future<void> restoreFromCheckpointIfIdle(PlaybackCheckpoint? checkpoint) {
+    final inFlight = _restoreInFlight;
+    if (inFlight != null) return inFlight;
+    if (checkpoint == null || state.queue.isNotEmpty) {
+      return Future<void>.value();
+    }
+    final tracked = restoreFromCheckpoint(checkpoint)
+        .whenComplete(() => _restoreInFlight = null);
+    _restoreInFlight = tracked;
+    return tracked;
+  }
+
+  /// Reconstruction de checkpoint en vol (montage de l'app ou réveil
+  /// casque), ou future déjà terminée s'il n'y en a pas.
+  ///
+  /// Le réveil casque attend cette propriété AVANT de juger son intention
+  /// `play` : la reconstruction remplit la file de façon synchrone, mais
+  /// termine plus tard — sans cette attente, le statut `loading` avalerait
+  /// l'intention (lecture fantôme : état « playing » sans moteur joué).
+  Future<void> get checkpointRestoration =>
+      _restoreInFlight ?? Future<void>.value();
 
   /// Insère [song] juste après la piste courante, sans la lire. File vide :
   /// la piste est en file sans devenir courante (rien ne joue, index `null`).

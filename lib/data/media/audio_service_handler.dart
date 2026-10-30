@@ -27,6 +27,7 @@ library;
 import 'dart:async';
 
 import 'package:anymusic/data/media/audio_service_port.dart';
+import 'package:anymusic/data/persistence/playback_checkpoint.dart';
 import 'package:anymusic/domain/models/player_state.dart';
 import 'package:anymusic/domain/models/song.dart';
 import 'package:anymusic/features/player/media_session_bridge.dart';
@@ -39,7 +40,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 /// Handler audio_service branché sur le contrôleur du lecteur.
 class AnyAudioHandler extends BaseAudioHandler implements AudioHandlerTarget {
   /// Un handler qui délègue au contrôleur lu dans le container fourni.
-  AnyAudioHandler(this._container) {
+  ///
+  /// [loadCheckpoint] donne au réveil casque (spec D5-1) son accès au point
+  /// de reprise persisté : injecté à la composition, jamais un appel plugin
+  /// direct dans le handler (testable sans plateforme). Absent : le handler
+  /// ne restaure rien et garde le comportement délégué pur.
+  AnyAudioHandler(this._container, {this.loadCheckpoint}) {
     // Chaque publication du contrôleur devient la notification système.
     // `fireImmediately` : au montage, l'état courant (souvent vide) est déjà
     // publié — jamais d'état factice, le contrôleur décide.
@@ -49,6 +55,9 @@ class AnyAudioHandler extends BaseAudioHandler implements AudioHandlerTarget {
       fireImmediately: true,
     );
   }
+
+  /// Accès au checkpoint persisté, pour la reconstruction au réveil (D5-1).
+  final Future<PlaybackCheckpoint?> Function()? loadCheckpoint;
 
   final ProviderContainer _container;
   late final ProviderSubscription<PlayerState> _subscription;
@@ -74,14 +83,61 @@ class AnyAudioHandler extends BaseAudioHandler implements AudioHandlerTarget {
 
   /// Commande « lecture » : reprend si et seulement si la lecture est en
   /// pause. Déjà en lecture → neutre (le système peut répéter son intention).
+  ///
+  /// **Réveil casque (spec D5-1)** : le service peut naître dans un processus
+  /// mort — file vide, aucun morceau. La commande « play » du bouton casque
+  /// est alors l'intention de l'utilisateur : reconstruction depuis le
+  /// checkpoint (même logique que le montage, gate mono-instance côté
+  /// contrôleur), puis application de l'intention. Sans checkpoint, neutre —
+  /// jamais d'état fabriqué.
   @override
   Future<void> play() async {
     if (_pontBranche) {
       _commands.add(const MediaSessionCommand(MediaSessionCommandType.play));
       return;
     }
+    if (state.queue.isEmpty) {
+      await _notifier.restoreFromCheckpointIfIdle(await _loadCheckpoint());
+    }
+    // Reconstruction déjà en vol (le montage de l'app lit le même
+    // checkpoint) : l'intention play attend la fin avant d'être jugée.
+    await _notifier.checkpointRestoration;
+    // Et survit au chargement engagé par la reconstruction.
+    await _whenSettled();
     if (state.status == PlayerStatus.paused) {
       await _notifier.togglePlayPause();
+    }
+  }
+
+  /// Attente la fin d'un chargement en cours : l'intention `play` livrée
+  /// pendant la reconstruction s'applique dès que le statut quitte `loading`
+  /// (en lecture → neutre, en pause → reprise, échec → rien à jouer).
+  Future<void> _whenSettled() async {
+    while (state.status == PlayerStatus.loading) {
+      final completer = Completer<void>();
+      // Aucun intervalle asynchrone entre le test du statut et l'abonnement :
+      // l'événement ne peut pas être manqué entre les deux.
+      final subscription = _container.listen(playerControllerProvider, (
+        previous,
+        next,
+      ) {
+        if (next.status != PlayerStatus.loading && !completer.isCompleted) {
+          completer.complete();
+        }
+      });
+      await completer.future.whenComplete(subscription.close);
+    }
+  }
+
+  /// Lit le checkpoint via [loadCheckpoint] (injecté à la composition) —
+  /// best-effort : une lecture impossible vaut « rien à reconstruire ».
+  Future<PlaybackCheckpoint?> _loadCheckpoint() async {
+    final load = loadCheckpoint;
+    if (load == null) return null;
+    try {
+      return await load();
+    } catch (_) {
+      return null;
     }
   }
 
