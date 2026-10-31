@@ -352,7 +352,7 @@ file** (children) pour que la reprise systeme trouve a quoi jouer. La
 verification de bout en bout reseau mort→reprise se fait en **T10** avec le
 vrai handler, puis validation secondaire sur telephone reel + AirPods (Q2).
 
-### Commits (T2 a T9, `refonte-liquid-glass`)
+### Commits (T2 a T10, `refonte-liquid-glass`)
 
 - T2 `23e739c` — dependance `audio_service` + `MainActivity`
   `FlutterFragmentActivity` (porte de la MediaSession) ;
