@@ -305,4 +305,14 @@ Un faux moteur compte les `open()` ; on adopte un checkpoint en lecture → **ex
 
 **Correctif constaté (commit `48e1064`)** : la vérification a prouvé que le vrai moteur (media_kit) **ignore ou écrase le seek envoyé pendant le chargement** — la position repartait de zéro malgré le seek demandé par `restoreFromCheckpoint`. Le contrat `PlayerNotifier` mémorise désormais la position de reprise et la **ré-applique dès que le moteur publie `ready`** (annulée si une commande utilisateur prend le relais pendant le chargement) — TDD, 3 tests.
 
+**Correctif 2e symptôme (réveil en pause → PLAYING) — après `48e1064` :**
+Au reveil a froid, le `click` systeme est delivre pendant que le `PlayerState`
+est en `loading` (checkpoint encore en reconstruction). `onCommand(play)`
+ignorait tout statut != `paused`, donc l'intention etait perdue. Corrigé par :
+1. `togglePlayPause()` traite `PlayerStatus.loading` en memorisant
+   `_playIntent = true` (reprise differée, appliquée dès `ready`).
+2. `_handleCommand` accepte `play` en `paused`/`loading`/`completed`.
+Preuve AVD : `am crash` + `keyevent 85` → `state=PLAYING(3)` (pas de
+reprise à zéro, écran reste sur le launcher).
+
 - [x] **Step 4: Mettre à jour le statut de la spec + commit final.**

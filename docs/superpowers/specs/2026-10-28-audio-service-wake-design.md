@@ -396,14 +396,31 @@ jamais re-ouverte ni rechargee), re-application du seek de reprise.
   `state:started`, bouton « Lire »), position restauree a 0:59, reprise
   publiee a 67,8 s apres le correctif `48e1064`.
 
-### Open item : reveil « app morte → bouton casque » (validation Q2)
+### Q2 résolu — deuxieme symptome (reveil « app morte → bouton casque »)
 
-Non demontrable fidellement sous adb : `force-stop` met le package en etat
-`stopped` (bloque les receivers manifestes) et `am kill` refuse de tuer un
-processus en FGS — apres `force-stop` + `keyevent 85`, rien ne se reveille
-(observe). Le mecanisme lui-meme est celui prouve au spike T1 (service
-relance a froid, media_kit joue dans l'isole d'arriere-plan). Reste a
-valider sur **telephone reel + AirPods** (Q2) ; a surveiller : le handler
-n'expose pas encore de racine MediaBrowser navigable
-(`getRootMediaId`/`getChildren`) — le routage systeme reussi au T1 visait
-une session vivante.
+**Cause racine (H-A) :** au reveil a froid, le `click` systeme est delivre
+pendant que le `PlayerState` est en `loading` (reconstruction du checkpoint
+en cours, pas encore de morceau). `onCommand(play)` ne voyait que
+`paused` → l'intention etait ignoree et perdue ; le controle passait ensuite
+en `paused` sans jamais relancer.
+
+**Correctif (3 fichiers, sans regressions) :**
+1. `lib/features/player/player_controller.dart` — `togglePlayPause()`
+   traite `PlayerStatus.loading` en memorisant `_playIntent = true` (reprise
+   differée, appliquée des que le moteur publie `ready`).
+2. `lib/features/player/media_session_listener.dart` — `_handleCommand`
+   accepte `play` quand le statut est `paused`, `loading` ou `completed`
+   (au lieu de `paused` seulement).
+3. `lib/data/media/audio_service_handler.dart` — instrumentation temporaire
+   retiree (etat propre).
+
+**Preuve (emulateur AVD `anymusic` API 37, APK release) :**
+- `am crash` (processus mort) + `input keyevent 85` → processus relancé
+  (pid reveillé par `com.ryanheise.audioservice.MediaButtonReceiver`) +
+  `state=PlaybackState {state=PLAYING(3), position=...}` : la musique
+  repart en lecture, l'ecran reste sur le launcher (D5-1).
+
+**Validation restante (Q2) :** revalidation sur **telephone reel + AirPods**
+(decision spec) — le mecanisme et l'ordre de reconstruction sont prouves sur
+l'AVD, le comportement bouton physique reel reste une validation secondaire.
+
