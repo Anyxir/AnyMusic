@@ -90,9 +90,13 @@ class _MediaSessionListenerState extends ConsumerState<MediaSessionListener> {
     final notifier = ref.read(playerControllerProvider.notifier);
     switch (command.type) {
       case MediaSessionCommandType.play:
-        // Reprendre seulement si c'est nécessaire : le système peut doubler
-        // son intention (lecture déjà en cours).
-        if (ref.read(playerControllerProvider).status == PlayerStatus.paused) {
+        // Reprendre si le lecteur est en pause, en chargement (reprise
+        // différée appliquée dès que le moteur est ready) ou en fin de piste.
+        // Déjà en lecture -> neutre (le système peut doubler son intention).
+        final st = ref.read(playerControllerProvider).status;
+        if (st == PlayerStatus.paused ||
+            st == PlayerStatus.loading ||
+            st == PlayerStatus.completed) {
           unawaited(notifier.togglePlayPause());
         }
       case MediaSessionCommandType.pause:

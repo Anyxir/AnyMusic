@@ -710,8 +710,12 @@ class PlayerNotifier extends Notifier<PlayerState> {
           }
           await _engine.play();
         case PlayerStatus.idle:
-        case PlayerStatus.loading:
         case PlayerStatus.failed:
+          break;
+        case PlayerStatus.loading:
+          // Reprise différée : l'intention est mémorisée et appliquée dès
+          // que le moteur publie `ready` (voir écoute processingState ci-dessous).
+          _playIntent = true;
           break;
       }
     } catch (error) {
