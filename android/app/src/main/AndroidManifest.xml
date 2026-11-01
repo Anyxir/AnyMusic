@@ -1,7 +1,11 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<!-- xmlns:tools : indispensable aux neutralisations tools:node="remove"
+         de flutter_media_session (réveil casque, spec D6 — voir plus bas). -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
     <!-- Streaming du catalogue + synchronisation LAN : indispensable en
          release (le manifeste de debug l'ajoute, pas celui de production). -->
     <uses-permission android:name="android.permission.INTERNET"/>
+    <uses-permission android:name="android.permission.WAKE_LOCK"/>
     <!-- Service foreground mediaPlayback : réveil depuis les AirPods,
          notification de contrôle, relance après mort de processus (spec D6).
          FOREGROUND_SERVICE_MEDIA_PLAYBACK est exigé par Android 14+ (SDK 34)
@@ -60,6 +64,20 @@
                 <action android:name="android.intent.action.MEDIA_BUTTON"/>
             </intent-filter>
         </receiver>
+        <!-- Réveil casque (spec D6, cause racine du non-réveil) : le plugin
+             flutter_media_session (pont SMTC Windows, jamais monté sur
+             Android) injecte un receiver et un service media3 DOUBLONS.
+             androidx exige un receiver MEDIA_BUTTON et un service
+             MediaBrowserService uniques pour enregistrer le PendingIntent de
+             réveil — sinon `getMediaButtonReceiverComponent` renvoie null
+             (« More than one BroadcastReceiver … returning null ») et après
+             mort du processus rien n'est relancé. Ces composants ne sont
+             jamais démarrés côté Android : on les retire du manifeste
+             fusionné. -->
+        <receiver android:name="androidx.media3.session.MediaButtonReceiver"
+            tools:node="remove"/>
+        <service android:name="dev.wyrin.flutter_media_session.FlutterMediaSessionService"
+            tools:node="remove"/>
         <!-- Don't delete the meta-data below.
              This is used by the Flutter tool to generate GeneratedPluginRegistrant.java -->
         <meta-data
