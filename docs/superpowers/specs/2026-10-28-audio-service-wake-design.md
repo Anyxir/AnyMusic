@@ -424,3 +424,30 @@ en `paused` sans jamais relancer.
 (decision spec) — le mecanisme et l'ordre de reconstruction sont prouves sur
 l'AVD, le comportement bouton physique reel reste une validation secondaire.
 
+**Point bloquant par conception OS (2026-11-05, retour terrain) : le
+force-stop.** Apres un « Forcer l'arret » manuel (ou un redemarrage du
+telephone tant que l'app n'a pas ete relancee une fois), Android met le
+package en etat `stopped=true` et **bloque tous les broadcasts implicites**
+— y compris `MEDIA_BUTTON` vers notre `MediaButtonReceiver`. Aucun manifeste
+ni code ne peut contourner cela : c'est un choix de securite de l'OS
+(« ne jamais relancer automatiquement une app force-stoppee »).
+Constat terrain : apres force-stop, le bouton AirPods « ne detecte meme pas
+AnyMusic » (le broadcast n'atteint pas le package) ; app ouverte, le meme
+bouton repond play/pause. Diagnostic confirme : etat `stopped`, pas un bug
+applicatif.
+
+**Procedure de validation utilisateur correcte (Q2) :**
+1. Ouvrir AnyMusic **une fois** (remet `stopped=false` — obligatoire apres
+   un force-stop ou un reboot) ;
+2. lire un morceau ;
+3. fermer l'app **par swipe** (multitache) — jamais « Forcer l'arret » ;
+4. eteindre l'ecran / verrouiller ;
+5. appui **play** sur les AirPods → la lecture doit reprendre en arriere-plan
+   (notification + son), sans ouvrir l'ecran (D5-1).
+
+Si l'etape 5 echoue avec l'app simplement swipee (pas force-stoppee), alors
+creuser avec le telephone branche en adb : `logcat` au moment de l'appui
+(filtrer `MediaButtonReceiver|AudioService|MediaSessionService`) et
+`dumpsys media_session` (verifier `mediaButtonReceiver=MBR {...}` et non
+`null`).
+

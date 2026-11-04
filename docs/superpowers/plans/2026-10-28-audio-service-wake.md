@@ -315,4 +315,15 @@ ignorait tout statut != `paused`, donc l'intention etait perdue. Corrigé par :
 Preuve AVD : `am crash` + `keyevent 85` → `state=PLAYING(3)` (pas de
 reprise à zéro, écran reste sur le launcher).
 
+**Retour terrain (2026-11-05, téléphone réel Android 16/17) — force-stop :**
+après un « Forcer l'arrêt » manuel, le package passe en état `stopped=true`
+et Android bloque tous les broadcasts implicites (`MEDIA_BUTTON`) : le
+bouton AirPods « ne détecte même pas AnyMusic ». Ce n'est PAS un bug
+applicatif — app ouverte, le même bouton répond play/pause. Procédure de
+validation Q2 correcte : ouvrir l'app une fois (remet `stopped=false`),
+lire, fermer **par swipe** (jamais force-stop), écran éteint, appui play
+AirPods → reprise en arrière-plan. Si ça échoue malgré tout, brancher le
+téléphone en adb et lire `logcat` + `dumpsys media_session` au moment de
+l'appui.
+
 - [x] **Step 4: Mettre à jour le statut de la spec + commit final.**
