@@ -36,6 +36,7 @@ const List<String> _allowlistedDependencies = [
   'drift_flutter',
   'flutter',
   'flutter_media_session',
+  'flutter_mingcute',
   'flutter_riverpod',
   'flutter_sficon',
   'go_router',
@@ -45,6 +46,7 @@ const List<String> _allowlistedDependencies = [
   'media_kit_libs_audio',
   'path_provider',
   'shared_preferences',
+  'solar_icons',
   'uuid',
   'window_manager',
 ];
@@ -117,6 +119,14 @@ const Map<String, String> _approvedRetoursWaveDependencies = {
 const Map<String, String> _approvedWakeDependencies = {
   'audio_service': '^0.18.19',
   'audio_session': '^0.2.4',
+};
+
+/// Dépendances de la vague import icônes 2026-11-12 approuvées :
+/// `flutter_mingcute` (MingCute icons, Apache-2.0) et `solar_icons`
+/// (Solar icons, BSD-3). Résolues aujourd'hui en 2.9.72 / 0.2.0.
+const Map<String, String> _approvedIconWaveDependencies = {
+  'flutter_mingcute': '^2.9.72',
+  'solar_icons': '^0.2.0',
 };
 
 /// Dépendances audio retirées du pubspec par le commanditaire (Phase D,
@@ -221,6 +231,15 @@ void main() {
         );
       }
       for (final entry in _approvedWakeDependencies.entries) {
+        expect(
+          dependencies[entry.key],
+          entry.value,
+          reason:
+              "pubspec.yaml doit déclarer ${entry.key}: ${entry.value} "
+              "(cadrage exact approuvé, aucune autre version)",
+        );
+      }
+      for (final entry in _approvedIconWaveDependencies.entries) {
         expect(
           dependencies[entry.key],
           entry.value,
