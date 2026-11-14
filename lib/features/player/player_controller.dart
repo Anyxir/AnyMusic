@@ -30,6 +30,7 @@ import 'package:anymusic/domain/models/player_state.dart';
 import 'package:anymusic/domain/models/song.dart';
 import 'package:anymusic/domain/repositories/playback_engine.dart';
 import 'package:anymusic/domain/repositories/stream_resolver.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 /// Source du moteur de lecture de la feature lecteur.
@@ -64,6 +65,18 @@ final streamResolverProvider = Provider<StreamResolver>((ref) {
 /// rend le parcours mélangé **entièrement déterministe** — les tests ne
 /// s'appuient jamais sur un `Random()` nu.
 final shuffleRandomProvider = Provider<Random>((ref) => Random());
+
+/// Délai avant une reprise automatique de lecture après un échec transitoire.
+///
+/// Une coupure réseau au moment de l'ouverture d'un flux fait échouer mpv
+/// (`stream: Failed to open <url>`) : publier cet échec affichait le faux
+/// « La lecture a échoué » alors que la reprise manuelle fonctionnait. Le
+/// contrôleur relance donc la séquence après [Duration.zero] en test
+/// (`pumpEventQueue` pilote les timers) et une seconde en production, le
+/// temps que la connexion se résorbe.
+final autoRetryDelayProvider = Provider<Duration>(
+  (ref) => const Duration(seconds: 1),
+);
 
 /// Provider du contrôleur lecteur — non autoDispose : la lecture survit aux
 /// changements d'onglet (le son ne s'arrête pas en changeant de branche).
@@ -117,6 +130,29 @@ class PlayerNotifier extends Notifier<PlayerState> {
   /// ré-appliquer dès que le moteur publie `ready` (spec D5-2).
   Duration? _pendingRestoreSeek;
 
+  /// Nombre de reprises automatiques consécutives pour un échec transitoire
+  /// (`PlaybackFailure(unknown)`). Réinitialisé à 0 quand la lecture reprend
+  /// normalement (`ready` + `playing`) ou sur reprise manuelle. Budget = 2
+  /// reprises avant d'afficher l'échec.
+  int _transientRetryCount = 0;
+
+  /// Indique qu'un échec transitoire vient d'être absorbé et qu'une reprise
+  /// est en cours — évite de traiter un deuxième échec moteur sur la même
+  /// tentative comme un nouvel essai.
+  bool _inTransientRecovery = false;
+
+  /// Une reprise automatique (`_retryCurrentTrack`) est en cours : tout
+  /// échec transitoire survenant pendant cette fenêtre (résolution, ouverture,
+  /// seek) appartient au MÊME cycle de reprise et ne consomme pas de budget
+  /// supplémentaire. Remis à `false` sur succès (`ready` + `playing`) ou
+  /// épuisement du budget (échec publié).
+  bool _autoRetryInProgress = false;
+
+  /// Génération au moment où la reprise auto a été planifiée. Permet de
+  /// vérifier dans le callback différé qu'aucun nouveau morceau n'a supplanté
+  /// la reprise (lequel aurait incrémenté `_generation`).
+  int? _scheduledRetryGeneration;
+
   @override
   PlayerState build() {
     final engine = ref.read(playbackEngineProvider);
@@ -144,6 +180,18 @@ class PlayerNotifier extends Notifier<PlayerState> {
         if (!_holdsCurrentTrack) return;
         _processing = value;
         _update();
+        // Lecture reprise normalement (prêt + intention de lecture) :
+        // remise à zéro du budget de reprise transitoire SEULEMENT si on n'est
+        // pas en train de terminer une reprise auto (sinon le budget
+        // persiste pour l'épisode d'erreur en cours).
+        if (value == PlaybackProcessingState.ready &&
+            (_playing || _playIntent)) {
+          if (!_autoRetryInProgress) {
+            _transientRetryCount = 0;
+          }
+          _inTransientRecovery = false;
+          _autoRetryInProgress = false;
+        }
         // Fin de chargement : la position de reprise mémorisée est
         // redemandée au moteur (spec D5-2) — pendant le chargement, media_kit
         // ignore ou écrase le seek initial (constat émulateur, plan T10).
@@ -219,13 +267,28 @@ class PlayerNotifier extends Notifier<PlayerState> {
     required int? currentIndex,
     bool autoPlay = true,
     Duration startPosition = Duration.zero,
+    bool resetTransientBudget = true,
   }) async {
+    // Journal de diagnostic : qui déclenche une séquence de lecture (utile
+    // pour voir un `playSong` intempestif en cours d'écoute).
+    debugPrint(
+      '[anymusic][controller] _play "${song.title}" '
+      'auto=$autoPlay pos=$startPosition file=${queue.length} idx=$currentIndex '
+      'resetBudget=$resetTransientBudget',
+    );
     final generation = ++_generation;
     _processing = PlaybackProcessingState.loading;
     _playing = false;
     _playIntent = autoPlay;
     // Toute demande de reprise périmée disparaît avec la nouvelle piste.
     _pendingRestoreSeek = null;
+    // Nouvelle séquence de lecture = budget de reprise transitoire remis à zéro
+    // (sauf auto-reprise qui préserve le compteur).
+    if (resetTransientBudget) {
+      _transientRetryCount = 0;
+      _inTransientRecovery = false;
+      _scheduledRetryGeneration = null;
+    }
 
     // Durée de catalogue connue : affichable pendant le chargement, jamais
     // inventée ; remplacée par la durée réelle dès que le moteur la publie.
@@ -274,7 +337,13 @@ class PlayerNotifier extends Notifier<PlayerState> {
     } catch (error) {
       // Frontière : une exception du résolveur devient un échec typé, après
       // journalisation du contexte par le type d'origine.
-      if (_isCurrent(generation)) _fail(error);
+      // En reprise auto, on autorise la reprise auto pour les erreurs réseau.
+      if (_isCurrent(generation)) {
+        final failure = error is Failure
+            ? error
+            : const PlaybackFailure(PlaybackFailureReason.unknown);
+        _onEngineFailure(failure, allowAutoRetry: _autoRetryInProgress);
+      }
       return;
     }
 
@@ -311,7 +380,8 @@ class PlayerNotifier extends Notifier<PlayerState> {
           if (_isCurrent(generation)) _fail(error);
         }
       case Err<MediaStream, Failure>(:final failure):
-        _fail(failure);
+        // En reprise auto, on autorise la reprise auto pour les erreurs réseau.
+        _onEngineFailure(failure, allowAutoRetry: _autoRetryInProgress);
     }
   }
 
@@ -804,22 +874,120 @@ class PlayerNotifier extends Notifier<PlayerState> {
   };
 
   /// Échec du moteur : typé,état `failed` — l'écran affiche le message lisible.
-  void _onEngineFailure(Failure failure) {
+  ///
+  /// Sur `PlaybackFailure(unknown)` (échec transitoire type réseau), le
+  /// contrôleur absorbe l'échec jusqu'à 2 fois : il relance la séquence de
+  /// lecture (ré-résolution + ré-ouverture + seek position) sans afficher
+  /// l'erreur. Au 3e échec consécutif, l'échec est publié et l'utilisateur
+  /// peut réessayer manuellement. Le compteur est remis à 0 quand la lecture
+  /// reprend normalement (état `ready` + `playing` SANS reprise en cours)
+  /// ou sur reprise manuelle.
+  ///
+  /// [allowAutoRetry] : si `false`, l'échec est publié immédiatement même
+  /// s'il est transitoire (utilisé pour les erreurs d'opérations contrôleur
+  /// comme seekTo, toggleMute, qui ne doivent pas déclencher de reprise auto).
+  void _onEngineFailure(Failure failure, {bool allowAutoRetry = true}) {
     if (!ref.mounted) return;
+
+    // Échec transitoire ? (réseau : `PlaybackFailure(unknown)`,
+    // `NoConnectionFailure`, `TimeoutFailure`, `RateLimitedFailure`,
+    // `StreamFailure(network)`). `decode` et `interruption` sont des vrais
+    /// échecs → affichage immédiat.
+    final isTransient = switch (failure) {
+      PlaybackFailure(reason: PlaybackFailureReason.unknown) => true,
+      NoConnectionFailure() => true,
+      TimeoutFailure() => true,
+      RateLimitedFailure() => true,
+      StreamFailure(reason: StreamFailureReason.network) => true,
+      _ => false,
+    };
+
+    if (allowAutoRetry &&
+        isTransient &&
+        _transientRetryCount < 2 &&
+        !_inTransientRecovery) {
+      _transientRetryCount++;
+      _inTransientRecovery = true;
+      // Mémoriser la génération courante pour la vérifier dans le callback.
+      _scheduledRetryGeneration = _generation;
+      debugPrint(
+        '[anymusic][controller] échec transitoire absorbé '
+        '(budget=$_transientRetryCount/2) : reprise auto '
+        'position=${state.position} morceau=${state.song?.title}',
+      );
+
+      // Re-lance la séquence après le délai (0 en test, 1s en prod).
+      final delay = ref.read(autoRetryDelayProvider);
+      Future.delayed(delay, () {
+        if (!ref.mounted) return;
+        // Vérification : la reprise planifiée est-elle toujours d'actualité ?
+        // Si un nouveau morceau a été demandé (_generation a changé), on annule.
+        if (_scheduledRetryGeneration != _generation) {
+          _scheduledRetryGeneration = null;
+          return;
+        }
+        _scheduledRetryGeneration = null;
+        _inTransientRecovery = false;
+        _retryCurrentTrack();
+      });
+      return;
+    }
+
+    // Budget épuisé ou vrai échec : publication.
+    debugPrint(
+      '[anymusic][controller] échec moteur PUBLIÉ: $failure '
+      'position=${state.position} morceau=${state.song?.title} '
+      '(transitoire=$isTransient, retryCount=$_transientRetryCount)',
+    );
     _processing = PlaybackProcessingState.failed;
     _playing = false;
     _playIntent = false;
+    _transientRetryCount =
+        0; // reset sur échec publié (réessaie manuel repart à 0)
+    _inTransientRecovery = false;
+    _autoRetryInProgress = false;
+    _scheduledRetryGeneration = null;
     state = state.copyWith(status: PlayerStatus.failed, failure: failure);
+  }
+
+  /// Relance la lecture du morceau courant : ré-résolution + ré-ouverture + seek.
+  /// Utilisé par l'auto-reprise (échec transitoire) — pas le retry manuel.
+  Future<void> _retryCurrentTrack() async {
+    final song = state.song;
+    final queue = state.queue;
+    if (song == null) return;
+    final position = state.position;
+    final index = state.currentIndex ?? 0;
+    _autoRetryInProgress = true;
+    debugPrint(
+      '[anymusic][controller] _retryCurrentTrack "$song" '
+      'pos=$position idx=$index (autoRetryInProgress=true)',
+    );
+    await _play(
+      song,
+      queue: queue.isEmpty
+          ? List<Song>.unmodifiable([song])
+          : List<Song>.unmodifiable(queue),
+      currentIndex: index,
+      startPosition: position,
+      resetTransientBudget: false,
+    );
   }
 
   /// Échec au cours d'une séquence [playSong] (résolution ou ouverture) :
   /// tout objet non-[Failure] devient un échec de lecture non classé, sans
   /// jamais lever au-delà de la frontière.
   void _fail(Object error) {
+    // Journal de diagnostic : erreur brute avant classification.
+    debugPrint(
+      '[anymusic][controller] _fail brut: ${error.runtimeType} '
+      '$error',
+    );
     final failure = error is Failure
         ? error
         : const PlaybackFailure(PlaybackFailureReason.unknown);
-    _onEngineFailure(failure);
+    // Erreur d'opération contrôleur (seekTo, toggleMute, etc.) : pas de reprise auto.
+    _onEngineFailure(failure, allowAutoRetry: false);
   }
 
   /// Une génération n'a le droit de publier ni d'agir que si elle est la
