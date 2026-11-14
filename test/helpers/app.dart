@@ -6,6 +6,7 @@ import 'package:anymusic/core/theme/glass_theme.dart';
 import 'package:anymusic/data/local/app_database.dart';
 import 'package:anymusic/data/local/connection.dart';
 import 'package:anymusic/data/remote/listenfree_api_client.dart';
+import 'package:anymusic/data/import/import_wiring.dart';
 import 'package:anymusic/features/player/player_controller.dart';
 import 'package:anymusic/main.dart';
 import 'package:flutter/material.dart';
@@ -50,6 +51,7 @@ Widget _withPlayerComposition(Widget child) {
     storageDirectory: storage,
   );
   final playlists = buildPlaylistWiring(database: database);
+  final importOverrides = buildImportTestOverrides(mockClient: client);
   // Préférences vides : la sync est désactivée et non appairée dans les
   // tests, donc aucun socket n'est ouvert ; les valeurs ne fuient pas entre
   // tests (chaque harnais les réinitialise).
@@ -61,6 +63,7 @@ Widget _withPlayerComposition(Widget child) {
         ...downloads.overrides,
         ...playlists.overrides,
         ...buildSyncOverrides(playlistRepo: playlists.playlists),
+        ...importOverrides,
       ],
       child: child,
     ),

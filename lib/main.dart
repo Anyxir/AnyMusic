@@ -18,6 +18,7 @@ import 'package:anymusic/data/media/audio_service_port.dart';
 import 'package:anymusic/data/media/flutter_media_session_port.dart';
 import 'package:anymusic/data/persistence/checkpoint_writer.dart';
 import 'package:anymusic/data/persistence/playback_checkpoint.dart';
+import 'package:anymusic/data/import/import_wiring.dart';
 import 'package:anymusic/data/remote/listenfree_api_client.dart';
 import 'package:anymusic/data/repositories/music_catalog_repository_impl.dart';
 import 'package:anymusic/data/repositories/stream_resolver_impl.dart';
@@ -136,6 +137,7 @@ Future<void> main() async {
       ...downloads.overrides,
       ...playlists.overrides,
       ...buildSyncOverrides(playlistRepo: playlists.playlists),
+      ...buildImportOverrides(httpClient: httpClient),
       playbackEngineProvider.overrideWith((ref) {
         final engine = MediaKitPlaybackEngine();
         ref.onDispose(engine.dispose);
