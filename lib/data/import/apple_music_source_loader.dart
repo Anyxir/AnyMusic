@@ -18,7 +18,6 @@ class AppleMusicSourceLoader implements PlaylistSourceLoader {
 
   static const _maxPages = 50;
   static const _pageSize = 100;
-  static const _requestTimeout = Duration(seconds: 15);
 
   @override
   Future<Result<ImportedPlaylist, Failure>> load(String url) async {
@@ -40,15 +39,13 @@ class AppleMusicSourceLoader implements PlaylistSourceLoader {
 
     for (var page = 0; page < _maxPages && nextUrl != null; page++) {
       try {
-        final response = await _client
-            .get(
-              Uri.parse(nextUrl),
-              headers: {
-                'Authorization': 'Bearer $token',
-                'Origin': 'https://music.apple.com',
-              },
-            )
-            .timeout(_requestTimeout);
+        final response = await _client.get(
+          Uri.parse(nextUrl),
+          headers: {
+            'Authorization': 'Bearer $token',
+            'Origin': 'https://music.apple.com',
+          },
+        );
 
         if (response.statusCode >= 400) {
           if (page == 0) {
@@ -97,9 +94,9 @@ class AppleMusicSourceLoader implements PlaylistSourceLoader {
 
   Future<String?> _fetchDeveloperToken(String playlistId) async {
     try {
-      final response = await _client
-          .get(Uri.parse('https://music.apple.com/playlist/$playlistId'))
-          .timeout(_requestTimeout);
+      final response = await _client.get(
+        Uri.parse('https://music.apple.com/playlist/$playlistId'),
+      );
       if (response.statusCode >= 400) return null;
 
       // Extraction du token depuis le HTML (pattern connu)

@@ -21,7 +21,6 @@ class DeezerSourceLoader implements PlaylistSourceLoader {
 
   static const _baseUrl = 'https://api.deezer.com';
   static const _maxPages = 50;
-  static const _requestTimeout = Duration(seconds: 15);
 
   @override
   Future<Result<ImportedPlaylist, Failure>> load(String url) async {
@@ -38,9 +37,7 @@ class DeezerSourceLoader implements PlaylistSourceLoader {
     try {
       while (nextUrl != null && pageCount < _maxPages) {
         pageCount++;
-        final response = await _client
-            .get(Uri.parse(nextUrl))
-            .timeout(_requestTimeout);
+        final response = await _client.get(Uri.parse(nextUrl));
 
         if (response.statusCode >= 400) {
           return Err(HttpFailure(response.statusCode));

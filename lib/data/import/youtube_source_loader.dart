@@ -18,8 +18,6 @@ class YoutubeSourceLoader implements PlaylistSourceLoader {
 
   final YoutubeExplode _yt;
 
-  static const _requestTimeout = Duration(seconds: 30);
-
   @override
   Future<Result<ImportedPlaylist, Failure>> load(String url) async {
     try {
@@ -28,13 +26,10 @@ class YoutubeSourceLoader implements PlaylistSourceLoader {
         return Err(ImportFailure(ImportFailureReason.fetchFailed));
       }
 
-      await _yt.playlists
-          .get(playlistId)
-          .timeout(_requestTimeout); // Validate playlist exists
+      await _yt.playlists.get(playlistId); // Validate playlist exists
       final videos = <ImportedTrack>[];
 
-      await for (final video
-          in _yt.playlists.getVideos(playlistId).timeout(_requestTimeout)) {
+      await for (final video in _yt.playlists.getVideos(playlistId)) {
         videos.add(
           ImportedTrack(
             title: video.title,

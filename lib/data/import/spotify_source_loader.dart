@@ -24,7 +24,6 @@ class SpotifySourceLoader implements PlaylistSourceLoader {
   static const _maxPathfinderPages = 60;
   static const _pathfinderPageSize = 100;
   static const _embedMaxTracks = 100;
-  static const _requestTimeout = Duration(seconds: 15);
 
   @override
   Future<Result<ImportedPlaylist, Failure>> load(String url) async {
@@ -59,22 +58,20 @@ class SpotifySourceLoader implements PlaylistSourceLoader {
       while (pageCount < _maxPathfinderPages) {
         variables['offset'] = offset;
 
-        final response = await _client
-            .post(
-              Uri.parse('https://api-partner.spotify.com/pathfinder/v1/query'),
-              headers: {
-                'Content-Type': 'application/json',
-                'Authorization': 'Bearer $token',
-              },
-              body: jsonEncode({
-                'operationName': 'fetchPlaylist',
-                'variables': variables,
-                'extensions': {
-                  'persistedQuery': {'version': 1, 'sha256Hash': 'known_hash'},
-                },
-              }),
-            )
-            .timeout(_requestTimeout);
+        final response = await _client.post(
+          Uri.parse('https://api-partner.spotify.com/pathfinder/v1/query'),
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': 'Bearer $token',
+          },
+          body: jsonEncode({
+            'operationName': 'fetchPlaylist',
+            'variables': variables,
+            'extensions': {
+              'persistedQuery': {'version': 1, 'sha256Hash': 'known_hash'},
+            },
+          }),
+        );
 
         if (response.statusCode >= 400) {
           // Erreur partenaire → bascule embed
@@ -119,9 +116,9 @@ class SpotifySourceLoader implements PlaylistSourceLoader {
     String playlistId,
   ) async {
     try {
-      final response = await _client
-          .get(Uri.parse('https://open.spotify.com/embed/playlist/$playlistId'))
-          .timeout(_requestTimeout);
+      final response = await _client.get(
+        Uri.parse('https://open.spotify.com/embed/playlist/$playlistId'),
+      );
 
       if (response.statusCode >= 400) {
         return Err(HttpFailure(response.statusCode));

@@ -16,8 +16,8 @@ const int kMatchConcurrency = 4;
 /// Candidats max examinés par piste (pagination catalogue bornée).
 const int kMaxCandidates = 10;
 
-/// Timeout par recherche catalogue.
-const Duration kCatalogSearchTimeout = Duration(milliseconds: 2500);
+/// Timeout par recherche catalogue (doit couvrir timeout client ListenFree 5s × 4 bases + backoff).
+const Duration kCatalogSearchTimeout = Duration(seconds: 20);
 
 /// Nettoyage titre/artiste : minuscules, espaces collés, retrait tags CB.
 /// Tags retirés : feat., ft., remaster, live, [n] (ex: [1], [2023]).

@@ -2,7 +2,7 @@
 ///
 /// Politique (plan Phase C, C1/C2) : uniquement `GET`, un seul appel par base,
 /// séquence de repli bornée aux [kListenFreeBases] (4 au maximum), aucune
-/// boucle de retry, timeout de 8 secondes par tentative et backoff
+/// boucle de retry, timeout de 5 secondes par tentative et backoff
 /// `1 s x (n+1)` strictement réservé au 429 avant de passer à la base suivante.
 library;
 
@@ -28,10 +28,10 @@ const List<String> kListenFreeBases = [
 /// Client GET sur les bases [kListenFreeBases], avec repli borné et timeout.
 class ListenFreeApiClient {
   /// [client] est injecté (MockClient en test) ; [timeout] s'applique à
-  /// chaque tentative individuellement (8 s par défaut).
+  /// chaque tentative individuellement (5 s par défaut).
   ListenFreeApiClient({
     required this.client,
-    this.timeout = const Duration(seconds: 8),
+    this.timeout = const Duration(seconds: 5),
   });
 
   /// Client HTTP réel ou simulé (aucune requête réseau n'est créée ici).
