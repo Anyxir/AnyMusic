@@ -9,7 +9,9 @@ import 'package:youtube_explode_dart/youtube_explode_dart.dart';
 
 void main(List<String> args) async {
   if (args.isEmpty) {
-    stderr.writeln('Usage: dart run tool/spike_youtube_playlist.dart "<playlist_url>"');
+    stderr.writeln(
+      'Usage: dart run tool/spike_youtube_playlist.dart "<playlist_url>"',
+    );
     exitCode = 1;
     return;
   }
@@ -22,19 +24,25 @@ void main(List<String> args) async {
     // Test 1: vidéo simple
     if (url.contains('watch?v=') || url.contains('youtu.be/')) {
       final video = await yt.videos.get(url);
-      print('Video: ${video.title} | ${video.author} | ${video.duration?.inSeconds ?? "?"}s');
+      print(
+        'Video: ${video.title} | ${video.author} | ${video.duration?.inSeconds ?? "?"}s',
+      );
       return;
     }
 
     // Test 2: playlist
     final playlist = await yt.playlists.get(url);
-    print('Playlist: ${playlist.id.value} | ${playlist.title} | ${playlist.author} | videos: ${playlist.videoCount}');
+    print(
+      'Playlist: ${playlist.id.value} | ${playlist.title} | ${playlist.author} | videos: ${playlist.videoCount}',
+    );
     print('---');
 
     int count = 0;
     await for (final video in yt.playlists.getVideos(playlist.id.value)) {
       count++;
-      print('$count. ${video.title} | ${video.author} | ${video.duration?.inSeconds ?? "?"}s');
+      print(
+        '$count. ${video.title} | ${video.author} | ${video.duration?.inSeconds ?? "?"}s',
+      );
       if (count >= 5) break;
     }
     print('---');

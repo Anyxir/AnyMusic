@@ -451,3 +451,50 @@ final class SyncValidationFailure extends Failure {
   @override
   int get hashCode => Object.hash(runtimeType, reason);
 }
+
+/// Motif d'échec d'import de playlist (port Liner, spec 1c).
+enum ImportFailureReason {
+  /// Hôte non supporté (détection renvoie null).
+  unsupportedHost,
+
+  /// Échec réseau/API du fetcher (timeout, HTTP ≥ 400, JSON invalide).
+  fetchFailed,
+
+  /// Fetcher retourne 0 piste (playlist vide ou introuvable).
+  noTracks,
+
+  /// Matching systémique : 0 approbation + cause dominante catalogLookupFailed.
+  matchingFailed,
+
+  /// Création/ajout playlist locale échoué (base indisponible, contrainte).
+  finalizeFailed,
+
+  /// Catalogue : erreur de lookup (timeout/réseau) pendant le matching.
+  catalogLookupFailed,
+}
+
+/// Échec d'import de playlist, typé par [reason].
+final class ImportFailure extends Failure {
+  const ImportFailure(this.reason);
+
+  final ImportFailureReason reason;
+
+  @override
+  String get code => switch (reason) {
+    ImportFailureReason.unsupportedHost => 'import_unsupported_host',
+    ImportFailureReason.fetchFailed => 'import_fetch_failed',
+    ImportFailureReason.noTracks => 'import_no_tracks',
+    ImportFailureReason.matchingFailed => 'import_matching_failed',
+    ImportFailureReason.finalizeFailed => 'import_finalize_failed',
+    ImportFailureReason.catalogLookupFailed => 'import_catalog_lookup_failed',
+  };
+
+  @override
+  bool operator ==(Object other) =>
+      other is ImportFailure &&
+      runtimeType == other.runtimeType &&
+      other.reason == reason;
+
+  @override
+  int get hashCode => Object.hash(runtimeType, reason);
+}
