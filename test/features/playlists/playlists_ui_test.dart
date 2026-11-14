@@ -39,7 +39,10 @@ import 'package:flutter_test/flutter_test.dart';
 import '../../helpers/app.dart';
 import '../downloads/downloads_controller_test.dart'
     show FakeDownloadRepository;
-import '../../shared/find_sficon.dart';
+import '../../shared/find_icon.dart';
+
+import 'package:flutter_mingcute/flutter_mingcute.dart';
+
 import '../player/fake_playback_engine.dart';
 
 const Song kSongA = Song(id: 'song-a', title: 'Skyfall', artists: ['Adele']);
@@ -323,7 +326,7 @@ void main() {
         expect(
           find.descendant(
             of: likedTile,
-            matching: findSfIcon(SFIcons.sf_heart_fill),
+            matching: findIcon(MingCuteIcons.heartFill),
           ),
           findsOneWidget,
           reason: 'Liked Songs sans pochette → cœur doré (spec §5)',
@@ -1048,7 +1051,7 @@ void main() {
       expect(
         find.descendant(
           of: screen,
-          matching: findSfIcon(SFIcons.sf_heart_fill),
+          matching: findIcon(MingCuteIcons.heartFill),
         ),
         findsOneWidget,
         reason: 'en-tête Liked : cœur-or ( jamais de case vide )',

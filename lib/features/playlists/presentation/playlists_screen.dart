@@ -42,12 +42,13 @@ import 'package:anymusic/features/playlists/presentation/playlist_detail_screen.
 import 'package:anymusic/features/playlists/presentation/playlist_failure_banner.dart';
 import 'package:anymusic/features/playlists/presentation/playlist_messages.dart';
 import 'package:anymusic/features/playlists/presentation/playlist_name_dialog.dart';
+import 'package:anymusic/shared/icons/app_icon.dart';
 import 'package:anymusic/shared/widgets/app_logo.dart';
 import 'package:anymusic/shared/widgets/song_cover.dart';
 import 'package:anymusic/shared/widgets/state_view.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:flutter_sficon/flutter_sficon.dart';
+import 'package:flutter_mingcute/flutter_mingcute.dart';
 import 'package:go_router/go_router.dart';
 
 /// Plancher de cible ≥ 44 px pour les icônes de la liste des playlists : sous
@@ -109,7 +110,7 @@ class _PlaylistsScreenState extends ConsumerState<PlaylistsScreen> {
                     title: 'Créer une playlist',
                     initialName: '',
                   ),
-                  child: const SFIcon(SFIcons.sf_plus),
+                  child: const AppIcon(MingCuteIcons.addLine),
                 ),
               ),
             ),
@@ -327,8 +328,8 @@ class PlaylistTile extends StatelessWidget {
                     tooltip: 'Renommer la playlist',
                     style: _iconButtonTargetStyle,
                     onPressed: onRename,
-                    icon: SFIcon(
-                      SFIcons.sf_pencil,
+                    icon: AppIcon(
+                      MingCuteIcons.pencilLine,
                       color: tokens.textSecondary,
                     ),
                   ),
@@ -343,7 +344,10 @@ class PlaylistTile extends StatelessWidget {
                     tooltip: 'Supprimer la playlist',
                     style: _iconButtonTargetStyle,
                     onPressed: onDelete,
-                    icon: SFIcon(SFIcons.sf_trash, color: tokens.errorColor),
+                    icon: AppIcon(
+                      MingCuteIcons.deleteLine,
+                      color: tokens.errorColor,
+                    ),
                   ),
                 ),
               ],
@@ -386,8 +390,8 @@ class PlaylistCover extends StatelessWidget {
     // Liked Songs sans pochette → cœur-or (spec §5 : « Liked Songs sans
     // morceau → cœur doré sur dégradé »).
     final child = playlist.isLikedSongs
-        ? SFIcon(
-            SFIcons.sf_heart_fill,
+        ? AppIcon(
+            MingCuteIcons.heartFill,
             color: tokens.goldAccent,
             fontSize: side * 0.45,
           )
