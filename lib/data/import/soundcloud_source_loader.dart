@@ -19,6 +19,8 @@ class SoundCloudSourceLoader implements PlaylistSourceLoader {
 
   String? _cachedClientId;
 
+  static const _requestTimeout = Duration(seconds: 15);
+
   @override
   Future<Result<ImportedPlaylist, Failure>> load(String url) async {
     // Résoudre l'URL (suivre les redirections)
@@ -36,11 +38,13 @@ class SoundCloudSourceLoader implements PlaylistSourceLoader {
 
     // Charger la playlist via API v2
     try {
-      final response = await _client.get(
-        Uri.parse(
-          'https://api-v2.soundcloud.com/playlists/$playlistId?client_id=$clientId',
-        ),
-      );
+      final response = await _client
+          .get(
+            Uri.parse(
+              'https://api-v2.soundcloud.com/playlists/$playlistId?client_id=$clientId',
+            ),
+          )
+          .timeout(_requestTimeout);
 
       if (response.statusCode >= 400) {
         return Err(HttpFailure(response.statusCode));
@@ -80,10 +84,9 @@ class SoundCloudSourceLoader implements PlaylistSourceLoader {
 
   Future<String> _resolveUrl(String url) async {
     try {
-      final response = await _client.get(
-        Uri.parse(url),
-        headers: {'User-Agent': 'Mozilla/5.0'},
-      );
+      final response = await _client
+          .get(Uri.parse(url), headers: {'User-Agent': 'Mozilla/5.0'})
+          .timeout(_requestTimeout);
       return response.request?.url.toString() ?? url;
     } on Exception catch (_) {
       return url;
@@ -95,7 +98,9 @@ class SoundCloudSourceLoader implements PlaylistSourceLoader {
 
     try {
       // Récupérer la page d'accueil pour trouver le script JS
-      final response = await _client.get(Uri.parse('https://soundcloud.com'));
+      final response = await _client
+          .get(Uri.parse('https://soundcloud.com'))
+          .timeout(_requestTimeout);
       if (response.statusCode >= 400) return null;
 
       // Extraire client_id depuis le JS
