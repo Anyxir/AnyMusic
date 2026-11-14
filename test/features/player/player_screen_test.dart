@@ -304,7 +304,7 @@ void main() {
       const at = Duration(seconds: 42);
       f.engine.emitPosition(at);
       await t.pump();
-      f.engine.emitError(const PlaybackFailure(PlaybackFailureReason.unknown));
+      f.engine.emitError(const PlaybackFailure(PlaybackFailureReason.decode));
       // L'événement de flux, la publication d'état et le rebuild sont trois
       // temps : pumpAndSettle attend la stabilisation complète de l'arbre.
       await t.pumpAndSettle();
