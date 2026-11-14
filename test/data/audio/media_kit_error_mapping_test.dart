@@ -49,4 +49,40 @@ void main() {
       const PlaybackFailure(PlaybackFailureReason.decode),
     );
   });
+
+  test('coupures réseau transitoires : mpv rattrape, pas un échec', () {
+    // media_kit ne transmet du préfixe `ffmpeg` que les texts commençant par
+    // `tcp:` — coupure de connexion que mpv reprend seul (cache +
+    // network-timeout). Les classer en échec causait le faux « La lecture a
+    // échoué » sur mobile.
+    const samples = [
+      'tcp: Connection reset by peer',
+      'tcp: Connection timed out',
+      'tcp: Broken pipe',
+      'Connection refused',
+      'Network is unreachable',
+      'Host is unreachable',
+      'Temporary failure in name resolution',
+    ];
+    for (final sample in samples) {
+      expect(isTransientLibmpvError(sample), isTrue, reason: sample);
+    }
+  });
+
+  test('les échecs réels ne sont jamais classés transitoires', () {
+    const samples = [
+      'Failed to open the stream: codec not supported',
+      'unrecognized input format',
+      'Failed to open https://example.invalid/t.mp4',
+      'mystery',
+      '',
+    ];
+    for (final sample in samples) {
+      expect(isTransientLibmpvError(sample), isFalse, reason: sample);
+    }
+  });
+
+  test('la casse n\'influence pas la détection transitoire', () {
+    expect(isTransientLibmpvError('TCP: Connection reset by peer'), isTrue);
+  });
 }

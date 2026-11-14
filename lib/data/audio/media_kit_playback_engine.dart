@@ -58,6 +58,39 @@ Failure playbackFailureFromLibmpv(String message) {
   return const PlaybackFailure(PlaybackFailureReason.unknown);
 }
 
+/// Détecte une coupure réseau transitoire dans un message d'erreur libmpv.
+///
+/// media_kit relaye sur `player.stream.error` les logs mpv de niveau
+/// `error`, y compris les erreurs `tcp:` de la couche réseau — mpv les
+/// rattrape seul (cache disque + `network-timeout=5` posés par media_kit ;
+/// media-kit#39 : « it'll start playing back again... It's not an
+/// error »). Les publier en échec causait le faux « La lecture a échoué »
+/// sur mobile, où les coupures de connexion sont fréquentes.
+///
+/// Fonction pure : marqueurs réseau documentés, casse ignorée. Un échec
+/// réel (codec, conteneur, fichier introuvable) ne contient aucun de ces
+/// marqueurs et reste classé par [playbackFailureFromLibmpv].
+bool isTransientLibmpvError(String message) {
+  final lower = message.toLowerCase();
+  // media_kit ne transmet du préfixe `ffmpeg` que les texts `tcp:`.
+  if (lower.startsWith('tcp:')) return true;
+  const networkMarkers = [
+    'connection reset',
+    'connection refused',
+    'connection timed out',
+    'connection aborted',
+    'broken pipe',
+    'network is unreachable',
+    'host is unreachable',
+    'temporary failure in name resolution',
+    'no route to host',
+  ];
+  for (final marker in networkMarkers) {
+    if (lower.contains(marker)) return true;
+  }
+  return false;
+}
+
 /// Implémentation `media_kit` du contrat [PlaybackEngine].
 class MediaKitPlaybackEngine implements PlaybackEngine {
   /// Moteur prêt : media_kit initialisé, `Player` natif créé.
@@ -95,6 +128,9 @@ class MediaKitPlaybackEngine implements PlaybackEngine {
     });
     _errorSub = _player.stream.error.listen((message) {
       if (message.isEmpty) return;
+      // Coupure réseau transitoire : mpv reprend seul — publier un échec
+      // latched ici causait le faux « La lecture a échoué » sur mobile.
+      if (isTransientLibmpvError(message)) return;
       _failed = true;
       _processingState.add(PlaybackProcessingState.failed);
       _error.add(playbackFailureFromLibmpv(message));
