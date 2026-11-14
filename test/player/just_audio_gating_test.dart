@@ -31,6 +31,7 @@ const List<String> _allowlistedDependencies = [
   'audio_service',
   'audio_session',
   'cupertino_icons',
+  'crypto',
   'dio',
   'drift',
   'drift_flutter',
@@ -49,6 +50,7 @@ const List<String> _allowlistedDependencies = [
   'solar_icons',
   'uuid',
   'window_manager',
+  'youtube_explode_dart',
 ];
 
 /// Seules les dépendances de développement autorisées (`integration_test` :
@@ -127,6 +129,14 @@ const Map<String, String> _approvedWakeDependencies = {
 const Map<String, String> _approvedIconWaveDependencies = {
   'flutter_mingcute': '^2.9.72',
   'solar_icons': '^0.2.0',
+};
+
+/// Dépendances de la vague import playlist 2026-11-12 approuvées :
+/// `youtube_explode_dart` (YouTube metadata, BSD-3) et `crypto`
+/// (HMAC-SHA1 pour Spotify TOTP, ISC). Résolues aujourd'hui en 3.1.0 / 3.0.7.
+const Map<String, String> _approvedImportWaveDependencies = {
+  'youtube_explode_dart': '^3.1.0',
+  'crypto': '^3.0.7',
 };
 
 /// Dépendances audio retirées du pubspec par le commanditaire (Phase D,
@@ -240,6 +250,15 @@ void main() {
         );
       }
       for (final entry in _approvedIconWaveDependencies.entries) {
+        expect(
+          dependencies[entry.key],
+          entry.value,
+          reason:
+              "pubspec.yaml doit déclarer ${entry.key}: ${entry.value} "
+              "(cadrage exact approuvé, aucune autre version)",
+        );
+      }
+      for (final entry in _approvedImportWaveDependencies.entries) {
         expect(
           dependencies[entry.key],
           entry.value,
