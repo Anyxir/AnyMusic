@@ -37,7 +37,11 @@ void main() {
         ),
       ];
 
-      final job = runningJob.awaitDecisions(matches);
+      final job = runningJob.awaitDecisions(
+        matches,
+        sourceTotal: 10,
+        isPartial: false,
+      );
 
       expect(job.status, ImportJobStatus.awaitingDecision);
       expect(job.matches, matches);
@@ -75,7 +79,11 @@ void main() {
           ],
         ),
       ];
-      final job = runningJob.awaitDecisions(matches);
+      final job = runningJob.awaitDecisions(
+        matches,
+        sourceTotal: 10,
+        isPartial: false,
+      );
 
       final decided = job.decide(0, true);
 
@@ -97,7 +105,11 @@ void main() {
           ],
         ),
       ];
-      final job = runningJob.awaitDecisions(matches);
+      final job = runningJob.awaitDecisions(
+        matches,
+        sourceTotal: 10,
+        isPartial: false,
+      );
 
       final decided = job.decide(0, false);
 
@@ -113,7 +125,11 @@ void main() {
           reason: MatchReason.noCatalogCandidates,
         ),
       ];
-      final job = runningJob.awaitDecisions(matches);
+      final job = runningJob.awaitDecisions(
+        matches,
+        sourceTotal: 10,
+        isPartial: false,
+      );
 
       expect(() => job.decide(0, true), throwsStateError);
     });
@@ -125,7 +141,11 @@ void main() {
           status: MatchStatus.approved,
         ),
       ];
-      final job = runningJob.awaitDecisions(matches);
+      final job = runningJob.awaitDecisions(
+        matches,
+        sourceTotal: 10,
+        isPartial: false,
+      );
 
       expect(() => job.decide(0, true), throwsStateError);
     });
@@ -144,7 +164,11 @@ void main() {
           ],
         ),
       ];
-      final job = runningJob.awaitDecisions(matches);
+      final job = runningJob.awaitDecisions(
+        matches,
+        sourceTotal: 10,
+        isPartial: false,
+      );
 
       expect(() => job.decide(-1, true), throwsStateError);
       expect(() => job.decide(1, true), throwsStateError);
@@ -173,7 +197,11 @@ void main() {
           status: MatchStatus.approved,
         ),
       ];
-      final job = runningJob.awaitDecisions(matches);
+      final job = runningJob.awaitDecisions(
+        matches,
+        sourceTotal: 10,
+        isPartial: false,
+      );
 
       final selected = job.selectAll();
 
@@ -202,7 +230,11 @@ void main() {
             ],
           ),
         ];
-        final job = runningJob.awaitDecisions(matches);
+        final job = runningJob.awaitDecisions(
+          matches,
+          sourceTotal: 10,
+          isPartial: false,
+        );
 
         final selected = job.selectNone();
 
@@ -221,7 +253,11 @@ void main() {
           status: MatchStatus.approved,
         ),
       ];
-      final job = runningJob.awaitDecisions(matches);
+      final job = runningJob.awaitDecisions(
+        matches,
+        sourceTotal: 10,
+        isPartial: false,
+      );
 
       final finalizing = job.beginFinalizing(testName);
 
@@ -236,7 +272,11 @@ void main() {
           status: MatchStatus.approved,
         ),
       ];
-      final job = runningJob.awaitDecisions(matches);
+      final job = runningJob.awaitDecisions(
+        matches,
+        sourceTotal: 10,
+        isPartial: false,
+      );
 
       expect(() => job.beginFinalizing(''), throwsStateError);
       expect(() => job.beginFinalizing('   '), throwsStateError);
@@ -250,7 +290,11 @@ void main() {
           reason: MatchReason.lowConfidence,
         ),
       ];
-      final job = runningJob.awaitDecisions(matches);
+      final job = runningJob.awaitDecisions(
+        matches,
+        sourceTotal: 10,
+        isPartial: false,
+      );
 
       expect(() => job.beginFinalizing(testName), throwsStateError);
     });
@@ -262,7 +306,9 @@ void main() {
           status: MatchStatus.approved,
         ),
       ];
-      final job = runningJob.awaitDecisions(matches).beginFinalizing(testName);
+      final job = runningJob
+          .awaitDecisions(matches, sourceTotal: 10, isPartial: false)
+          .beginFinalizing(testName);
 
       final completed = job.complete('playlist-123', 'Ma Playlist');
 
@@ -278,7 +324,9 @@ void main() {
           status: MatchStatus.approved,
         ),
       ];
-      final job = runningJob.awaitDecisions(matches).beginFinalizing(testName);
+      final job = runningJob
+          .awaitDecisions(matches, sourceTotal: 10, isPartial: false)
+          .beginFinalizing(testName);
       final failure = ImportFailure(ImportFailureReason.finalizeFailed);
 
       final failed = job.failFinalizing(failure);
@@ -303,7 +351,10 @@ void main() {
       );
 
       // completed
-      expect(() => completed.awaitDecisions([]), throwsStateError);
+      expect(
+        () => completed.awaitDecisions([], sourceTotal: 0, isPartial: false),
+        throwsStateError,
+      );
       expect(
         () => completed.failInitial(
           ImportFailure(ImportFailureReason.fetchFailed),
@@ -323,7 +374,10 @@ void main() {
       );
 
       // failed
-      expect(() => failed.awaitDecisions([]), throwsStateError);
+      expect(
+        () => failed.awaitDecisions([], sourceTotal: 0, isPartial: false),
+        throwsStateError,
+      );
       expect(
         () =>
             failed.failInitial(ImportFailure(ImportFailureReason.fetchFailed)),
@@ -350,7 +404,11 @@ void main() {
         url: testUrl,
         source: testSource,
       );
-      final awaiting = running.awaitDecisions([]);
+      final awaiting = running.awaitDecisions(
+        [],
+        sourceTotal: 10,
+        isPartial: false,
+      );
 
       expect(running.isRunning, isTrue);
       expect(awaiting.isRunning, isTrue);
@@ -381,7 +439,11 @@ void main() {
           reason: MatchReason.catalogLookupFailed,
         ),
       ];
-      final job = runningJob.awaitDecisions(matches);
+      final job = runningJob.awaitDecisions(
+        matches,
+        sourceTotal: 10,
+        isPartial: false,
+      );
       final failure = ImportFailure(ImportFailureReason.matchingFailed);
 
       final failed = job.failMatching(failure);

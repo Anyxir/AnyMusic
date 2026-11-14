@@ -27,6 +27,8 @@ class ImportJob {
     this.failure,
     this.playlistId,
     this.playlistTitle,
+    this.sourceTotal = 0,
+    this.isPartial = false,
   });
 
   final ImportJobStatus status;
@@ -37,6 +39,9 @@ class ImportJob {
   final ImportFailure? failure;
   final String? playlistId; // ID de la playlist créée (completed)
   final String? playlistTitle; // titre final de la playlist (completed)
+  final int
+  sourceTotal; // total annoncé par la source (pour troncature visible)
+  final bool isPartial; // troncature visible (sourceTotal > matches.length)
 
   /// `true` si le job est dans un état terminal.
   bool get isTerminal =>
@@ -58,9 +63,18 @@ class ImportJob {
 
   /// Démarre le matching (running → awaitingDecision).
   /// `matches` = résultats du matching (approved + pending).
-  ImportJob awaitDecisions(List<TrackMatch> matches) {
+  ImportJob awaitDecisions(
+    List<TrackMatch> matches, {
+    required int sourceTotal,
+    required bool isPartial,
+  }) {
     _assertStatus(ImportJobStatus.running);
-    return copyWith(status: ImportJobStatus.awaitingDecision, matches: matches);
+    return copyWith(
+      status: ImportJobStatus.awaitingDecision,
+      matches: matches,
+      sourceTotal: sourceTotal,
+      isPartial: isPartial,
+    );
   }
 
   /// Échec du matching systémique (running/awaitingDecision → failed).
@@ -161,6 +175,8 @@ class ImportJob {
     ImportFailure? failure,
     String? playlistId,
     String? playlistTitle,
+    int? sourceTotal,
+    bool? isPartial,
   }) {
     return ImportJob(
       status: status ?? this.status,
@@ -171,6 +187,8 @@ class ImportJob {
       failure: failure ?? this.failure,
       playlistId: playlistId ?? this.playlistId,
       playlistTitle: playlistTitle ?? this.playlistTitle,
+      sourceTotal: sourceTotal ?? this.sourceTotal,
+      isPartial: isPartial ?? this.isPartial,
     );
   }
 
@@ -201,7 +219,9 @@ class ImportJob {
           ) &&
           failure == other.failure &&
           playlistId == other.playlistId &&
-          playlistTitle == other.playlistTitle;
+          playlistTitle == other.playlistTitle &&
+          sourceTotal == other.sourceTotal &&
+          isPartial == other.isPartial;
 
   @override
   int get hashCode =>
@@ -212,7 +232,9 @@ class ImportJob {
       matches.fold(0, (p, e) => p ^ e.hashCode) ^
       failure.hashCode ^
       playlistId.hashCode ^
-      playlistTitle.hashCode;
+      playlistTitle.hashCode ^
+      sourceTotal.hashCode ^
+      isPartial.hashCode;
 
   @override
   String toString() =>

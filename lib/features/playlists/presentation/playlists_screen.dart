@@ -36,6 +36,7 @@ import 'dart:async';
 import 'package:anymusic/core/errors/failures.dart';
 import 'package:anymusic/core/theme/app_tokens.dart';
 import 'package:anymusic/domain/models/song.dart';
+import 'package:anymusic/features/import/presentation/import_sheet.dart';
 import 'package:anymusic/features/playlists/playlists_controller.dart';
 import 'package:anymusic/features/playlists/presentation/playlist_delete_confirm.dart';
 import 'package:anymusic/features/playlists/presentation/playlist_detail_screen.dart';
@@ -84,7 +85,7 @@ class _PlaylistsScreenState extends ConsumerState<PlaylistsScreen> {
 
     // Chrome T6 : le Scaffold/AppBar ont disparu (ils vivent sur la
     // coquille) — l'écran est un contenu nu (liste + bandeau d'échec) avec
-    // son FAB de création en overlay, comme le faisait le Scaffold.
+    // ses FAB en overlay (import + créer), comme le faisait le Scaffold.
     // `Material(transparency)` : ancêtre d'encrage des boutons sur le
     // shell en verre comme en montage isolé, sans jamais peindre de fond.
     return Material(
@@ -97,21 +98,44 @@ class _PlaylistsScreenState extends ConsumerState<PlaylistsScreen> {
             alignment: Alignment.bottomRight,
             child: Padding(
               padding: EdgeInsets.all(tokens.spaceMd),
-              child: Semantics(
-                key: const Key('playlists-create'),
-                button: true,
-                label: 'Créer une playlist',
-                child: FloatingActionButton(
-                  tooltip: 'Créer une playlist',
-                  foregroundColor: tokens.backgroundDeep,
-                  backgroundColor: tokens.goldAccent,
-                  onPressed: () => _showNameSheet(
-                    context,
-                    title: 'Créer une playlist',
-                    initialName: '',
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  // Bouton Importer
+                  Semantics(
+                    key: const Key('playlists-import'),
+                    button: true,
+                    label: 'Importer une playlist',
+                    child: FloatingActionButton(
+                      heroTag: 'import-playlist',
+                      tooltip: 'Importer une playlist',
+                      foregroundColor: tokens.backgroundDeep,
+                      backgroundColor: tokens.goldAccent,
+                      onPressed: () => _showImportSheet(context),
+                      child: const AppIcon(MingCuteIcons.downloadLine),
+                    ),
                   ),
-                  child: const AppIcon(MingCuteIcons.addLine),
-                ),
+                  SizedBox(height: tokens.spaceSm),
+                  // Bouton Créer
+                  Semantics(
+                    key: const Key('playlists-create'),
+                    button: true,
+                    label: 'Créer une playlist',
+                    child: FloatingActionButton(
+                      heroTag: 'create-playlist',
+                      tooltip: 'Créer une playlist',
+                      foregroundColor: tokens.backgroundDeep,
+                      backgroundColor: tokens.goldAccent,
+                      onPressed: () => _showNameSheet(
+                        context,
+                        title: 'Créer une playlist',
+                        initialName: '',
+                      ),
+                      child: const AppIcon(MingCuteIcons.addLine),
+                    ),
+                  ),
+                ],
               ),
             ),
           ),
@@ -222,6 +246,11 @@ class _PlaylistsScreenState extends ConsumerState<PlaylistsScreen> {
           ? notifier.create
           : (name) => notifier.rename(renameId, name),
     );
+  }
+
+  /// Ouvre la feuille d'import de playlist.
+  Future<void> _showImportSheet(BuildContext context) async {
+    await showImportSheet(context);
   }
 
   /// Suppression avec confirmation en verre ([GlassDialog]) : la suppression

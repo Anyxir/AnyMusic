@@ -100,6 +100,8 @@ class ImportNotifier extends Notifier<ImportJob?> {
         url: url,
         source: source,
         matches: matches,
+        sourceTotal: importedPlaylist.sourceTotal,
+        isPartial: importedPlaylist.isPartial,
       ).failMatching(ImportFailure(ImportFailureReason.matchingFailed));
       return;
     }
@@ -111,6 +113,8 @@ class ImportNotifier extends Notifier<ImportJob?> {
       source: source,
       name: importedPlaylist.title,
       matches: matches,
+      sourceTotal: importedPlaylist.sourceTotal,
+      isPartial: importedPlaylist.isPartial,
     );
   }
 
