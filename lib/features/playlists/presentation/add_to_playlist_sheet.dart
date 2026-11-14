@@ -20,9 +20,10 @@ import 'package:anymusic/domain/models/song.dart';
 import 'package:anymusic/features/playlists/playlists_controller.dart';
 import 'package:anymusic/features/player/player_controller.dart';
 import 'package:anymusic/shared/widgets/state_view.dart';
+import 'package:anymusic/shared/icons/app_icon.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_mingcute/flutter_mingcute.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:flutter_sficon/flutter_sficon.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 
 /// Ouvre la feuille « ajouter [song] à une playlist ».
@@ -258,10 +259,10 @@ class _PlaylistChoiceTile extends StatelessWidget {
             ),
             child: Row(
               children: [
-                SFIcon(
+                AppIcon(
                   alreadyThere
-                      ? SFIcons.sf_checkmark_circle
-                      : SFIcons.sf_music_note,
+                      ? MingCuteIcons.checkCircleLine
+                      : MingCuteIcons.musicLine,
                   color: alreadyThere
                       ? tokens.textSecondary
                       : tokens.goldAccent,

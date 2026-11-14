@@ -30,7 +30,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../helpers/app.dart';
-import '../../shared/find_sficon.dart';
+import '../../shared/find_icon.dart';
 import '../downloads/downloads_controller_test.dart'
     show FakeDownloadRepository;
 import '../player/fake_playback_engine.dart';
