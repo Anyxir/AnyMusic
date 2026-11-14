@@ -65,7 +65,7 @@ class DeezerSourceLoader implements PlaylistSourceLoader {
 
         nextUrl = data['next'] as String?;
         // Vérifier si nextUrl est une URL complète ou relative
-        if (nextUrl != null && !nextUrl!.startsWith('http')) {
+        if (nextUrl != null && !nextUrl.startsWith('http')) {
           nextUrl = '$_baseUrl$nextUrl';
         }
       }

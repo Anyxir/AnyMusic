@@ -3,6 +3,10 @@
 //
 // Exécution : dart run tool/spike_youtube_playlist.dart "<URL playlist publique>"
 // Exemple : dart run tool/spike_youtube_playlist.dart "https://www.youtube.com/playlist?list=PL4fGSI1pDJn6jX5O8Pm5Bm8HsK6JN4jSs"
+//
+// Script de vérification jetable : la sortie console EST le produit, `print`
+// est volontaire ici (jamais de code production dans tool/).
+// ignore_for_file: avoid_print
 import 'dart:io';
 
 import 'package:youtube_explode_dart/youtube_explode_dart.dart';

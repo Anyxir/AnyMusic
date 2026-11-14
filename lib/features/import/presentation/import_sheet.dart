@@ -315,7 +315,7 @@ class _ReviewView extends ConsumerWidget {
             child: ListView.separated(
               shrinkWrap: true,
               itemCount: pending.length,
-              separatorBuilder: (_, __) => SizedBox(height: tokens.spaceXs),
+              separatorBuilder: (_, _) => SizedBox(height: tokens.spaceXs),
               itemBuilder: (context, index) {
                 final match = pending[index];
                 final candidate = match.candidates.isNotEmpty

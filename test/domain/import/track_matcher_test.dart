@@ -26,8 +26,9 @@ class FakeCatalogRepository implements MusicCatalogRepository {
   }) async {
     callCount++;
     concurrentCalls++;
-    if (concurrentCalls > maxConcurrentCalls)
+    if (concurrentCalls > maxConcurrentCalls) {
       maxConcurrentCalls = concurrentCalls;
+    }
 
     // Simuler un délai pour tester la concurrence (100ms pour laisser le temps aux 4 slots)
     await Future.delayed(const Duration(milliseconds: 100));
