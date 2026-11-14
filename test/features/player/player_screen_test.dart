@@ -28,8 +28,9 @@ import '../../features/downloads/downloads_controller_test.dart'
     show FakeDownloadRepository;
 import '../../helpers/app.dart';
 import 'fake_playback_engine.dart';
-import '../../shared/find_sficon.dart';
 import '../../shared/find_icon.dart';
+
+import 'package:anymusic/shared/icons/control_icons.dart';
 
 import 'package:flutter_mingcute/flutter_mingcute.dart';
 
@@ -191,7 +192,7 @@ void main() {
     await _startPlaying(t);
 
     expect(
-      findSfIcon(SFIcons.sf_pause_fill),
+      findIcon(ControlIcons.pause),
       findsOneWidget,
       reason: 'en lecture : pause affichée',
     );
@@ -203,7 +204,7 @@ void main() {
     f.engine.emitPlaying(false);
     await t.pump();
     expect(
-      findSfIcon(SFIcons.sf_play_fill),
+      findIcon(ControlIcons.play),
       findsOneWidget,
       reason: 'en pause : lecture affichée',
     );
@@ -315,7 +316,7 @@ void main() {
 
     // État transmis par texte + icône, jamais par la couleur seule.
     expect(find.text('En lecture'), findsOneWidget);
-    expect(findSfIcon(SFIcons.sf_waveform), findsOneWidget);
+    expect(findIcon(MingCuteIcons.waveLine), findsOneWidget);
   });
 
   uiTest('cibles ≥ 44 px sur les contrôles', (t) async {

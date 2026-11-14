@@ -32,6 +32,7 @@ import 'package:anymusic/features/downloads/presentation/download_button.dart';
 import 'package:anymusic/features/player/player_controller.dart';
 import 'package:anymusic/features/playlists/playlists_controller.dart';
 import 'package:anymusic/shared/formats/clock_format.dart';
+import 'package:anymusic/shared/icons/app_icon.dart';
 import 'package:anymusic/shared/icons/control_icons.dart';
 import 'package:anymusic/shared/widgets/anymusic_background.dart';
 import 'package:anymusic/shared/widgets/app_logo.dart';
@@ -40,8 +41,8 @@ import 'package:anymusic/shared/widgets/song_cover.dart';
 import 'package:anymusic/shared/widgets/song_metadata_line.dart';
 import 'package:anymusic/shared/widgets/state_view.dart';
 import 'package:flutter/material.dart' hide RepeatMode;
+import 'package:flutter_mingcute/flutter_mingcute.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:flutter_sficon/flutter_sficon.dart';
 import 'package:go_router/go_router.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 
@@ -82,7 +83,7 @@ class PlayerScreen extends ConsumerWidget {
               tooltip: 'Retour',
               style: _iconButtonTargetStyle,
               onPressed: () => _back(context),
-              icon: const SFIcon(SFIcons.sf_chevron_left),
+              icon: const AppIcon(MingCuteIcons.arrowLeftLine),
             ),
           ),
         ),
@@ -270,15 +271,12 @@ class _StatusLine extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final (icon, label) = switch (status) {
-      PlayerStatus.idle => (SFIcons.sf_music_note_slash, 'Aucun morceau'),
-      PlayerStatus.loading => (SFIcons.sf_hourglass, 'Chargement…'),
-      PlayerStatus.playing => (SFIcons.sf_waveform, 'En lecture'),
-      PlayerStatus.paused => (SFIcons.sf_pause_circle, 'En pause'),
-      PlayerStatus.completed => (SFIcons.sf_checkmark_circle, 'Terminé'),
-      PlayerStatus.failed => (
-        SFIcons.sf_exclamationmark_circle,
-        'Échec de lecture',
-      ),
+      PlayerStatus.idle => (MingCuteIcons.musicLine, 'Aucun morceau'),
+      PlayerStatus.loading => (MingCuteIcons.sandglassLine, 'Chargement…'),
+      PlayerStatus.playing => (MingCuteIcons.waveLine, 'En lecture'),
+      PlayerStatus.paused => (MingCuteIcons.pauseCircleLine, 'En pause'),
+      PlayerStatus.completed => (MingCuteIcons.checkCircleLine, 'Terminé'),
+      PlayerStatus.failed => (MingCuteIcons.alertLine, 'Échec de lecture'),
     };
     final textTheme = Theme.of(context).textTheme;
     return Semantics(
@@ -289,7 +287,7 @@ class _StatusLine extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          SFIcon(icon, fontSize: 18, color: tokens.textSecondary),
+          AppIcon(icon, fontSize: 18, color: tokens.textSecondary),
           SizedBox(width: tokens.spaceXs),
           Text(
             label,
@@ -416,7 +414,9 @@ class _LikeButton extends StatelessWidget {
         iconSize: 24,
         color: isLiked ? tokens.goldAccent : tokens.textSecondary,
         style: IconButton.styleFrom(minimumSize: const Size(48, 48)),
-        icon: SFIcon(isLiked ? SFIcons.sf_heart_fill : SFIcons.sf_heart),
+        icon: AppIcon(
+          isLiked ? MingCuteIcons.heartFill : MingCuteIcons.heartLine,
+        ),
       ),
     );
   }
@@ -607,7 +607,7 @@ class _PlayPauseButton extends StatelessWidget {
                 : tokens.backgroundDeep,
           ),
         ),
-        icon: SFIcon(playing ? ControlIcons.pause : ControlIcons.play),
+        icon: AppIcon(playing ? ControlIcons.pause : ControlIcons.play),
       ),
     );
   }

@@ -40,6 +40,7 @@ import 'package:anymusic/domain/models/player_state.dart';
 import 'package:anymusic/domain/models/song.dart';
 import 'package:anymusic/features/player/player_controller.dart';
 import 'package:anymusic/shared/formats/clock_format.dart';
+import 'package:anymusic/shared/icons/app_icon.dart';
 import 'package:anymusic/shared/icons/control_icons.dart';
 import 'package:anymusic/shared/widgets/icon_control_button.dart';
 import 'package:anymusic/shared/widgets/song_cover.dart';
@@ -48,7 +49,6 @@ import 'package:anymusic/shared/widgets/song_cover.dart';
 // que `player_screen.dart`.
 import 'package:flutter/material.dart' hide RepeatMode;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:flutter_sficon/flutter_sficon.dart';
 import 'package:go_router/go_router.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 
@@ -670,7 +670,7 @@ class _PlayPauseButton extends StatelessWidget {
                     : tokens.goldAccent,
               ),
             ),
-        icon: SFIcon(playing ? ControlIcons.pause : ControlIcons.play),
+        icon: AppIcon(playing ? ControlIcons.pause : ControlIcons.play),
       ),
     );
   }

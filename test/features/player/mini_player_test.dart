@@ -27,7 +27,6 @@ import 'package:flutter_test/flutter_test.dart';
 
 import '../../helpers/app.dart';
 import 'fake_playback_engine.dart';
-import '../../shared/find_sficon.dart';
 import '../../shared/find_icon.dart';
 
 /// Wrapper de test Drift-compatible (pattern T5, playlists_ui_test) :
@@ -128,11 +127,7 @@ void main() {
     expect(find.byKey(const Key('mini-player-artist')), findsOneWidget);
     expect(find.text('Adele'), findsOneWidget);
     expect(find.byKey(const Key('mini-player-play-toggle')), findsOneWidget);
-    expect(
-      findSfIcon(SFIcons.sf_pause_fill),
-      findsOneWidget,
-      reason: 'en lecture',
-    );
+    expect(findIcon(ControlIcons.pause), findsOneWidget, reason: 'en lecture');
     expect(
       find.byKey(const Key('mini-player-progress')),
       findsOneWidget,
@@ -153,11 +148,7 @@ void main() {
 
     engine.emitPlaying(false);
     await t.pump();
-    expect(
-      findSfIcon(SFIcons.sf_play_fill),
-      findsOneWidget,
-      reason: 'en pause',
-    );
+    expect(findIcon(ControlIcons.play), findsOneWidget, reason: 'en pause');
 
     await t.tap(find.byKey(const Key('mini-player-play-toggle')));
     await t.pump();
