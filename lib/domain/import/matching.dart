@@ -21,23 +21,35 @@ const Duration kCatalogSearchTimeout = Duration(milliseconds: 2500);
 
 /// Nettoyage titre/artiste : minuscules, espaces collés, retrait tags CB.
 /// Tags retirés : feat., ft., remaster, live, [n] (ex: [1], [2023]).
+/// Parenthèses et crochets aussi nettoyés.
 String normalizeTitle(String s) {
   var t = s.toLowerCase().trim();
   t = t.replaceAll(RegExp(r'\s+'), ' ');
-  t = t.replaceAll(RegExp(r'\b(feat\.?|ft\.?)\b', caseSensitive: false), '');
+  // feat., ft.
+  t = t.replaceAll(RegExp(r'feat\.', caseSensitive: false), '');
+  t = t.replaceAll(RegExp(r'ft\.', caseSensitive: false), '');
+  // remaster, live (dans parenthèses ou crochets)
+  t = t.replaceAll(RegExp(r'[\(\[](remaster|live)[\)\]]'), '');
   t = t.replaceAll(RegExp(r'\bremaster\b'), '');
   t = t.replaceAll(RegExp(r'\blive\b'), '');
+  // [n] tags (chiffres seulement)
   t = t.replaceAll(RegExp(r'\[\d+\]'), '');
+  // Parenthèses/crochets vides résiduelles
+  t = t.replaceAll(RegExp(r'[\(\[]\s*[\)\]]'), '');
+  // Nettoyer espaces multiples
+  t = t.replaceAll(RegExp(r'\s+'), ' ');
   return t.trim();
 }
 
 String normalizeArtist(String s) {
   var a = s.toLowerCase().trim();
   a = a.replaceAll(RegExp(r'\s+'), ' ');
-  a = a.replaceAll(RegExp(r'\b(feat\.?|ft\.?)\b', caseSensitive: false), '');
+  a = a.replaceAll(RegExp(r'feat\.', caseSensitive: false), '');
+  a = a.replaceAll(RegExp(r'ft\.', caseSensitive: false), '');
   a = a.replaceAll(RegExp(r'\bremaster\b'), '');
   a = a.replaceAll(RegExp(r'\blive\b'), '');
   a = a.replaceAll(RegExp(r'\[\d+\]'), '');
+  a = a.replaceAll(RegExp(r'\s+'), ' ');
   return a.trim();
 }
 
