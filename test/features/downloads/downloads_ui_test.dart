@@ -25,7 +25,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../helpers/app.dart';
-import '../../shared/find_sficon.dart';
+import '../../shared/find_icon.dart';
+
+import 'package:anymusic/shared/icons/app_icon.dart';
+import 'package:flutter_mingcute/flutter_mingcute.dart';
+
 import '../downloads/downloads_controller_test.dart'
     show FakeDownloadRepository, kSongB, kTrack, kTrackB;
 
@@ -75,11 +79,11 @@ void main() {
         final tokens = AnymusicTokens.of(
           t.element(find.byKey(const Key('download-button'))),
         );
-        final actionIcon = t.widget<SFIcon>(
+        final actionIcon = t.widget<AppIcon>(
           find
               .descendant(
                 of: find.byKey(const Key('download-button')),
-                matching: find.byType(SFIcon),
+                matching: find.byType(AppIcon),
               )
               .first,
         );
@@ -143,7 +147,7 @@ void main() {
           findsOneWidget,
           reason: 'état succès explicite',
         );
-        expect(findSfIcon(SFIcons.sf_checkmark_circle), findsOneWidget);
+        expect(findIcon(MingCuteIcons.checkCircleLine), findsOneWidget);
         expect(repository.downloads, [kSong]);
         expect(t.takeException(), isNull);
       },
