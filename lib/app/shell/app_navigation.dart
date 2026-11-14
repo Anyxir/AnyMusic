@@ -1,6 +1,7 @@
 import 'package:anymusic/core/theme/app_tokens.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter_sficon/flutter_sficon.dart';
+import 'package:flutter_mingcute/flutter_mingcute.dart';
+import 'package:anymusic/shared/icons/app_icon.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 
 /// Destinations de navigation AnyMusic — la source unique des clés `nav-*`,
@@ -10,27 +11,27 @@ import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 /// 2026-10-20) : cinq destinations dans l'ordre des branches du routeur,
 /// une seule source pour le rail **et** la barre basse.
 const List<({Key key, IconData icon, String label})> anymusicDestinations = [
-  (
-    key: Key('nav-search'),
-    icon: SFIcons.sf_magnifyingglass,
-    label: 'Recherche',
-  ),
+  (key: Key('nav-search'), icon: MingCuteIcons.searchLine, label: 'Recherche'),
   (
     key: Key('nav-library'),
-    icon: SFIcons.sf_music_note_house,
+    icon: MingCuteIcons.albumLine,
     label: 'Bibliothèque',
   ),
   (
     key: Key('nav-playlists'),
-    icon: SFIcons.sf_music_note_list,
+    icon: MingCuteIcons.playlistLine,
     label: 'Playlists',
   ),
   (
     key: Key('nav-downloads'),
-    icon: SFIcons.sf_arrow_down_to_line,
+    icon: MingCuteIcons.downloadLine,
     label: 'Téléchargements',
   ),
-  (key: Key('nav-settings'), icon: SFIcons.sf_gearshape, label: 'Réglages'),
+  (
+    key: Key('nav-settings'),
+    icon: MingCuteIcons.settings1Line,
+    label: 'Réglages',
+  ),
 ];
 
 /// Hauteur de la barre basse annoncée à `GlassScaffold` : la barre basse
@@ -155,7 +156,7 @@ class _RailDestination extends StatelessWidget {
               mainAxisAlignment: MainAxisAlignment.center,
               mainAxisSize: MainAxisSize.min,
               children: [
-                SFIcon(destination.icon, color: accent),
+                AppIcon(destination.icon, color: accent),
                 SizedBox(height: tokens.spaceXs),
                 Text(
                   destination.label,
@@ -205,7 +206,7 @@ class AnymusicGlassTabBar extends StatelessWidget {
           GlassTab(
             icon: KeyedSubtree(
               key: destination.key,
-              child: SFIcon(destination.icon),
+              child: AppIcon(destination.icon),
             ),
             // Canal a11y : l'onglet muet reste nommé pour les lecteurs
             // d'écran (le package l'applique à l'icône : `semanticLabel`
