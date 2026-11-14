@@ -186,6 +186,84 @@ void main() {
   );
 
   test(
+    'retry après échec moteur : reprend à la position connue, jamais à zéro',
+    () async {
+      final h = await _playingHarness();
+      const at = Duration(seconds: 42);
+      h.engine.emitPosition(at);
+      await _settle();
+
+      h.engine.emitError(const PlaybackFailure(PlaybackFailureReason.unknown));
+      await _settle();
+
+      final failed = h.container.read(playerControllerProvider);
+      expect(failed.status, PlayerStatus.failed);
+      expect(
+        failed.position,
+        at,
+        reason: 'la dernière position connue survit à l’échec',
+      );
+
+      await h.container.read(playerControllerProvider.notifier).retry();
+      await _settle();
+
+      final state = h.container.read(playerControllerProvider);
+      expect(
+        h.resolver,
+        isA<FakeStreamResolver>(),
+        reason: 'précondition : résolveur factice',
+      );
+      expect(
+        (h.resolver as FakeStreamResolver).resolved,
+        hasLength(2),
+        reason: 'le flux est résolu à nouveau (URL potentiellement expirée)',
+      );
+      expect(h.engine.opened, hasLength(2), reason: 'réouverture du flux');
+      expect(
+        h.engine.seeks,
+        contains(at),
+        reason: 'le moteur est repositionné à la position de l’échec',
+      );
+      expect(
+        state.position,
+        at,
+        reason: 'l’état affiche la position de reprise pendant le chargement',
+      );
+      expect(
+        state.status,
+        isNot(PlayerStatus.failed),
+        reason: 'le retry relance la séquence, l’échec ne latched plus',
+      );
+    },
+  );
+
+  test(
+    'retry après échec moteur : la file et l’index courant sont conservés',
+    () async {
+      final h = _harness(resolver: FakeStreamResolver.resolving(kFakeStream));
+      final notifier = h.container.read(playerControllerProvider.notifier);
+      await notifier.setQueue([_song, _songB], startIndex: 1);
+      await _settle();
+      h.engine.emitProcessingState(PlaybackProcessingState.ready);
+      h.engine.emitPlaying(true);
+      await _settle();
+
+      h.engine.emitError(const PlaybackFailure(PlaybackFailureReason.unknown));
+      await _settle();
+
+      await notifier.retry();
+      await _settle();
+
+      final state = h.container.read(playerControllerProvider);
+      expect(state.queue, [
+        _song,
+        _songB,
+      ], reason: 'le retry ne réduit pas la file à un seul morceau');
+      expect(state.currentIndex, 1, reason: 'l’index courant est conservé');
+    },
+  );
+
+  test(
     'transition → failed (résolution en échec) : échec typé, rien d’inventé',
     () async {
       const failure = StreamFailure(StreamFailureReason.expired);

@@ -187,6 +187,26 @@ class PlayerNotifier extends Notifier<PlayerState> {
   Future<void> playSong(Song song) =>
       _play(song, queue: List<Song>.unmodifiable([song]), currentIndex: 0);
 
+  /// Réessaie la lecture après un échec : le flux est résolu à nouveau
+  /// (l'URL peut avoir expiré entre-temps) et la lecture reprend à la
+  /// position connue [PlayerState.position] — jamais à zéro. La file et
+  /// l'index courant sont conservés (un retry ne réduit pas la file à un
+  /// seul morceau, contrairement à [playSong]). Sans morceau courant :
+  /// neutre, rien à réessayer.
+  Future<void> retry() async {
+    final song = state.song;
+    if (song == null) return;
+    final queue = state.queue;
+    await _play(
+      song,
+      queue: queue.isEmpty
+          ? List<Song>.unmodifiable([song])
+          : List<Song>.unmodifiable(queue),
+      currentIndex: state.currentIndex ?? 0,
+      startPosition: state.position,
+    );
+  }
+
   /// Résout [song] sur [streamResolverProvider], ouvre le résultat sur le
   /// moteur et le joue — le chemin unique de toute lecture (piste choisie,
   /// file, avance, relance). Publie d'emblée la nouvelle file et l'index
@@ -274,17 +294,18 @@ class PlayerNotifier extends Notifier<PlayerState> {
           // ouverte ne doit alors jamais démarrer à son profit — le morceau
           // demandé la remplacera par la sienne.
           if (!_isCurrent(generation)) return;
-          if (autoPlay) {
-            await _engine.play();
-          } else if (startPosition > Duration.zero) {
-            // Reprise en pause (spec D5-2) : la lecture est interdite, mais
-            // la position de reprise doit être demandée au moteur — un simple
-            // relancement restaure la position visée. Le vrai moteur
-            // (media_kit) ignore ou écrase ce seek tant que le flux charge
-            // (constat émulateur, plan T10) : la position est mémorisée pour
-            // être redemandée dès que le moteur publie `ready`.
+          if (startPosition > Duration.zero) {
+            // Reprise à une position donnée (checkpoint D5-2 en pause, ou
+            // retry après échec en lecture) : le seek est demandé au moteur
+            // quelle que soit la suite. Le vrai moteur (media_kit) ignore ou
+            // écrase ce seek tant que le flux charge (constat émulateur, plan
+            // T10) : la position est mémorisée pour être redemandée dès que
+            // le moteur publie `ready`.
             _pendingRestoreSeek = startPosition;
             await _engine.seek(startPosition);
+          }
+          if (autoPlay) {
+            await _engine.play();
           }
         } catch (error) {
           if (_isCurrent(generation)) _fail(error);

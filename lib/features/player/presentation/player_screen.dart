@@ -217,7 +217,9 @@ class _PlayerBody extends ConsumerWidget {
             StateView.error(
               key: const Key('player-error'),
               message: playerErrorMessage(state.failure!),
-              onRetry: () => playerNotifier.playSong(song),
+              // Le retry reprend à la position connue et conserve la file
+              // (playSong relancerait le morceau depuis zéro).
+              onRetry: () => playerNotifier.retry(),
             ),
           ],
           if (state.status != PlayerStatus.failed) ...[

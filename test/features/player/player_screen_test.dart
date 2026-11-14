@@ -294,6 +294,44 @@ void main() {
     },
   );
 
+  uiTest(
+    'réessai après échec en cours d’écoute : reprise à la position, pas à zéro',
+    (t) async {
+      final f = _fakes();
+      await t.pumpWidget(_harness(f.engine, f.resolver));
+      await _startPlaying(t);
+
+      const at = Duration(seconds: 42);
+      f.engine.emitPosition(at);
+      await t.pump();
+      f.engine.emitError(const PlaybackFailure(PlaybackFailureReason.unknown));
+      // L'événement de flux, la publication d'état et le rebuild sont trois
+      // temps : pumpAndSettle attend la stabilisation complète de l'arbre.
+      await t.pumpAndSettle();
+      expect(find.byKey(const Key('player-error')), findsOneWidget);
+
+      await t.tap(find.text('Réessayer'));
+      // Écran de chargement : animation en boucle → pumpAndSettle ne se
+      // stabilise jamais ; quelques frames suffisent à parcourir la séquence
+      // (résolution → ouverture → seek → lecture), tout est synchrone.
+      for (var i = 0; i < 5; i++) {
+        await t.pump();
+      }
+
+      expect(
+        f.engine.seeks,
+        contains(at),
+        reason: 'le moteur reprend à la position de l’échec, jamais à zéro',
+      );
+      expect(
+        f.resolver.resolved,
+        hasLength(2),
+        reason: 'le flux est résolu à nouveau',
+      );
+      expect(t.takeException(), isNull);
+    },
+  );
+
   uiTest('sémantique : rôles et libellés sur chaque commande', (t) async {
     final f = _fakes();
     // `testWidgets` active la sémantique par défaut (comme les tests de la
