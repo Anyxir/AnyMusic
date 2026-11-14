@@ -40,6 +40,9 @@ _harness({required StreamResolver resolver}) {
     overrides: [
       playbackEngineProvider.overrideWithValue(engine),
       streamResolverProvider.overrideWithValue(resolver),
+      // Reprise automatique sans attente : les timers de zéro milliseconde
+      // sont purgés par `pumpEventQueue`, jamais par l'horloge réelle.
+      autoRetryDelayProvider.overrideWithValue(Duration.zero),
     ],
   );
   addTearDown(container.dispose);
@@ -193,7 +196,7 @@ void main() {
       h.engine.emitPosition(at);
       await _settle();
 
-      h.engine.emitError(const PlaybackFailure(PlaybackFailureReason.unknown));
+      h.engine.emitError(const PlaybackFailure(PlaybackFailureReason.decode));
       await _settle();
 
       final failed = h.container.read(playerControllerProvider);
@@ -248,7 +251,7 @@ void main() {
       h.engine.emitPlaying(true);
       await _settle();
 
-      h.engine.emitError(const PlaybackFailure(PlaybackFailureReason.unknown));
+      h.engine.emitError(const PlaybackFailure(PlaybackFailureReason.decode));
       await _settle();
 
       await notifier.retry();
@@ -260,6 +263,202 @@ void main() {
         _songB,
       ], reason: 'le retry ne réduit pas la file à un seul morceau');
       expect(state.currentIndex, 1, reason: 'l’index courant est conservé');
+    },
+  );
+
+  test(
+    'auto-reprise sur échec transitoire : jamais de failed, relance bornée',
+    () async {
+      final h = await _playingHarness();
+      const at = Duration(seconds: 42);
+      h.engine.emitPosition(at);
+      await _settle();
+
+      // mpv n'arrive pas à ouvrir le flux (coupure réseau) : premier échec.
+      h.engine.emitError(const PlaybackFailure(PlaybackFailureReason.unknown));
+      await _settle();
+      // La reprise s'exécute (async, Duration.zero) : simuler sa réussite
+      // (ready + playing) pour que le contrôleur marque le cycle comme fini.
+      h.engine.emitProcessingState(PlaybackProcessingState.ready);
+      h.engine.emitPlaying(true);
+      await _settle();
+
+      var state = h.container.read(playerControllerProvider);
+      expect(
+        state.status,
+        isNot(PlayerStatus.failed),
+        reason: 'un échec transitoire ne s’affiche pas, la reprise part',
+      );
+      expect(
+        state.failure,
+        isNull,
+        reason: 'aucun message d’échec n’est publié pendant la reprise',
+      );
+      expect(
+        h.engine.opened,
+        hasLength(2),
+        reason: 'la séquence est relancée (ouverture initiale + reprise)',
+      );
+      expect(
+        h.engine.seeks,
+        contains(at),
+        reason: 'la reprise repart à la position de l’échec, jamais à zéro',
+      );
+
+      // L’échec persiste : deuxième (et dernière) reprise automatique.
+      h.engine.emitError(const PlaybackFailure(PlaybackFailureReason.unknown));
+      await _settle();
+      h.engine.emitProcessingState(PlaybackProcessingState.ready);
+      h.engine.emitPlaying(true);
+      await _settle();
+      state = h.container.read(playerControllerProvider);
+      expect(
+        state.status,
+        isNot(PlayerStatus.failed),
+        reason: 'la deuxième relance part encore sans afficher l’échec',
+      );
+      expect(h.engine.opened, hasLength(3), reason: 'deuxième relance');
+
+      // Budget épuisé : l’échec devient visible, la reprise manuelle reste.
+      h.engine.emitError(const PlaybackFailure(PlaybackFailureReason.unknown));
+      await _settle();
+      state = h.container.read(playerControllerProvider);
+      expect(
+        state.status,
+        PlayerStatus.failed,
+        reason:
+            'après le budget, l’échec est publié (jamais de boucle '
+            'infinie)',
+      );
+      expect(
+        state.failure,
+        const PlaybackFailure(PlaybackFailureReason.unknown),
+      );
+    },
+  );
+
+  test(
+    'auto-reprise : coupure réseau à la résolution, reprise sans erreur',
+    () async {
+      var attempts = 0;
+      final h = _harness(
+        resolver: FakeStreamResolver((_) {
+          attempts++;
+          // Première résolution (lecture initiale) et troisième (deuxième
+          // reprise) passent ; la reprise intermédiaire tombe sur la
+          // coupure réseau.
+          if (attempts == 2) {
+            return const Err<MediaStream, Failure>(NoConnectionFailure());
+          }
+          return const Ok<MediaStream, Failure>(kFakeStream);
+        }),
+      );
+      final notifier = h.container.read(playerControllerProvider.notifier);
+      await notifier.playSong(_song);
+      h.engine.emitProcessingState(PlaybackProcessingState.ready);
+      h.engine.emitPlaying(true);
+      await _settle();
+
+      h.engine.emitError(const PlaybackFailure(PlaybackFailureReason.unknown));
+
+      // La reprise auto peut necessiter plusieurs cycles (retry 1 echoue au
+      // resolver, retry 2 reussit) : on boucle jusqu'a succes ou echec final.
+      for (var i = 0; i < 5; i++) {
+        await _settle();
+        final state = h.container.read(playerControllerProvider);
+        if (state.status == PlayerStatus.failed) break;
+        if (attempts >= 3) break;
+        // Simuler la fin de la reprise en cours (ready + playing).
+        h.engine.emitProcessingState(PlaybackProcessingState.ready);
+        h.engine.emitPlaying(true);
+      }
+
+      final state = h.container.read(playerControllerProvider);
+      expect(
+        state.status,
+        isNot(PlayerStatus.failed),
+        reason: 'echec reseau de resolution = transitoire : pas d\'erreur affichee, la reprise continue',
+      );
+      expect(
+        attempts,
+        greaterThanOrEqualTo(3),
+        reason: 'la reprise a rÃ©essayÃ© apres la coupure reseau',
+      );
+      expect(h.engine.opened, hasLength(2), reason: 'flux rouvert au bout');
+    },
+  );
+
+  test(
+    'auto-reprise : le budget se renouvelle quand la lecture reprend',
+    () async {
+      final h = await _playingHarness();
+      h.engine.emitProcessingState(PlaybackProcessingState.ready);
+      h.engine.emitPlaying(true);
+      await _settle();
+
+      // Budget épuisé : deux reprises auto (3 échecs = 2 absorbés, 3e publié).
+      h.engine.emitError(const PlaybackFailure(PlaybackFailureReason.unknown));
+      await _settle();
+      h.engine.emitProcessingState(PlaybackProcessingState.ready);
+      h.engine.emitPlaying(true);
+      await _settle();
+
+      h.engine.emitError(const PlaybackFailure(PlaybackFailureReason.unknown));
+      await _settle();
+      h.engine.emitProcessingState(PlaybackProcessingState.ready);
+      h.engine.emitPlaying(true);
+      await _settle();
+
+      // 3e échec -> budget épuisé, échec publié.
+      h.engine.emitError(const PlaybackFailure(PlaybackFailureReason.unknown));
+      await _settle();
+      expect(
+        h.container.read(playerControllerProvider).status,
+        PlayerStatus.failed,
+        reason: 'précondition : budget épuisé (2 reprises max)',
+      );
+
+      // Une reprise manuelle remet le compteur à zéro (volonté
+      // utilisateur) : le prochain échec est de nouveau absorbé.
+      final openedBefore = h.engine.opened.length;
+      await h.container.read(playerControllerProvider.notifier).retry();
+      h.engine.emitProcessingState(PlaybackProcessingState.ready);
+      h.engine.emitPlaying(true);
+      await _settle();
+
+      h.engine.emitError(const PlaybackFailure(PlaybackFailureReason.unknown));
+      await _settle();
+      h.engine.emitProcessingState(PlaybackProcessingState.ready);
+      h.engine.emitPlaying(true);
+      await _settle();
+      expect(
+        h.container.read(playerControllerProvider).status,
+        isNot(PlayerStatus.failed),
+        reason: 'budget renouvelé : un échec après reprise est absorbé',
+      );
+      expect(
+        h.engine.opened.length,
+        openedBefore + 2,
+        reason: 'la relance manuelle + la reprise auto ont rouvert le flux',
+      );
+
+      // Mais le budget reste borné : deux reprises max, puis échec.
+      h.engine.emitError(const PlaybackFailure(PlaybackFailureReason.unknown));
+      await _settle();
+      h.engine.emitProcessingState(PlaybackProcessingState.ready);
+      h.engine.emitPlaying(true);
+      await _settle();
+
+      // 3e après renouvellement -> budget épuisé, échec publié.
+      h.engine.emitError(const PlaybackFailure(PlaybackFailureReason.unknown));
+      await _settle();
+      expect(
+        h.container.read(playerControllerProvider).status,
+        PlayerStatus.failed,
+        reason:
+            'après renouvellement, le budget épuisé réaffiche l\'échec '
+            '(jamais de boucle infinie)',
+      );
     },
   );
 
