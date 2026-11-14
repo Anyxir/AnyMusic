@@ -22,6 +22,7 @@ library;
 import 'dart:async';
 
 import 'package:anymusic/core/errors/failures.dart';
+import 'package:flutter/foundation.dart';
 import 'package:anymusic/core/utils/fade.dart';
 import 'package:anymusic/domain/models/player_state.dart';
 import 'package:anymusic/domain/models/song.dart';
@@ -128,12 +129,30 @@ class MediaKitPlaybackEngine implements PlaybackEngine {
     });
     _errorSub = _player.stream.error.listen((message) {
       if (message.isEmpty) return;
+      // Journal de diagnostic : message brut + décision de classification,
+      // pour traquer les faux « La lecture a échoué » restants sur mobile.
+      final transient = isTransientLibmpvError(message);
+      debugPrint(
+        '[anymusic][mpv:error] brut="$message" transitoire=$transient',
+      );
       // Coupure réseau transitoire : mpv reprend seul — publier un échec
       // latched ici causait le faux « La lecture a échoué » sur mobile.
-      if (isTransientLibmpvError(message)) return;
+      if (transient) return;
+      final failure = playbackFailureFromLibmpv(message);
+      debugPrint('[anymusic][mpv:error] publication échec: $failure');
       _failed = true;
       _processingState.add(PlaybackProcessingState.failed);
-      _error.add(playbackFailureFromLibmpv(message));
+      _error.add(failure);
+    });
+    // Journal de diagnostic : tous les logs mpv (niveaux warn/error surtout)
+    // — contexte autour d'un échec, pour voir ce que mpv raconte avant.
+    _player.stream.log.listen((entry) {
+      if (entry.level == 'error' || entry.level == 'warn') {
+        debugPrint(
+          '[anymusic][mpv:log] ${entry.level} ${entry.prefix}: '
+          '${entry.text}',
+        );
+      }
     });
   }
 
