@@ -37,13 +37,14 @@ import 'package:anymusic/features/library/presentation/library_messages.dart';
 import 'package:anymusic/features/playlists/playlists_controller.dart';
 import 'package:anymusic/features/playlists/presentation/add_to_playlist_sheet.dart';
 import 'package:anymusic/features/player/player_controller.dart';
+import 'package:anymusic/shared/icons/app_icon.dart';
 import 'package:anymusic/shared/widgets/app_logo.dart';
 import 'package:anymusic/shared/widgets/failure_banner.dart';
 import 'package:anymusic/shared/widgets/song_tile.dart';
 import 'package:anymusic/shared/widgets/state_view.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_mingcute/flutter_mingcute.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:flutter_sficon/flutter_sficon.dart';
 
 /// Écran Bibliothèque — contenu nu de la branche `/library`.
 class LibraryScreen extends ConsumerStatefulWidget {
@@ -357,7 +358,7 @@ class _LibraryTile extends ConsumerWidget {
                         onPressed: () => unawaited(
                           showAddToPlaylistSheet(context, song: song),
                         ),
-                        icon: const SFIcon(SFIcons.sf_text_badge_plus),
+                        icon: const AppIcon(MingCuteIcons.addCircleLine),
                       ),
                     ),
                   Semantics(
@@ -381,11 +382,11 @@ class _LibraryTile extends ConsumerWidget {
                                   .removeDownload(song.id),
                             ),
                       icon: likedSection
-                          ? SFIcon(
-                              SFIcons.sf_heart_fill,
+                          ? AppIcon(
+                              MingCuteIcons.heartFill,
                               color: tokens.goldAccent,
                             )
-                          : const SFIcon(SFIcons.sf_trash),
+                          : const AppIcon(MingCuteIcons.deleteLine),
                     ),
                   ),
                 ],

@@ -35,12 +35,13 @@ import 'package:anymusic/domain/models/song.dart';
 import 'package:anymusic/features/playlists/presentation/add_to_playlist_sheet.dart';
 import 'package:anymusic/features/player/player_controller.dart';
 import 'package:anymusic/features/search/search_controller.dart';
+import 'package:anymusic/shared/icons/app_icon.dart';
 import 'package:anymusic/shared/widgets/app_logo.dart';
 import 'package:anymusic/shared/widgets/song_tile.dart';
 import 'package:anymusic/shared/widgets/state_view.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_mingcute/flutter_mingcute.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:flutter_sficon/flutter_sficon.dart';
 import 'package:go_router/go_router.dart';
 
 /// Plancher de cible ≥ 44 px pour l'affordance d'ajout : sous Windows la
@@ -75,7 +76,7 @@ class SearchView extends ConsumerWidget {
                   ref.read(searchControllerProvider.notifier).query(value),
               decoration: const InputDecoration(
                 hintText: 'Rechercher un morceau, un artiste…',
-                prefixIcon: SFIcon(SFIcons.sf_magnifyingglass),
+                prefixIcon: AppIcon(MingCuteIcons.searchLine),
               ),
             ),
           ),
@@ -180,7 +181,10 @@ class _SearchResultRow extends StatelessWidget {
           style: _iconButtonTargetStyle,
           visualDensity: VisualDensity.standard,
           onPressed: () => showAddToPlaylistSheet(context, song: song),
-          icon: SFIcon(SFIcons.sf_text_badge_plus, color: tokens.textSecondary),
+          icon: AppIcon(
+            MingCuteIcons.addCircleLine,
+            color: tokens.textSecondary,
+          ),
         ),
       ),
     );

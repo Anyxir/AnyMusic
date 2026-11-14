@@ -34,12 +34,13 @@ import 'package:anymusic/features/downloads/downloads_controller.dart';
 import 'package:anymusic/features/artist/artist_controller.dart';
 import 'package:anymusic/features/player/player_controller.dart';
 import 'package:anymusic/features/player/presentation/mini_player.dart';
+import 'package:anymusic/shared/icons/app_icon.dart';
 import 'package:anymusic/shared/widgets/app_logo.dart';
 import 'package:anymusic/shared/widgets/song_tile.dart';
 import 'package:anymusic/shared/widgets/state_view.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_mingcute/flutter_mingcute.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:flutter_sficon/flutter_sficon.dart';
 import 'package:go_router/go_router.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 
@@ -85,7 +86,7 @@ class ArtistScreen extends ConsumerWidget {
               tooltip: 'Retour',
               style: _iconButtonTargetStyle,
               onPressed: () => _back(context),
-              icon: const SFIcon(SFIcons.sf_chevron_left),
+              icon: const AppIcon(MingCuteIcons.arrowLeftLine),
             ),
           ),
           // La barre reste discrète : titre = nom de l'artiste uniquement
@@ -284,7 +285,7 @@ class _Body extends ConsumerWidget {
                             .read(downloadsControllerProvider.notifier)
                             .downloadAll(songs)
                       : null,
-                  icon: const SFIcon(SFIcons.sf_arrow_down_to_line),
+                  icon: const AppIcon(MingCuteIcons.downloadLine),
                   label: const Text('Télécharger les morceaux'),
                 ),
               ),
@@ -353,8 +354,8 @@ class _QueueIndicator extends ConsumerWidget {
     return Row(
       key: const Key('artist-queue'),
       children: [
-        SFIcon(
-          SFIcons.sf_square_and_arrow_down,
+        AppIcon(
+          MingCuteIcons.downloadFill,
           color: tokens.goldAccent,
           semanticsLabel:
               'Téléchargement en file : ${queue.done} sur ${queue.total}',
@@ -378,7 +379,10 @@ class _QueueIndicator extends ConsumerWidget {
             style: _iconButtonTargetStyle,
             onPressed: () =>
                 ref.read(downloadsControllerProvider.notifier).cancelQueue(),
-            icon: SFIcon(SFIcons.sf_xmark_circle, color: tokens.errorColor),
+            icon: AppIcon(
+              MingCuteIcons.closeCircleLine,
+              color: tokens.errorColor,
+            ),
           ),
         ),
       ],
