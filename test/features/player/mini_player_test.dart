@@ -28,6 +28,7 @@ import 'package:flutter_test/flutter_test.dart';
 import '../../helpers/app.dart';
 import 'fake_playback_engine.dart';
 import '../../shared/find_sficon.dart';
+import '../../shared/find_icon.dart';
 
 /// Wrapper de test Drift-compatible (pattern T5, playlists_ui_test) :
 /// après le corps du test, on démonte l'arbre (pump SizedBox.shrink) puis
@@ -351,14 +352,14 @@ void main() {
     await t.tap(find.byKey(const Key('mini-player-repeat')));
     await t.pump();
     expect(state().repeatMode, RepeatMode.all);
-    expect(findSfIcon(SFIcons.sf_repeat), findsOneWidget);
+    expect(findIcon(ControlIcons.repeatAll), findsOneWidget);
     await t.tap(find.byKey(const Key('mini-player-repeat')));
     await t.pump();
     expect(state().repeatMode, RepeatMode.one);
     expect(
-      findSfIcon(SFIcons.sf_repeat_1),
+      findIcon(ControlIcons.repeatOne),
       findsOneWidget,
-      reason: 'la boucle sur le morceau change l’icône (« 1 »)',
+      reason: "la boucle sur le morceau change l'icône (« 1 »)",
     );
     expect(
       t.getSemantics(find.byKey(const Key('mini-player-repeat'))).label,
@@ -384,7 +385,7 @@ void main() {
       t.getSemantics(find.byKey(const Key('mini-player-mute'))).label,
       'Couper le son',
     );
-    expect(findSfIcon(SFIcons.sf_speaker_wave_2_fill), findsOneWidget);
+    expect(findIcon(ControlIcons.volumeOn), findsOneWidget);
 
     await t.tap(find.byKey(const Key('mini-player-mute')));
     await t.pump();
@@ -394,7 +395,7 @@ void main() {
       'Rétablir le son',
     );
     expect(
-      findSfIcon(SFIcons.sf_speaker_slash_fill),
+      findIcon(ControlIcons.volumeOff),
       findsOneWidget,
       reason: 'icône de coupure affichée',
     );
@@ -823,7 +824,7 @@ void main() {
       of: shuffle,
       matching: find.byKey(const Key('icon-control-active-dot')),
     );
-    final glyph = findSfIcon(ControlIcons.shuffle);
+    final glyph = findIcon(ControlIcons.shuffle);
 
     expect(t.getSemantics(shuffle).label, 'Activer le mode aléatoire');
     expect(dot, findsNothing, reason: 'inactif : pas de pastille');

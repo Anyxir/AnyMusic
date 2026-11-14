@@ -22,7 +22,8 @@ import 'dart:math' as math;
 
 import 'package:anymusic/core/theme/app_tokens.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter_sficon/flutter_sficon.dart';
+import 'package:flutter_mingcute/flutter_mingcute.dart';
+import 'package:anymusic/shared/icons/app_icon.dart';
 
 /// Pochette de [title] (nom affiché dans le libellé de sémantique),
 /// chargée depuis [url] ; `null` → repli immédiat.
@@ -100,8 +101,8 @@ class _FallbackCover extends StatelessWidget {
         ),
       ),
       child: Center(
-        child: SFIcon(
-          SFIcons.sf_music_note,
+        child: AppIcon(
+          MingCuteIcons.musicLine,
           color: tokens.goldAccent,
           fontSize: size * 0.45,
         ),

@@ -29,6 +29,9 @@ import '../../features/downloads/downloads_controller_test.dart'
 import '../../helpers/app.dart';
 import 'fake_playback_engine.dart';
 import '../../shared/find_sficon.dart';
+import '../../shared/find_icon.dart';
+
+import 'package:flutter_mingcute/flutter_mingcute.dart';
 
 /// Wrapper de test Drift-compatible (pattern T5, playlists_ui_test) :
 /// après le corps du test, on démonte l'arbre (pump SizedBox.shrink) puis
@@ -474,7 +477,7 @@ void main() {
       // La pochette du lecteur : le composant du kit, côté affiché lisible à
       // la taille réelle (le repli note-dorée signifie "pas de pochette").
       expect(t.widget<SongCover>(cover).url, isNull);
-      expect(findSfIcon(SFIcons.sf_music_note), findsOneWidget);
+      expect(findIcon(MingCuteIcons.musicLine), findsOneWidget);
       expect(t.takeException(), isNull);
     });
 

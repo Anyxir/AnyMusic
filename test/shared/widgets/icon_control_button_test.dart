@@ -17,7 +17,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../helpers/app.dart';
-import '../find_sficon.dart';
+import '../find_icon.dart';
 
 /// Monte une bascule seule sous le vrai thème AnyMusic (jetons réels).
 Future<void> _pumpBascule(
@@ -94,7 +94,7 @@ void main() {
       reason: 'desactive = couleur secondaire lisible, jamais le fantome',
     );
     expect(
-      findSfIcon(ControlIcons.shuffle),
+      findIcon(ControlIcons.shuffle),
       findsOneWidget,
       reason: 'le glyphe reste rendu meme desactive',
     );

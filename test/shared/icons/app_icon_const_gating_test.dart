@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 void main() {
   test('chaque AppIcon de lib/ référence un IconData const (pas d\'appel ni interpolation)', () {
     final offenders = <String>[];
+    int appIconCount = 0;
 
     // Regex pour trouver AppIcon( ... ) - capture le premier argument jusqu'à la première virgule de niveau 0
     final appIconPattern = RegExp(r'AppIcon\(([^,()]+(?:\([^)]*\)[^,()]*)*)');
@@ -16,6 +17,7 @@ void main() {
       final content = lines.join('\n');
 
       for (final match in appIconPattern.allMatches(content)) {
+        appIconCount++;
         final firstArg = match.group(1)!.trim();
         // L'argument doit être une référence simple (ex: MingCuteIcons.musicLine, ControlIcons.play)
         // Pas d'appel de fonction (pas de '('), pas d'interpolation (pas de '$')
@@ -28,8 +30,13 @@ void main() {
       }
     }
 
-    // Pour l'instant, le compteur est 0 (migration pas commencée) -> test vert vacuairement
-    // L'assert `isNotEmpty` sera ajouté en tâche 4 (premier lot qui crée des sites)
+    // Lot shared (tâche 4) : 4 sites AppIcon créés — le compteur doit être > 0
+    // pour que ce test ne soit pas un filet muet.
+    expect(
+      appIconCount,
+      greaterThan(0),
+      reason: 'la migration doit avoir lieu',
+    );
     // Motivation : incident Windows du 25/10, glyphe retiré de la police shakee,
     // preuve statique demandée (spec décision 0).
     expect(

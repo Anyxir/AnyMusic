@@ -13,7 +13,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../helpers/app.dart';
-import '../find_sficon.dart';
+import '../find_icon.dart';
+
+import 'package:flutter_mingcute/flutter_mingcute.dart';
 
 AnymusicTokens tokensOfStandardTheme() =>
     buildAnymusicTheme(AnymusicAppearance.standard)
@@ -94,7 +96,7 @@ void main() {
         await t.pump();
         await t.pump();
 
-        expect(findSfIcon(SFIcons.sf_music_note), findsOneWidget);
+        expect(findIcon(MingCuteIcons.musicLine), findsOneWidget);
         // loadingBuilder discret : pas de roue de chargement.
         expect(
           find.byType(CircularProgressIndicator),
@@ -113,13 +115,13 @@ void main() {
     ) async {
       await pumpGlass(t, const SongCover(url: null));
 
-      expect(findSfIcon(SFIcons.sf_music_note), findsOneWidget);
+      expect(findIcon(MingCuteIcons.musicLine), findsOneWidget);
       expect(find.byType(Image), findsNothing);
 
       final fallback = t.widget<DecoratedBox>(
         find
             .ancestor(
-              of: findSfIcon(SFIcons.sf_music_note),
+              of: findIcon(MingCuteIcons.musicLine),
               matching: find.byType(DecoratedBox),
             )
             .first,

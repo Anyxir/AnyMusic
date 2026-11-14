@@ -14,7 +14,9 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../helpers/app.dart';
-import '../find_sficon.dart';
+import '../find_icon.dart';
+
+import 'package:flutter_mingcute/flutter_mingcute.dart';
 
 AnymusicTokens tokensOfStandardTheme() =>
     buildAnymusicTheme(AnymusicAppearance.standard)
@@ -144,9 +146,9 @@ void main() {
         const AppLogo(size: 48, asset: 'assets/images/inexistant.png'),
       );
       await tester.pumpAndSettle();
-      expect(findSfIcon(SFIcons.sf_music_note), findsOneWidget);
+      expect(findIcon(MingCuteIcons.musicLine), findsOneWidget);
       // La sémantique du repli porte toujours la marque.
-      final semantics = tester.getSemantics(findSfIcon(SFIcons.sf_music_note));
+      final semantics = tester.getSemantics(findIcon(MingCuteIcons.musicLine));
       expect(semantics.label, contains('AnyMusic'));
     });
   });

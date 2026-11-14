@@ -6,7 +6,7 @@ library;
 
 import 'package:anymusic/core/theme/app_tokens.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter_sficon/flutter_sficon.dart';
+import 'package:anymusic/shared/icons/app_icon.dart';
 
 /// Bouton de contrôle icône générique (répétition, mélange, précédente,
 /// suivante, muet).
@@ -91,7 +91,7 @@ class IconControlButton extends StatelessWidget {
         icon: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            SFIcon(icon),
+            AppIcon(icon),
             if (toggle)
               SizedBox(
                 width: tokens.spaceXs,
