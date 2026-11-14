@@ -26,6 +26,7 @@ Future<List<TrackMatch>> matchTracks(
   final semaphore = _Semaphore(concurrency);
 
   // Lancer toutes les recherches en parallèle avec limitation de concurrence
+  // Utiliser une liste pour démarrer tous les futures immédiatement
   final futures = tracks.map((track) async {
     await semaphore.acquire();
     try {
@@ -33,12 +34,11 @@ Future<List<TrackMatch>> matchTracks(
     } finally {
       semaphore.release();
     }
-  });
+  }).toList();
 
-  // Attendre toutes les réponses
-  for (final future in futures) {
-    results.add(await future);
-  }
+  // Attendre toutes les réponses en parallèle
+  final completed = await Future.wait(futures);
+  results.addAll(completed);
 
   return results;
 }
