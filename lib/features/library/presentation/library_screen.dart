@@ -30,7 +30,6 @@ library;
 import 'dart:async';
 
 import 'package:anymusic/app/shell/liner/liner_desktop_mode.dart';
-import 'package:anymusic/core/theme/app_tokens.dart';
 import 'package:anymusic/core/theme/liner_tokens.dart';
 import 'package:anymusic/domain/models/song.dart';
 import 'package:anymusic/features/downloads/downloads_controller.dart';
@@ -133,7 +132,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final tokens = AnymusicTokens.of(context);
+    final tokens = context.linerTokens;
     final state = ref.watch(libraryControllerProvider);
     final controller = ref.read(libraryControllerProvider.notifier);
     final textTheme = Theme.of(context).textTheme;
@@ -288,7 +287,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     required String title,
     required Key countKey,
     required int count,
-    required AnymusicTokens tokens,
+    required LinerTokens tokens,
     required TextTheme textTheme,
   }) {
     return SliverToBoxAdapter(
@@ -341,7 +340,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
       return [
         SliverPadding(
           padding: EdgeInsets.symmetric(
-            horizontal: AnymusicTokens.of(context).spaceMd,
+            horizontal: context.linerTokens.spaceMd,
           ),
           sliver: SliverGrid.builder(
             gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
@@ -360,7 +359,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
       ];
     }
 
-    final tokens = AnymusicTokens.of(context);
+    final tokens = context.linerTokens;
     return [
       SliverPadding(
         padding: EdgeInsets.symmetric(horizontal: tokens.spaceMd),
@@ -602,7 +601,7 @@ class _LibraryTile extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final tokens = AnymusicTokens.of(context);
+    final tokens = context.linerTokens;
     // Plancher cible de toutes les actions de ligne, densité Windows
     // complète (même pattern que les autres cibles desktop de l'app).
     final actionButtonStyle = IconButton.styleFrom(
@@ -624,7 +623,7 @@ class _LibraryTile extends ConsumerWidget {
       padding: EdgeInsets.zero,
       child: Card(
         key: itemKey,
-        color: tokens.surfaceGlass,
+        color: tokens.bgGlass,
         margin: EdgeInsets.zero,
         clipBehavior: Clip.antiAlias,
         child: Padding(
@@ -673,7 +672,7 @@ class _LibraryTile extends ConsumerWidget {
                       icon: likedSection
                           ? AppIcon(
                               MingCuteIcons.heartFill,
-                              color: tokens.goldAccent,
+                              color: tokens.accentPrimary,
                             )
                           : const AppIcon(MingCuteIcons.deleteLine),
                     ),
@@ -710,7 +709,7 @@ class _SectionEmpty extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final tokens = AnymusicTokens.of(context);
+    final tokens = context.linerTokens;
     final textTheme = Theme.of(context).textTheme;
     return Padding(
       padding: EdgeInsets.fromLTRB(

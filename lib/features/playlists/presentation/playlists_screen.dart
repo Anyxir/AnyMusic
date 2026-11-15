@@ -34,7 +34,7 @@ library;
 import 'dart:async';
 
 import 'package:anymusic/core/errors/failures.dart';
-import 'package:anymusic/core/theme/app_tokens.dart';
+import 'package:anymusic/core/theme/liner_tokens.dart';
 import 'package:anymusic/domain/models/song.dart';
 import 'package:anymusic/features/import/presentation/import_sheet.dart';
 import 'package:anymusic/features/playlists/playlists_controller.dart';
@@ -81,7 +81,7 @@ class _PlaylistsScreenState extends ConsumerState<PlaylistsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final tokens = AnymusicTokens.of(context);
+    final tokens = context.linerTokens;
 
     // Chrome T6 : le Scaffold/AppBar ont disparu (ils vivent sur la
     // coquille) — l'écran est un contenu nu (liste + bandeau d'échec) avec
@@ -110,8 +110,8 @@ class _PlaylistsScreenState extends ConsumerState<PlaylistsScreen> {
                     child: FloatingActionButton(
                       heroTag: 'import-playlist',
                       tooltip: 'Importer une playlist',
-                      foregroundColor: tokens.backgroundDeep,
-                      backgroundColor: tokens.goldAccent,
+                      foregroundColor: tokens.btnPrimaryText,
+                      backgroundColor: tokens.btnPrimaryBg,
                       onPressed: () => _showImportSheet(context),
                       child: const AppIcon(MingCuteIcons.downloadLine),
                     ),
@@ -125,8 +125,8 @@ class _PlaylistsScreenState extends ConsumerState<PlaylistsScreen> {
                     child: FloatingActionButton(
                       heroTag: 'create-playlist',
                       tooltip: 'Créer une playlist',
-                      foregroundColor: tokens.backgroundDeep,
-                      backgroundColor: tokens.goldAccent,
+                      foregroundColor: tokens.btnPrimaryText,
+                      backgroundColor: tokens.btnPrimaryBg,
                       onPressed: () => _showNameSheet(
                         context,
                         title: 'Créer une playlist',
@@ -156,7 +156,7 @@ class _PlaylistsScreenState extends ConsumerState<PlaylistsScreen> {
   /// honnête (chargement réussi, dépôt réellement vide) surplombé du bandeau ;
   /// une liste non vide garde le bandeau, jamais d'erreur pleine page.
   Widget _body(BuildContext context) {
-    final tokens = AnymusicTokens.of(context);
+    final tokens = context.linerTokens;
     final state = ref.watch(playlistsControllerProvider);
 
     if (state.isLoading && state.playlists.isEmpty) {
@@ -310,13 +310,13 @@ class PlaylistTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final tokens = AnymusicTokens.of(context);
+    final tokens = context.linerTokens;
     final textTheme = Theme.of(context).textTheme;
     final count = playlist.songs.length;
     final countLabel = count <= 1 ? '$count morceau' : '$count morceaux';
 
     return Card(
-      color: tokens.surfaceGlass,
+      color: tokens.bgGlass,
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: () => _open(context, playlist.id),
@@ -375,7 +375,7 @@ class PlaylistTile extends StatelessWidget {
                     onPressed: onDelete,
                     icon: AppIcon(
                       MingCuteIcons.deleteLine,
-                      color: tokens.errorColor,
+                      color: tokens.accentWarning,
                     ),
                   ),
                 ),
@@ -390,7 +390,7 @@ class PlaylistTile extends StatelessWidget {
 
 /// Couverture d'une carte de playlist (spec refonte §5) : `coverUrl` du
 /// dépôt, sinon la pochette du premier morceau — jamais de case vide :
-/// Liked Songs vide affiche un cœur doré, toute autre playlist sans pochette
+/// Liked Songs vide affiche un cœur accent, toute autre playlist sans pochette
 /// affiche un monogramme du nom (première lettre), rendu sur la même matière
 /// de repli que [SongCover] (dégradé des jetons). [SongCover] directe quand
 /// une URL existe. Purement décorative : le nom est annoncé par le texte.
@@ -405,7 +405,7 @@ class PlaylistCover extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final tokens = AnymusicTokens.of(context);
+    final tokens = context.linerTokens;
     final side = size ?? tokens.size56;
     // `coverUrl` du dépôt, sinon la pochette du premier morceau — la liste
     // est déjà en mémoire (même état que l'affichage), aucune re-lecture.
@@ -416,18 +416,18 @@ class PlaylistCover extends StatelessWidget {
       return SongCover(url: url, size: side);
     }
 
-    // Liked Songs sans pochette → cœur-or (spec §5 : « Liked Songs sans
-    // morceau → cœur doré sur dégradé »).
+    // Liked Songs sans pochette → cœur accent (spec §5 : « Liked Songs sans
+    // morceau → cœur accent sur dégradé »).
     final child = playlist.isLikedSongs
         ? AppIcon(
             MingCuteIcons.heartFill,
-            color: tokens.goldAccent,
+            color: tokens.accentPrimary,
             fontSize: side * 0.45,
           )
         : Text(
             playlist.name.isEmpty ? '' : playlist.name[0].toUpperCase(),
             style: Theme.of(context).textTheme.titleLarge
-                ?.copyWith(color: tokens.goldAccent),
+                ?.copyWith(color: tokens.accentPrimary),
           );
 
     return ExcludeSemantics(
@@ -438,7 +438,7 @@ class PlaylistCover extends StatelessWidget {
             gradient: LinearGradient(
               begin: Alignment.topLeft,
               end: Alignment.bottomRight,
-              colors: [tokens.backgroundDeep, tokens.surfaceSmoked],
+              colors: [tokens.bgCanvas, tokens.bgPanel],
             ),
           ),
           child: SizedBox(

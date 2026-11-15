@@ -25,7 +25,7 @@
 library;
 
 import 'package:anymusic/core/errors/failures.dart';
-import 'package:anymusic/core/theme/app_tokens.dart';
+import 'package:anymusic/core/theme/liner_tokens.dart';
 import 'package:anymusic/domain/models/player_state.dart';
 import 'package:anymusic/domain/models/song.dart';
 import 'package:anymusic/features/downloads/presentation/download_button.dart';
@@ -60,7 +60,7 @@ class PlayerScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final tokens = AnymusicTokens.of(context);
+    final tokens = context.linerTokens;
     final state = ref.watch(playerControllerProvider);
     final song = state.song;
 
@@ -139,7 +139,7 @@ class _PlayerBody extends ConsumerWidget {
 
   final PlayerState state;
   final Song song;
-  final AnymusicTokens tokens;
+  final LinerTokens tokens;
 
   bool get _controlsEnabled =>
       state.status == PlayerStatus.playing ||
@@ -268,7 +268,7 @@ class _StatusLine extends StatelessWidget {
   const _StatusLine({required this.status, required this.tokens});
 
   final PlayerStatus status;
-  final AnymusicTokens tokens;
+  final LinerTokens tokens;
 
   @override
   Widget build(BuildContext context) {
@@ -319,7 +319,7 @@ class _SeekSliderWithLike extends StatefulWidget {
   final ValueChanged<Duration> onSeek;
   final bool isLiked;
   final VoidCallback onLikeToggle;
-  final AnymusicTokens tokens;
+  final LinerTokens tokens;
 
   @override
   State<_SeekSliderWithLike> createState() => _SeekSliderWithLikeState();
@@ -330,7 +330,7 @@ class _SeekSliderWithLikeState extends State<_SeekSliderWithLike> {
 
   @override
   Widget build(BuildContext context) {
-    final tokens = AnymusicTokens.of(context);
+    final tokens = widget.tokens;
     final duration = widget.duration;
     final max = duration?.inMilliseconds.toDouble() ?? 0;
     final shown = _dragPosition ?? widget.position;
@@ -353,8 +353,8 @@ class _SeekSliderWithLikeState extends State<_SeekSliderWithLike> {
               value: value,
               min: 0,
               max: max <= 0 ? 1 : max,
-              activeColor: tokens.goldAccent,
-              inactiveColor: tokens.surfaceSmoked,
+              activeColor: tokens.accentPrimary,
+              inactiveColor: tokens.bgPanel,
               onChanged: enabled
                   ? (milliseconds) => setState(
                       () => _dragPosition = Duration(
@@ -402,7 +402,7 @@ class _LikeButton extends StatelessWidget {
   final bool isLiked;
   final VoidCallback onPressed;
   final bool enabled;
-  final AnymusicTokens tokens;
+  final LinerTokens tokens;
 
   @override
   Widget build(BuildContext context) {
@@ -414,7 +414,7 @@ class _LikeButton extends StatelessWidget {
         key: const Key('player-like-toggle'),
         onPressed: enabled ? onPressed : null,
         iconSize: 24,
-        color: isLiked ? tokens.goldAccent : tokens.textSecondary,
+        color: isLiked ? tokens.accentPrimary : tokens.textSecondary,
         style: IconButton.styleFrom(minimumSize: const Size(48, 48)),
         icon: AppIcon(
           isLiked ? MingCuteIcons.heartFill : MingCuteIcons.heartLine,
@@ -435,7 +435,7 @@ class _TimesRow extends StatelessWidget {
 
   final Duration position;
   final Duration? duration;
-  final AnymusicTokens tokens;
+  final LinerTokens tokens;
 
   @override
   Widget build(BuildContext context) {
@@ -480,7 +480,7 @@ class _ControlRow extends StatelessWidget {
   final VoidCallback onNext;
   final VoidCallback onRepeatToggle;
   final VoidCallback onShuffleToggle;
-  final AnymusicTokens tokens;
+  final LinerTokens tokens;
 
   @override
   Widget build(BuildContext context) {
@@ -496,7 +496,7 @@ class _ControlRow extends StatelessWidget {
           icon: ControlIcons.repeatAll,
           active: isRepeating,
           toggle: true,
-          activeColor: tokens.goldAccent,
+          activeColor: tokens.accentPrimary,
           inactiveColor: tokens.textSecondary,
           onPressed: enabled ? onRepeatToggle : null,
           semanticsLabel: isRepeating
@@ -549,7 +549,7 @@ class _ControlRow extends StatelessWidget {
           icon: ControlIcons.shuffle,
           active: isShuffling,
           toggle: true,
-          activeColor: tokens.goldAccent,
+          activeColor: tokens.accentPrimary,
           inactiveColor: tokens.textSecondary,
           onPressed: enabled ? onShuffleToggle : null,
           semanticsLabel: isShuffling
@@ -565,15 +565,15 @@ class _ControlRow extends StatelessWidget {
 /// Bouton lecture/pause unique : rôle `button` + libellé explicite (« Lire »
 /// / « Mettre en pause »), icône redondante (forme), cible 48 px.
 ///
-/// La couleur d’icône est posée EXPLICITEMENT en `onPrimary` (charbon) —
+/// La couleur d'icône est posée EXPLICITEMENT en `onPrimary` (charbon) —
 /// jamais héritée. Le corps de la route /player est un `CupertinoPageScaffold`
 /// (package verre, glass_scaffold.dart:709) sous un `CupertinoTheme` qui
 /// implique `IconTheme(color: primaryColor)` (SDK cupertino/theme.dart:126),
 /// ce `primaryColor` valant `colorScheme.primary` or (theme_data.dart:3000).
 /// Cet IconTheme ambiant **écrase** le défaut M3 `onPrimary` du
-/// `IconButton.filled` (icon_button.dart:1031-1043) et peignait l’icône or
+/// `IconButton.filled` (icon_button.dart:1031-1043) et peignait l'icône or
 /// sur la pastille or (invisible, contraste 1.0). La propriété du widget est
-/// la plus haute priorité de la cascade Material — elle bat l’héritage.
+/// la plus haute priorité de la cascade Material — elle bat l'héritage.
 /// Mesuré par le test de contraste (couleur peinte, pas déclarée).
 class _PlayPauseButton extends StatelessWidget {
   const _PlayPauseButton({
@@ -586,7 +586,7 @@ class _PlayPauseButton extends StatelessWidget {
   final bool playing;
   final bool enabled;
   final VoidCallback onPressed;
-  final AnymusicTokens tokens;
+  final LinerTokens tokens;
 
   @override
   Widget build(BuildContext context) {
@@ -598,15 +598,15 @@ class _PlayPauseButton extends StatelessWidget {
         key: const Key('player-play-toggle'),
         onPressed: enabled ? onPressed : null,
         iconSize: 32,
-        // onPrimary (charbon) sur pastille primary (or) : contraste ~9:1.
-        color: tokens.backgroundDeep,
+        // onPrimary (charbon) sur pastille primary (accentPrimary) : contraste ~9:1.
+        color: tokens.btnPrimaryText,
         style: IconButton.styleFrom(minimumSize: const Size(48, 48)).copyWith(
           // Désactivé = secondaire lisible (spec retours P4), idem partagé —
           // résolution complète pour ne jamais écraser le charbon déclaré.
           foregroundColor: WidgetStateProperty.resolveWith(
             (states) => states.contains(WidgetState.disabled)
                 ? tokens.textSecondary
-                : tokens.backgroundDeep,
+                : tokens.btnPrimaryText,
           ),
         ),
         icon: AppIcon(playing ? ControlIcons.pause : ControlIcons.play),

@@ -35,7 +35,7 @@ library;
 
 import 'dart:math' as math;
 
-import 'package:anymusic/core/theme/app_tokens.dart';
+import 'package:anymusic/core/theme/liner_tokens.dart';
 import 'package:anymusic/domain/models/player_state.dart';
 import 'package:anymusic/domain/models/song.dart';
 import 'package:anymusic/features/player/player_controller.dart';
@@ -91,7 +91,7 @@ class MiniPlayer extends ConsumerWidget {
   /// La mesure au rendu doit égaler cette valeur (test de mesure
   /// `mini_player_test.dart`) — [width] est la largeur EXTERNE de la barre
   /// (largeur de fenêtre, comme la lit le `LayoutBuilder` du rendu).
-  static double barHeight(AnymusicTokens tokens, double width) {
+  static double barHeight(LinerTokens tokens, double width) {
     final wide = width >= _wideBreakpoint;
     return (wide ? math.max(_coverSide, _transportRowHeight) : _coverSide) +
         tokens.spaceSm * 2 +
@@ -129,7 +129,7 @@ class _MiniPlayerBar extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final tokens = AnymusicTokens.of(context);
+    final tokens = context.linerTokens;
     final notifier = ref.read(playerControllerProvider.notifier);
     final textTheme = Theme.of(context).textTheme;
 
@@ -168,7 +168,7 @@ class _MiniPlayerBar extends ConsumerWidget {
             tokens.spaceSm,
           ),
           child: Material(
-            color: tokens.surfaceGlass,
+            color: tokens.bgGlass,
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
@@ -330,7 +330,7 @@ class _ProgressSlider extends StatefulWidget {
   /// Seek demandé au contrôleur (appui ou fin de glisser).
   final ValueChanged<Duration> onSeek;
 
-  final AnymusicTokens tokens;
+  final LinerTokens tokens;
 
   @override
   State<_ProgressSlider> createState() => _ProgressSliderState();
@@ -450,7 +450,7 @@ class _ProgressSliderState extends State<_ProgressSlider> {
                             right: 0,
                             top: trackTop,
                             height: _progressHeight,
-                            child: ColoredBox(color: tokens.surfaceSmoked),
+                            child: ColoredBox(color: tokens.bgPanel),
                           ),
                           Positioned(
                             left: 0,
@@ -464,7 +464,7 @@ class _ProgressSliderState extends State<_ProgressSlider> {
                                 heightFactor: 1,
                                 child: ColoredBox(
                                   key: const Key('mini-player-progress-fill'),
-                                  color: tokens.goldAccent,
+                                  color: tokens.accentPrimary,
                                 ),
                               ),
                             ),
@@ -523,7 +523,7 @@ class _TransportControls extends StatelessWidget {
   final VoidCallback onNext;
   final VoidCallback onRepeatToggle;
   final VoidCallback onShuffleToggle;
-  final AnymusicTokens tokens;
+  final LinerTokens tokens;
 
   @override
   Widget build(BuildContext context) {
@@ -536,7 +536,7 @@ class _TransportControls extends StatelessWidget {
           icon: ControlIcons.shuffle,
           active: state.shuffle,
           toggle: true,
-          activeColor: tokens.goldAccent,
+          activeColor: tokens.accentPrimary,
           inactiveColor: tokens.textSecondary,
           onPressed: enabled ? onShuffleToggle : null,
           semanticsLabel: state.shuffle
@@ -583,7 +583,7 @@ class _TransportControls extends StatelessWidget {
               : ControlIcons.repeatAll,
           active: repeatMode != RepeatMode.off,
           toggle: true,
-          activeColor: tokens.goldAccent,
+          activeColor: tokens.accentPrimary,
           inactiveColor: tokens.textSecondary,
           onPressed: enabled ? onRepeatToggle : null,
           semanticsLabel: switch (repeatMode) {
@@ -613,7 +613,7 @@ class _MuteButton extends StatelessWidget {
   /// Commande active (statut jouable) — sinon désactivé.
   final bool enabled;
   final VoidCallback onPressed;
-  final AnymusicTokens tokens;
+  final LinerTokens tokens;
 
   @override
   Widget build(BuildContext context) {
@@ -622,7 +622,7 @@ class _MuteButton extends StatelessWidget {
       icon: muted ? ControlIcons.volumeOff : ControlIcons.volumeOn,
       active: muted,
       toggle: true,
-      activeColor: tokens.goldAccent,
+      activeColor: tokens.accentPrimary,
       inactiveColor: tokens.textSecondary,
       onPressed: enabled ? onPressed : null,
       semanticsLabel: muted ? 'Rétablir le son' : 'Couper le son',
@@ -644,7 +644,7 @@ class _PlayPauseButton extends StatelessWidget {
   final bool playing;
   final bool enabled;
   final VoidCallback onPressed;
-  final AnymusicTokens tokens;
+  final LinerTokens tokens;
 
   @override
   Widget build(BuildContext context) {
@@ -657,7 +657,7 @@ class _PlayPauseButton extends StatelessWidget {
         key: const Key('mini-player-play-toggle'),
         onPressed: enabled ? onPressed : null,
         iconSize: 28,
-        color: tokens.goldAccent,
+        color: tokens.accentPrimary,
         style:
             IconButton.styleFrom(
               minimumSize: const Size(_controlSide, _controlSide),
@@ -667,7 +667,7 @@ class _PlayPauseButton extends StatelessWidget {
               foregroundColor: WidgetStateProperty.resolveWith(
                 (states) => states.contains(WidgetState.disabled)
                     ? tokens.textSecondary
-                    : tokens.goldAccent,
+                    : tokens.accentPrimary,
               ),
             ),
         icon: AppIcon(playing ? ControlIcons.pause : ControlIcons.play),

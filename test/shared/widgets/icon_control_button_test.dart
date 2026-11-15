@@ -10,7 +10,7 @@
 //
 // TDD : écrits AVANT l'ajout du paramètre `toggle` + `disabledColor` dans
 // lib/shared/widgets/icon_control_button.dart.
-import 'package:anymusic/core/theme/app_tokens.dart';
+import 'package:anymusic/core/theme/liner_tokens.dart';
 import 'package:anymusic/shared/icons/control_icons.dart';
 import 'package:anymusic/shared/widgets/icon_control_button.dart';
 import 'package:flutter/material.dart';
@@ -30,13 +30,13 @@ Future<void> _pumpBascule(
     app(
       Builder(
         builder: (context) {
-          final tokens = AnymusicTokens.of(context);
+          final tokens = LinerTokens.dark;
           return IconControlButton(
             key: const Key('cut'),
             icon: ControlIcons.shuffle,
             active: active,
             toggle: toggle,
-            activeColor: tokens.goldAccent,
+            activeColor: tokens.accentPrimary,
             inactiveColor: tokens.textSecondary,
             onPressed: enabled ? () {} : null,
             semanticsLabel: 'Basculer le melange',
@@ -85,7 +85,7 @@ void main() {
     t,
   ) async {
     await _pumpBascule(t, active: false, enabled: false);
-    final tokens = AnymusicTokens.of(t.element(find.byKey(const Key('cut'))));
+    final tokens = LinerTokens.dark;
 
     final iconButton = t.widget<IconButton>(find.byType(IconButton));
     expect(

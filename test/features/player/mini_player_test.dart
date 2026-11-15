@@ -7,7 +7,7 @@
 import 'dart:async';
 
 import 'package:anymusic/app/composition.dart';
-import 'package:anymusic/core/theme/app_tokens.dart';
+import 'package:anymusic/core/theme/liner_tokens.dart';
 import 'package:anymusic/data/local/app_database.dart';
 import 'package:anymusic/data/local/connection.dart';
 import 'package:anymusic/main.dart';
@@ -622,9 +622,7 @@ void main() {
     await t.pumpWidget(_harness(engine, resolver, anchored: true));
     await _startPlaying(t);
 
-    final tokens = AnymusicTokens.of(
-      t.element(find.byKey(const Key('mini-player'))),
-    );
+    final tokens = LinerTokens.dark;
     final width = t.view.physicalSize.width / t.view.devicePixelRatio;
     expect(
       t.getSize(find.byKey(const Key('mini-player'))).height,
@@ -782,9 +780,7 @@ void main() {
     await t.pumpWidget(_harness(engine, resolver));
     await _startPlaying(t);
 
-    final tokens = AnymusicTokens.of(
-      t.element(find.byKey(const Key('mini-player'))),
-    );
+    final tokens = LinerTokens.dark;
     final bar = t.getRect(find.byKey(const Key('mini-player')));
     final pos = t.getRect(find.byKey(const Key('mini-player-position')));
     final dur = t.getRect(find.byKey(const Key('mini-player-duration')));
@@ -881,9 +877,7 @@ void main() {
     await container.read(playerControllerProvider.notifier).playSong(_song);
     await t.pump();
 
-    final tokens = AnymusicTokens.of(
-      t.element(find.byKey(const Key('mini-player'))),
-    );
+    final tokens = LinerTokens.dark;
     const disabled = {WidgetState.disabled};
     // Le bouton lecture/pause EST l'IconButton porteur de la clé.
     final play = t.widget<IconButton>(
@@ -925,9 +919,7 @@ void main() {
     await t.pumpWidget(_harness(engine, resolver, anchored: true));
     await _startPlaying(t);
 
-    final tokens = AnymusicTokens.of(
-      t.element(find.byKey(const Key('mini-player'))),
-    );
+    final tokens = LinerTokens.dark;
     final wide = MiniPlayer.barHeight(tokens, 800);
     expect(
       t.getSize(find.byKey(const Key('mini-player'))).height,

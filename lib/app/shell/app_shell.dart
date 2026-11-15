@@ -1,7 +1,7 @@
 import 'package:anymusic/app/shell/app_navigation.dart';
 import 'package:anymusic/app/shell/liner/liner_desktop_mode.dart';
 import 'package:anymusic/app/shell/liner/liner_desktop_shell.dart';
-import 'package:anymusic/core/theme/app_tokens.dart';
+import 'package:anymusic/core/theme/liner_tokens.dart';
 import 'package:anymusic/features/player/player_controller.dart';
 import 'package:anymusic/features/player/presentation/mini_player.dart';
 import 'package:anymusic/shared/widgets/anymusic_background.dart';
@@ -134,7 +134,7 @@ class AppShell extends ConsumerWidget {
               // donc layout 3 lignes.
               miniPlayerHeight: hasSong
                   ? MiniPlayer.barHeight(
-                      AnymusicTokens.of(context),
+                      context.linerTokens,
                       MediaQuery.sizeOf(context).width,
                     )
                   : 0,

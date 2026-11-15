@@ -18,7 +18,7 @@ import 'dart:async';
 import 'package:anymusic/core/errors/failures.dart';
 import 'package:anymusic/core/errors/result.dart';
 import 'package:anymusic/core/theme/anymusic_theme.dart';
-import 'package:anymusic/core/theme/app_tokens.dart';
+import 'package:anymusic/core/theme/liner_tokens.dart';
 import 'package:anymusic/data/local/app_database.dart';
 import 'package:anymusic/data/local/connection.dart';
 import 'package:anymusic/data/local/drift_playlist_repository.dart';
@@ -609,8 +609,7 @@ void main() {
       expect(find.text('2 morceaux'), findsOneWidget);
       expect(find.text('0 morceau'), findsOneWidget, reason: 'Liked Songs');
 
-      final context = t.element(find.byType(PlaylistTile).first);
-      final tokens = AnymusicTokens.of(context);
+      final tokens = LinerTokens.dark;
       final card = t.widget<Card>(
         find
             .descendant(
@@ -621,7 +620,7 @@ void main() {
       );
       expect(
         card.color,
-        tokens.surfaceGlass,
+        tokens.bgGlass,
         reason: 'couleur lue dans les jetons, jamais un littéral',
       );
       expect(t.takeException(), isNull);

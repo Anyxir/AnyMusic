@@ -21,7 +21,6 @@ library;
 import 'dart:async';
 
 import 'package:anymusic/app/shell/liner/liner_desktop_mode.dart';
-import 'package:anymusic/core/theme/app_tokens.dart';
 import 'package:anymusic/core/theme/liner_tokens.dart';
 import 'package:anymusic/features/downloads/download_preferences.dart';
 import 'package:anymusic/features/downloads/presentation/download_messages.dart';
@@ -232,7 +231,7 @@ class _SettingsBody extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final tokens = AnymusicTokens.of(context);
+    final tokens = context.linerTokens;
     final textTheme = Theme.of(context).textTheme;
     return Center(
       child: ConstrainedBox(
@@ -309,7 +308,7 @@ class _DownloadsPanel extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final tokens = AnymusicTokens.of(context);
+    final tokens = context.linerTokens;
     final textTheme = Theme.of(context).textTheme;
     final prefs = ref.watch(downloadPreferencesProvider);
     final value = prefs.value?.autoDownloadLikes ?? false;
@@ -377,7 +376,7 @@ class _ServerStatus extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final tokens = AnymusicTokens.of(context);
+    final tokens = context.linerTokens;
     final config = ref.watch(syncConfigProvider).value;
     final server = ref.watch(syncServerProvider);
     final textTheme = Theme.of(context).textTheme;
@@ -403,7 +402,7 @@ class _ServerStatus extends ConsumerWidget {
           error: (error, _) => Text(
             'Serveur indisponible : le port 8899 est peut-être déjà utilisé.',
             key: const Key('sync-server-status'),
-            style: textTheme.bodySmall?.copyWith(color: tokens.errorColor),
+            style: textTheme.bodySmall?.copyWith(color: tokens.accentWarning),
           ),
           data: (server) => Text(
             server == null
@@ -453,7 +452,7 @@ class _DevicePanel extends ConsumerWidget {
         Text(
           'Identifiant',
           style: Theme.of(context).textTheme.bodySmall
-              ?.copyWith(color: AnymusicTokens.of(context).textSecondary),
+              ?.copyWith(color: context.linerTokens.textSecondary),
         ),
         const SizedBox(height: 4),
         SelectableText(
@@ -461,7 +460,7 @@ class _DevicePanel extends ConsumerWidget {
           key: const Key('sync-device-id'),
           style: Theme.of(context).textTheme.bodySmall?.copyWith(
             fontFamily: 'monospace',
-            color: AnymusicTokens.of(context).textPrimary,
+            color: context.linerTokens.textPrimary,
           ),
         ),
       ],
@@ -534,7 +533,7 @@ class _PairPanel extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final config = ref.watch(syncConfigProvider).value;
     if (config == null) return const SizedBox.shrink();
-    final tokens = AnymusicTokens.of(context);
+    final tokens = context.linerTokens;
     final textTheme = Theme.of(context).textTheme;
 
     if (!config.hasPairedDevice) {
@@ -606,7 +605,7 @@ class _PairFormState extends ConsumerState<_PairForm> {
 
   @override
   Widget build(BuildContext context) {
-    final tokens = AnymusicTokens.of(context);
+    final tokens = context.linerTokens;
     final status = ref.watch(syncStatusProvider);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -644,7 +643,7 @@ class _PairFormState extends ConsumerState<_PairForm> {
             syncErrorMessage(_errorCode!),
             key: const Key('sync-pair-error'),
             style: Theme.of(context).textTheme.bodySmall
-                ?.copyWith(color: tokens.errorColor),
+                ?.copyWith(color: tokens.accentWarning),
           ),
         ],
       ],
@@ -664,7 +663,7 @@ class _SyncPanel extends ConsumerWidget {
     final config = ref.watch(syncConfigProvider).value;
     final status = ref.watch(syncStatusProvider);
     if (config == null) return const SizedBox.shrink();
-    final tokens = AnymusicTokens.of(context);
+    final tokens = context.linerTokens;
     final textTheme = Theme.of(context).textTheme;
 
     return _Panel(
@@ -734,7 +733,7 @@ class _SyncPanel extends ConsumerWidget {
           Text(
             syncErrorMessage(status.errorCode!),
             key: const Key('sync-error'),
-            style: textTheme.bodyMedium?.copyWith(color: tokens.errorColor),
+            style: textTheme.bodyMedium?.copyWith(color: tokens.accentWarning),
           ),
         ],
         if (status.last != null) ...[
@@ -761,7 +760,7 @@ class _SummaryView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final tokens = AnymusicTokens.of(context);
+    final tokens = context.linerTokens;
     final textTheme = Theme.of(context).textTheme;
     if (summary.skipped) {
       return Text(
@@ -789,7 +788,7 @@ class _SummaryView extends StatelessWidget {
             Text(
               '• ${error.entityType}/${error.entityId} : '
               '${syncErrorMessage(error.code)}',
-              style: textTheme.bodySmall?.copyWith(color: tokens.errorColor),
+              style: textTheme.bodySmall?.copyWith(color: tokens.accentWarning),
             ),
         ],
       ],
@@ -811,7 +810,7 @@ class _AboutPanel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final tokens = AnymusicTokens.of(context);
+    final tokens = context.linerTokens;
     final textTheme = Theme.of(context).textTheme;
     return GlassSurface(
       blur: true,
@@ -859,7 +858,7 @@ class _ToggleRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final tokens = AnymusicTokens.of(context);
+    final tokens = context.linerTokens;
     final textTheme = Theme.of(context).textTheme;
     return Row(
       crossAxisAlignment: CrossAxisAlignment.center,
@@ -897,7 +896,7 @@ class _Panel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final tokens = AnymusicTokens.of(context);
+    final tokens = context.linerTokens;
     return GlassSurface(
       blur: true,
       padding: EdgeInsets.all(tokens.spaceMd),
@@ -907,7 +906,7 @@ class _Panel extends StatelessWidget {
           Text(
             title,
             style: Theme.of(context).textTheme.titleMedium
-                ?.copyWith(color: tokens.goldAccent),
+                ?.copyWith(color: tokens.accentPrimary),
           ),
           SizedBox(height: tokens.spaceSm),
           ...children,

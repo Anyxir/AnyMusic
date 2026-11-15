@@ -4,7 +4,7 @@
 /// qu'il n'y ait qu'une seule définition).
 library;
 
-import 'package:anymusic/core/theme/app_tokens.dart';
+import 'package:anymusic/core/theme/liner_tokens.dart';
 import 'package:flutter/material.dart';
 import 'package:anymusic/shared/icons/app_icon.dart';
 
@@ -62,7 +62,7 @@ class IconControlButton extends StatelessWidget {
   final String semanticsLabel;
 
   /// Jetons du thème.
-  final AnymusicTokens tokens;
+  final LinerTokens tokens;
 
   /// Côté de l'icône (px).
   final double iconSize;
@@ -100,7 +100,7 @@ class IconControlButton extends StatelessWidget {
                     ? DecoratedBox(
                         key: const Key('icon-control-active-dot'),
                         decoration: BoxDecoration(
-                          color: tokens.goldAccent,
+                          color: tokens.accentPrimary,
                           shape: BoxShape.circle,
                         ),
                       )
