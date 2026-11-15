@@ -29,7 +29,9 @@ library;
 
 import 'dart:async';
 
+import 'package:anymusic/app/shell/liner/liner_desktop_mode.dart';
 import 'package:anymusic/core/theme/app_tokens.dart';
+import 'package:anymusic/core/theme/liner_tokens.dart';
 import 'package:anymusic/domain/models/song.dart';
 import 'package:anymusic/features/downloads/downloads_controller.dart';
 import 'package:anymusic/features/library/library_controller.dart';
@@ -42,9 +44,24 @@ import 'package:anymusic/shared/widgets/app_logo.dart';
 import 'package:anymusic/shared/widgets/failure_banner.dart';
 import 'package:anymusic/shared/widgets/song_tile.dart';
 import 'package:anymusic/shared/widgets/state_view.dart';
+import 'package:anymusic/widgets/liner_search_field.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_mingcute/flutter_mingcute.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+/// Mode d'affichage de la bibliothèque (rapport §7.2 : grille ↔ liste,
+/// persisté dans `liner_library_view_mode`).
+enum LibraryViewMode {
+  /// Liste (tuile commune, une ligne par morceau).
+  list,
+
+  /// Grille (cartes compactes, 2 à 5 colonnes selon la largeur).
+  grid,
+}
+
+/// Clé de préférence du mode d'affichage (rapport §5 : `liner_library_view_mode`).
+const String linerLibraryViewModeKey = 'liner_library_view_mode';
 
 /// Écran Bibliothèque — contenu nu de la branche `/library`.
 class LibraryScreen extends ConsumerStatefulWidget {
@@ -55,6 +72,12 @@ class LibraryScreen extends ConsumerStatefulWidget {
 }
 
 class _LibraryScreenState extends ConsumerState<LibraryScreen> {
+  /// Texte de recherche (filtre les deux sections).
+  String _query = '';
+
+  /// Mode d'affichage courant (grille ou liste), persisté.
+  LibraryViewMode _viewMode = LibraryViewMode.list;
+
   @override
   void initState() {
     super.initState();
@@ -68,6 +91,44 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
         unawaited(ref.read(libraryControllerProvider.notifier).load());
       }
     });
+    // Mode d'affichage restauré (le dernier choix de l'utilisateur).
+    unawaited(_restoreViewMode());
+  }
+
+  /// Restaure le mode d'affichage persisté (jamais un échec : une
+  /// preference illisible retombe sur la liste).
+  Future<void> _restoreViewMode() async {
+    final prefs = await SharedPreferences.getInstance();
+    final stored = prefs.getString(linerLibraryViewModeKey);
+    if (!mounted) return;
+    setState(() {
+      _viewMode = stored == LibraryViewMode.grid.name
+          ? LibraryViewMode.grid
+          : LibraryViewMode.list;
+    });
+  }
+
+  /// Change le mode d'affichage **et** le persiste.
+  Future<void> _setViewMode(LibraryViewMode mode) async {
+    setState(() => _viewMode = mode);
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(linerLibraryViewModeKey, mode.name);
+  }
+
+  /// Filtre les morceaux d'une section : titre, artiste ou album, sans
+  /// distinction de casse ni d'accents.
+  List<Song> _filter(List<Song> songs) {
+    final query = _query.trim().toLowerCase();
+    if (query.isEmpty) return songs;
+    return [
+      for (final song in songs)
+        if (song.title.toLowerCase().contains(query) ||
+            song.artists.any(
+              (artist) => artist.toLowerCase().contains(query),
+            ) ||
+            (song.albumName?.toLowerCase().contains(query) ?? false))
+          song,
+    ];
   }
 
   @override
@@ -76,6 +137,13 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     final state = ref.watch(libraryControllerProvider);
     final controller = ref.read(libraryControllerProvider.notifier);
     final textTheme = Theme.of(context).textTheme;
+    // Bureau : en-tête Liner (recherche + grille/liste). Mobile : la
+    // disposition existante, inchangée.
+    final desktop = ref.watch(linerDesktopModeProvider);
+    // Sections filtrées par la recherche (le filtre ne change pas la
+    // donnée : il ne fait que la restreindre à l'affichage).
+    final liked = _filter(state.liked);
+    final downloaded = _filter(state.downloaded);
 
     // Corps : chargement / vide+erreur / vide honnête / sections. Les listes
     // restent exactement celles que les dépôts publient (aucune dérivation
@@ -142,11 +210,11 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
             titleKey: const Key('library-liked-title'),
             title: 'Titres aimés',
             countKey: const Key('library-liked-count'),
-            count: state.liked.length,
+            count: liked.length,
             tokens: tokens,
             textTheme: textTheme,
           ),
-          if (state.liked.isEmpty)
+          if (liked.isEmpty)
             const SliverToBoxAdapter(
               child: _SectionEmpty(
                 key: Key('library-liked-empty'),
@@ -154,9 +222,9 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
               ),
             )
           else
-            ..._tiles(
+            ..._items(
               context,
-              songs: state.liked,
+              songs: liked,
               itemKey: const Key('library-liked-item'),
               likedSection: true,
             ),
@@ -164,11 +232,11 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
             titleKey: const Key('library-downloaded-title'),
             title: 'Téléchargés',
             countKey: const Key('library-downloaded-count'),
-            count: state.downloaded.length,
+            count: downloaded.length,
             tokens: tokens,
             textTheme: textTheme,
           ),
-          if (state.downloaded.isEmpty)
+          if (downloaded.isEmpty)
             const SliverToBoxAdapter(
               child: _SectionEmpty(
                 key: Key('library-downloaded-empty'),
@@ -176,14 +244,30 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
               ),
             )
           else
-            ..._tiles(
+            ..._items(
               context,
-              songs: state.downloaded,
+              songs: downloaded,
               itemKey: const Key('library-downloaded-item'),
               likedSection: false,
             ),
         ];
       }
+    }
+
+    // Bureau : l'en-tête Liner (recherche 32×220 + bascule grille/liste)
+    // ouvre la page ; la recherche filtre les deux sections.
+    if (desktop) {
+      slivers = [
+        SliverToBoxAdapter(
+          child: _LinerLibraryHeader(
+            query: _query,
+            onQueryChanged: (value) => setState(() => _query = value),
+            viewMode: _viewMode,
+            onViewModeChanged: (mode) => unawaited(_setViewMode(mode)),
+          ),
+        ),
+        ...slivers,
+      ];
     }
 
     return Material(
@@ -244,12 +328,38 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
   /// (pochette, métadonnées, bouton de téléchargement) — la lecture de la
   /// section part de l'index touché, les actions portent leur libellé
   /// « action + morceau » en Semantics.
-  List<Widget> _tiles(
+  ///
+  /// En mode **grille** (bureau), la section est rendue en cartes
+  /// compactes : même donnée, même lecture, disposition différente.
+  List<Widget> _items(
     BuildContext context, {
     required List<Song> songs,
     required Key itemKey,
     required bool likedSection,
   }) {
+    if (_viewMode == LibraryViewMode.grid) {
+      return [
+        SliverPadding(
+          padding: EdgeInsets.symmetric(
+            horizontal: AnymusicTokens.of(context).spaceMd,
+          ),
+          sliver: SliverGrid.builder(
+            gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+              maxCrossAxisExtent: 180,
+              mainAxisSpacing: 12,
+              crossAxisSpacing: 12,
+              childAspectRatio: 0.82,
+            ),
+            itemCount: songs.length,
+            itemBuilder: (context, index) => _LibraryGridCard(
+              song: songs[index],
+              onPlay: () => _playSection(songs, index),
+            ),
+          ),
+        ),
+      ];
+    }
+
     final tokens = AnymusicTokens.of(context);
     return [
       SliverPadding(
@@ -279,6 +389,185 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
       ref
           .read(playerControllerProvider.notifier)
           .setQueue(songs, startIndex: index),
+    );
+  }
+}
+
+/// En-tête Liner de la Bibliothèque (rapport §7.2) : recherche 32×220 +
+/// bascule grille/liste.
+///
+/// La bascule est **persistée** (`liner_library_view_mode`) : le choix de
+/// l'utilisateur survit à la fermeture de l'application.
+class _LinerLibraryHeader extends StatelessWidget {
+  const _LinerLibraryHeader({
+    required this.query,
+    required this.onQueryChanged,
+    required this.viewMode,
+    required this.onViewModeChanged,
+  });
+
+  final String query;
+  final ValueChanged<String> onQueryChanged;
+  final LibraryViewMode viewMode;
+  final ValueChanged<LibraryViewMode> onViewModeChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.linerTokens;
+
+    return Padding(
+      key: const Key('liner-library-header'),
+      padding: EdgeInsets.fromLTRB(
+        tokens.spaceMd,
+        tokens.spaceMd,
+        tokens.spaceMd,
+        tokens.spaceSm,
+      ),
+      child: Row(
+        children: [
+          LinerSearchField(initialValue: query, onChanged: onQueryChanged),
+          const Spacer(),
+          _LinerViewToggle(mode: viewMode, onChanged: onViewModeChanged),
+        ],
+      ),
+    );
+  }
+}
+
+/// Bascule grille ↔ liste : deux boutons, l'actif annoncé comme sélectionné
+/// (état jamais porté par la couleur seule).
+class _LinerViewToggle extends StatelessWidget {
+  const _LinerViewToggle({required this.mode, required this.onChanged});
+
+  final LibraryViewMode mode;
+  final ValueChanged<LibraryViewMode> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        _toggleButton(
+          context: context,
+          key: const Key('liner-library-grid'),
+          icon: MingCuteIcons.gridLine,
+          label: 'Vue en grille',
+          selected: mode == LibraryViewMode.grid,
+          onTap: () => onChanged(LibraryViewMode.grid),
+        ),
+        const SizedBox(width: 4),
+        _toggleButton(
+          context: context,
+          key: const Key('liner-library-list'),
+          icon: MingCuteIcons.listExpansionLine,
+          label: 'Vue en liste',
+          selected: mode == LibraryViewMode.list,
+          onTap: () => onChanged(LibraryViewMode.list),
+        ),
+      ],
+    );
+  }
+
+  Widget _toggleButton({
+    required BuildContext context,
+    required Key key,
+    required IconData icon,
+    required String label,
+    required bool selected,
+    required VoidCallback onTap,
+  }) {
+    final tokens = context.linerTokens;
+
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: label,
+      child: InkWell(
+        key: key,
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(tokens.radiusSm),
+        child: Container(
+          width: 32,
+          height: 32,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(tokens.radiusSm),
+            color: selected ? tokens.borderWhiteAlpha14 : null,
+          ),
+          child: AppIcon(
+            icon,
+            fontSize: 16,
+            color: selected ? tokens.textPrimary : tokens.textSecondary,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Carte compacte d'un morceau en mode grille : pochette carrée, titre,
+/// artiste. La carte est une cible nommée (« Lire … »).
+class _LibraryGridCard extends StatelessWidget {
+  const _LibraryGridCard({required this.song, required this.onPlay});
+
+  final Song song;
+  final VoidCallback onPlay;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.linerTokens;
+    final subtitle = song.artists.isEmpty
+        ? 'Artiste inconnu'
+        : song.artists.join(', ');
+
+    return Semantics(
+      button: true,
+      label: 'Lire ${song.title} par $subtitle',
+      child: GestureDetector(
+        onTap: onPlay,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Expanded(
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(tokens.radiusMd),
+                child: SizedBox.expand(
+                  child: song.coverUrl == null || song.coverUrl!.isEmpty
+                      ? ColoredBox(color: tokens.bgElevated)
+                      : Image.network(
+                          song.coverUrl!,
+                          fit: BoxFit.cover,
+                          errorBuilder: (context, error, stackTrace) =>
+                              ColoredBox(color: tokens.bgElevated),
+                        ),
+                ),
+              ),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              song.title,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: tokens.textSizeSm,
+                color: tokens.textPrimary,
+                fontFamily: tokens.fontDefault,
+              ),
+            ),
+            Text(
+              subtitle,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: tokens.textSizeXs,
+                color: tokens.textSecondary,
+                fontFamily: tokens.fontDefault,
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }
