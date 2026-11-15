@@ -11,6 +11,9 @@ import 'package:anymusic/features/player/player_controller.dart';
 import 'package:anymusic/main.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+// `Override` n'est pas exporté par `flutter_riverpod.dart` (API interne) :
+// il passe par `misc.dart`.
+import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -32,7 +35,10 @@ import '../features/player/fake_playback_engine.dart';
 /// téléchargé (tous, ici) lui est délégué : la lecture de test reçoit toujours
 /// [kFakeStream]. Sans ces surcharges, les placeholders « non configuré »
 /// lèveraient dès le montage des écrans `/downloads` et `/playlists`.
-Widget _withPlayerComposition(Widget child) {
+Widget _withPlayerComposition(
+  Widget child, {
+  List<Override> extraOverrides = const [],
+}) {
   // Base mémoire réelle (règle projet : jamais un DAO mocké) + dossier
   // temporaire supprimé à la fin du test — aucun état laissé sur disque.
   // La fermeture de la base en `addTearDown` suit le pattern T5 : elle doit
@@ -64,6 +70,7 @@ Widget _withPlayerComposition(Widget child) {
         ...playlists.overrides,
         ...buildSyncOverrides(playlistRepo: playlists.playlists),
         ...importOverrides,
+        ...extraOverrides,
       ],
       child: child,
     ),
@@ -170,3 +177,17 @@ Widget appAt(String initialLocation) => _withPlayerComposition(
     initialLocation: initialLocation,
   ),
 );
+
+/// Application complète routée **avec surcharges supplémentaires**
+/// (ex. mode bureau Liner, fausse couture de fenêtre).
+///
+/// Mêmes surcharges hors-ligne que [appAt] — seul le lot fourni en plus
+/// change : la composition de production reste identique.
+Widget appAtWithOverrides(String initialLocation, List<Override> overrides) =>
+    _withPlayerComposition(
+      AnymusicApp(
+        key: ValueKey<String>('$initialLocation-$overrides'),
+        initialLocation: initialLocation,
+      ),
+      extraOverrides: overrides,
+    );
