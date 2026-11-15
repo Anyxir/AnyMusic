@@ -35,7 +35,7 @@ library;
 
 import 'package:anymusic/core/errors/failures.dart';
 import 'package:anymusic/core/errors/result.dart';
-import 'package:anymusic/core/theme/app_tokens.dart';
+import 'package:anymusic/core/theme/liner_tokens.dart';
 import 'package:anymusic/domain/models/song.dart';
 import 'package:anymusic/features/downloads/downloads_controller.dart';
 import 'package:anymusic/features/player/player_controller.dart';
@@ -76,7 +76,7 @@ class PlaylistDetailScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final tokens = AnymusicTokens.of(context);
+    final tokens = context.linerTokens;
     final state = ref.watch(playlistsControllerProvider);
     // Présence du mini-lecteur : suivi de l'état lecture (spec mini-lecteur
     // 2026-10-25 — partout sauf /player ; sans morceau, pas de barre).
@@ -145,7 +145,7 @@ class PlaylistDetailScreen extends ConsumerWidget {
                     onPressed: () => _delete(context, ref, playlist.name),
                     icon: AppIcon(
                       MingCuteIcons.deleteLine,
-                      color: tokens.errorColor,
+                      color: tokens.accentWarning,
                     ),
                   ),
                 ),
@@ -209,7 +209,7 @@ class PlaylistDetailScreen extends ConsumerWidget {
   /// file de téléchargement, actions + entrées, ou **état vide** sans bouton
   /// de lecture.
   Widget _body(BuildContext context, WidgetRef ref) {
-    final tokens = AnymusicTokens.of(context);
+    final tokens = context.linerTokens;
     final state = ref.watch(playlistsControllerProvider);
     final notifier = ref.read(playlistsControllerProvider.notifier);
     final playlist = state.byId(playlistId);
@@ -306,8 +306,8 @@ class PlaylistDetailScreen extends ConsumerWidget {
                           // plateforme Windows).
                           minimumSize: const Size(44, 44),
                           visualDensity: VisualDensity.standard,
-                          backgroundColor: tokens.goldAccent,
-                          foregroundColor: tokens.backgroundDeep,
+                          backgroundColor: tokens.accentPrimary,
+                          foregroundColor: tokens.btnPrimaryText,
                         ),
                         onPressed: () => notifier.playPlaylist(playlistId),
                         icon: const AppIcon(MingCuteIcons.playFill),
@@ -325,8 +325,8 @@ class PlaylistDetailScreen extends ConsumerWidget {
                         // densité compacte + `shrinkWrap` sous Windows).
                         minimumSize: const Size(44, 44),
                         visualDensity: VisualDensity.standard,
-                        foregroundColor: tokens.goldAccent,
-                        side: BorderSide(color: tokens.hairlineBorder),
+                        foregroundColor: tokens.accentPrimary,
+                        side: BorderSide(color: tokens.borderPrimary),
                       ),
                       onPressed: () => showAddFromPlayerSheet(
                         context,
@@ -345,8 +345,8 @@ class PlaylistDetailScreen extends ConsumerWidget {
                         style: OutlinedButton.styleFrom(
                           minimumSize: const Size(44, 44),
                           visualDensity: VisualDensity.standard,
-                          foregroundColor: tokens.goldAccent,
-                          side: BorderSide(color: tokens.hairlineBorder),
+                          foregroundColor: tokens.accentPrimary,
+                          side: BorderSide(color: tokens.borderPrimary),
                         ),
                         // Une seule file à la fois : pendant une file, la
                         // demande est neutralisée (le contrôleur ignore
@@ -463,7 +463,7 @@ class _QueueIndicator extends ConsumerWidget {
   /// État de la file publie par le contrôleur downloads.
   final DownloadQueueState queue;
 
-  final AnymusicTokens tokens;
+  final LinerTokens tokens;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -473,7 +473,7 @@ class _QueueIndicator extends ConsumerWidget {
       children: [
         AppIcon(
           MingCuteIcons.downloadFill,
-          color: tokens.goldAccent,
+          color: tokens.accentPrimary,
           semanticsLabel:
               'Téléchargement en file : '
               '${queue.done} sur ${queue.total}',
@@ -498,7 +498,7 @@ class _QueueIndicator extends ConsumerWidget {
                 ref.read(downloadsControllerProvider.notifier).cancelQueue(),
             icon: AppIcon(
               MingCuteIcons.closeCircleLine,
-              color: tokens.errorColor,
+              color: tokens.accentWarning,
             ),
           ),
         ),
@@ -546,7 +546,7 @@ class PlaylistSongTile extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final tokens = AnymusicTokens.of(context);
+    final tokens = context.linerTokens;
     final notifier = ref.read(playlistsControllerProvider.notifier);
 
     // Poignée de déplacement : source de glisser immédiate (souris et
@@ -583,12 +583,12 @@ class PlaylistSongTile extends ConsumerWidget {
         tooltip: 'Retirer de la playlist',
         style: _iconButtonTargetStyle,
         onPressed: () => notifier.removeSong(playlistId, song.id),
-        icon: AppIcon(MingCuteIcons.closeLine, color: tokens.errorColor),
+        icon: AppIcon(MingCuteIcons.closeLine, color: tokens.accentWarning),
       ),
     );
 
     return Card(
-      color: tokens.surfaceGlass,
+      color: tokens.bgGlass,
       clipBehavior: Clip.antiAlias,
       child: Padding(
         padding: EdgeInsets.all(tokens.spaceSm),

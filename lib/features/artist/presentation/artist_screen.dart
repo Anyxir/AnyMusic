@@ -28,7 +28,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:anymusic/core/errors/failures.dart';
-import 'package:anymusic/core/theme/app_tokens.dart';
+import 'package:anymusic/core/theme/liner_tokens.dart';
 import 'package:anymusic/domain/models/song.dart';
 import 'package:anymusic/features/downloads/downloads_controller.dart';
 import 'package:anymusic/features/artist/artist_controller.dart';
@@ -162,7 +162,7 @@ class _Body extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final tokens = AnymusicTokens.of(context);
+    final tokens = context.linerTokens;
 
     // Trois états frontaliers, disjoints dans cet ordre : la fiche (chargée
     // ou conservée pendant un rechargement) d'abord, puis l'échec typé
@@ -203,7 +203,7 @@ class _Body extends ConsumerWidget {
     BuildContext context,
     WidgetRef ref,
     ArtistDetail detail,
-    AnymusicTokens tokens,
+    LinerTokens tokens,
   ) {
     final songs = detail.topSongs;
     // File d'attente de téléchargement, lue par `select` : le rebuild ne se
@@ -275,8 +275,8 @@ class _Body extends ConsumerWidget {
                   style: OutlinedButton.styleFrom(
                     minimumSize: const Size(44, 44),
                     visualDensity: VisualDensity.standard,
-                    foregroundColor: tokens.goldAccent,
-                    side: BorderSide(color: tokens.hairlineBorder),
+                    foregroundColor: tokens.accentPrimary,
+                    side: BorderSide(color: tokens.borderPrimary),
                   ),
                   // Une seule file à la fois : pendant une file, la demande
                   // est neutralisée (le contrôleur l'ignore aussi).
@@ -350,13 +350,13 @@ class _QueueIndicator extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final tokens = AnymusicTokens.of(context);
+    final tokens = context.linerTokens;
     return Row(
       key: const Key('artist-queue'),
       children: [
         AppIcon(
           MingCuteIcons.downloadFill,
-          color: tokens.goldAccent,
+          color: tokens.accentPrimary,
           semanticsLabel:
               'Téléchargement en file : ${queue.done} sur ${queue.total}',
         ),
@@ -381,7 +381,7 @@ class _QueueIndicator extends ConsumerWidget {
                 ref.read(downloadsControllerProvider.notifier).cancelQueue(),
             icon: AppIcon(
               MingCuteIcons.closeCircleLine,
-              color: tokens.errorColor,
+              color: tokens.accentWarning,
             ),
           ),
         ),
@@ -402,7 +402,7 @@ class _ArtistAvatar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final tokens = AnymusicTokens.of(context);
+    final tokens = context.linerTokens;
     final dpr = MediaQuery.devicePixelRatioOf(context);
     final fallback = AppLogo(size: size);
     return ExcludeSemantics(

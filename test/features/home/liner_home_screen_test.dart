@@ -17,6 +17,9 @@ void main() {
   shellTest('anti-flash : un squelette tient 400 ms avant le contenu', (
     t,
   ) async {
+    t.view.physicalSize = const Size(800, 900);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
     await t.pumpWidget(linerApp());
     await t.pump();
 
@@ -32,6 +35,9 @@ void main() {
   });
 
   shellTest('le héros annonce le morceau en cours', (t) async {
+    t.view.physicalSize = const Size(800, 900);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
     await t.pumpWidget(linerApp());
     await t.pump(const Duration(milliseconds: 400));
     await t.pumpAndSettle();
@@ -69,6 +75,9 @@ void main() {
   shellTest('les sections vides sont annoncées (aucune action fantôme)', (
     t,
   ) async {
+    t.view.physicalSize = const Size(800, 900);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
     await t.pumpWidget(linerApp());
     await t.pump(const Duration(milliseconds: 400));
     await t.pumpAndSettle();
@@ -85,6 +94,9 @@ void main() {
   });
 
   shellTest('la liste des playlists reste présente sous l\'accueil', (t) async {
+    t.view.physicalSize = const Size(800, 900);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
     await t.pumpWidget(linerApp());
     await t.pump(const Duration(milliseconds: 400));
     await t.pumpAndSettle();
