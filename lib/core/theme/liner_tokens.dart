@@ -1,4 +1,5 @@
 import 'dart:ui' show lerpDouble;
+
 import 'package:flutter/material.dart';
 
 /// Jetons Liner (rapport §2.1-2.5) — design tokens exacts pour le thème Liner.
@@ -35,6 +36,9 @@ class LinerTokens extends ThemeExtension<LinerTokens> {
     required this.accentWarning,
     required this.btnPrimaryBg,
     required this.btnPrimaryText,
+
+    // Survol du bouton « fermer » (rapport §3.3, E-10)
+    required this.windowCloseHover,
 
     // Rayons
     required this.radiusXs,
@@ -146,6 +150,7 @@ class LinerTokens extends ThemeExtension<LinerTokens> {
     accentWarning: Color(0xFFD97706),
     btnPrimaryBg: Color(0xFF18181B),
     btnPrimaryText: Color(0xFFFFFFFF),
+    windowCloseHover: Color(0xFFE81123),
 
     // Rayons
     radiusXs: 4,
@@ -257,6 +262,7 @@ class LinerTokens extends ThemeExtension<LinerTokens> {
     accentWarning: Color(0xFFFFDE9E),
     btnPrimaryBg: Color(0xFFD9D9DD),
     btnPrimaryText: Color(0xFF000000),
+    windowCloseHover: Color(0xFFE81123),
 
     // Rayons (identiques)
     radiusXs: 4,
@@ -369,6 +375,9 @@ class LinerTokens extends ThemeExtension<LinerTokens> {
   final Color btnPrimaryBg;
   final Color btnPrimaryText;
 
+  /// Survol du bouton « fermer » (rapport §3.3) — rouge système Liner.
+  final Color windowCloseHover;
+
   // Rayons
   final double radiusXs;
   final double radiusSm;
@@ -479,6 +488,7 @@ class LinerTokens extends ThemeExtension<LinerTokens> {
     Color? accentWarning,
     Color? btnPrimaryBg,
     Color? btnPrimaryText,
+    Color? windowCloseHover,
     double? radiusXs,
     double? radiusSm,
     double? radius9,
@@ -563,6 +573,7 @@ class LinerTokens extends ThemeExtension<LinerTokens> {
       accentWarning: accentWarning ?? this.accentWarning,
       btnPrimaryBg: btnPrimaryBg ?? this.btnPrimaryBg,
       btnPrimaryText: btnPrimaryText ?? this.btnPrimaryText,
+      windowCloseHover: windowCloseHover ?? this.windowCloseHover,
       radiusXs: radiusXs ?? this.radiusXs,
       radiusSm: radiusSm ?? this.radiusSm,
       radius9: radius9 ?? this.radius9,
@@ -602,7 +613,8 @@ class LinerTokens extends ThemeExtension<LinerTokens> {
       textSizeXl: textSizeXl ?? this.textSizeXl,
       textSize2xl: textSize2xl ?? this.textSize2xl,
       textSize3xl: textSize3xl ?? this.textSize3xl,
-      textSizeFallbackCover: textSizeFallbackCover ?? this.textSizeFallbackCover,
+      textSizeFallbackCover:
+          textSizeFallbackCover ?? this.textSizeFallbackCover,
       weightRegular: weightRegular ?? this.weightRegular,
       weightMedium: weightMedium ?? this.weightMedium,
       weightSemiBold: weightSemiBold ?? this.weightSemiBold,
@@ -637,12 +649,24 @@ class LinerTokens extends ThemeExtension<LinerTokens> {
       bgPanel: Color.lerp(bgPanel, other.bgPanel, t)!,
       bgOverlay: Color.lerp(bgOverlay, other.bgOverlay, t)!,
       bgGlass: Color.lerp(bgGlass, other.bgGlass, t)!,
-      borderToolboxDivider: Color.lerp(borderToolboxDivider, other.borderToolboxDivider, t)!,
+      borderToolboxDivider: Color.lerp(
+        borderToolboxDivider,
+        other.borderToolboxDivider,
+        t,
+      )!,
       borderPrimary: Color.lerp(borderPrimary, other.borderPrimary, t)!,
       borderSecondary: Color.lerp(borderSecondary, other.borderSecondary, t)!,
       borderTertiary: Color.lerp(borderTertiary, other.borderTertiary, t)!,
-      borderWhiteAlpha14: Color.lerp(borderWhiteAlpha14, other.borderWhiteAlpha14, t)!,
-      borderWhiteAlpha33: Color.lerp(borderWhiteAlpha33, other.borderWhiteAlpha33, t)!,
+      borderWhiteAlpha14: Color.lerp(
+        borderWhiteAlpha14,
+        other.borderWhiteAlpha14,
+        t,
+      )!,
+      borderWhiteAlpha33: Color.lerp(
+        borderWhiteAlpha33,
+        other.borderWhiteAlpha33,
+        t,
+      )!,
       textPrimary: Color.lerp(textPrimary, other.textPrimary, t)!,
       textSecondary: Color.lerp(textSecondary, other.textSecondary, t)!,
       textTertiary: Color.lerp(textTertiary, other.textTertiary, t)!,
@@ -652,6 +676,11 @@ class LinerTokens extends ThemeExtension<LinerTokens> {
       accentWarning: Color.lerp(accentWarning, other.accentWarning, t)!,
       btnPrimaryBg: Color.lerp(btnPrimaryBg, other.btnPrimaryBg, t)!,
       btnPrimaryText: Color.lerp(btnPrimaryText, other.btnPrimaryText, t)!,
+      windowCloseHover: Color.lerp(
+        windowCloseHover,
+        other.windowCloseHover,
+        t,
+      )!,
       radiusXs: lerpDouble(radiusXs, other.radiusXs, t)!,
       radiusSm: lerpDouble(radiusSm, other.radiusSm, t)!,
       radius9: lerpDouble(radius9, other.radius9, t)!,
@@ -673,10 +702,38 @@ class LinerTokens extends ThemeExtension<LinerTokens> {
       blurLg: lerpDouble(blurLg, other.blurLg, t)!,
       blurXl: lerpDouble(blurXl, other.blurXl, t)!,
       blur2xl: lerpDouble(blur2xl, other.blur2xl, t)!,
-      durationFast: Duration(milliseconds: (durationFast.inMilliseconds + (other.durationFast.inMilliseconds - durationFast.inMilliseconds) * t).round()),
-      durationDefault: Duration(milliseconds: (durationDefault.inMilliseconds + (other.durationDefault.inMilliseconds - durationDefault.inMilliseconds) * t).round()),
-      durationBase: Duration(milliseconds: (durationBase.inMilliseconds + (other.durationBase.inMilliseconds - durationBase.inMilliseconds) * t).round()),
-      durationSlow: Duration(milliseconds: (durationSlow.inMilliseconds + (other.durationSlow.inMilliseconds - durationSlow.inMilliseconds) * t).round()),
+      durationFast: Duration(
+        milliseconds:
+            (durationFast.inMilliseconds +
+                    (other.durationFast.inMilliseconds -
+                            durationFast.inMilliseconds) *
+                        t)
+                .round(),
+      ),
+      durationDefault: Duration(
+        milliseconds:
+            (durationDefault.inMilliseconds +
+                    (other.durationDefault.inMilliseconds -
+                            durationDefault.inMilliseconds) *
+                        t)
+                .round(),
+      ),
+      durationBase: Duration(
+        milliseconds:
+            (durationBase.inMilliseconds +
+                    (other.durationBase.inMilliseconds -
+                            durationBase.inMilliseconds) *
+                        t)
+                .round(),
+      ),
+      durationSlow: Duration(
+        milliseconds:
+            (durationSlow.inMilliseconds +
+                    (other.durationSlow.inMilliseconds -
+                            durationSlow.inMilliseconds) *
+                        t)
+                .round(),
+      ),
       // Cubic ne se lerp pas simplement — on garde le départ pour t<0.5, arrivée sinon
       easeDefault: t < 0.5 ? easeDefault : other.easeDefault,
       easeExpoOut: t < 0.5 ? easeExpoOut : other.easeExpoOut,
@@ -692,7 +749,11 @@ class LinerTokens extends ThemeExtension<LinerTokens> {
       textSizeXl: lerpDouble(textSizeXl, other.textSizeXl, t)!,
       textSize2xl: lerpDouble(textSize2xl, other.textSize2xl, t)!,
       textSize3xl: lerpDouble(textSize3xl, other.textSize3xl, t)!,
-      textSizeFallbackCover: lerpDouble(textSizeFallbackCover, other.textSizeFallbackCover, t)!,
+      textSizeFallbackCover: lerpDouble(
+        textSizeFallbackCover,
+        other.textSizeFallbackCover,
+        t,
+      )!,
       weightRegular: t < 0.5 ? weightRegular : other.weightRegular,
       weightMedium: t < 0.5 ? weightMedium : other.weightMedium,
       weightSemiBold: t < 0.5 ? weightSemiBold : other.weightSemiBold,
@@ -743,6 +804,7 @@ class LinerTokens extends ThemeExtension<LinerTokens> {
           accentWarning == other.accentWarning &&
           btnPrimaryBg == other.btnPrimaryBg &&
           btnPrimaryText == other.btnPrimaryText &&
+          windowCloseHover == other.windowCloseHover &&
           radiusXs == other.radiusXs &&
           radiusSm == other.radiusSm &&
           radius9 == other.radius9 &&
@@ -806,23 +868,89 @@ class LinerTokens extends ThemeExtension<LinerTokens> {
 
   @override
   int get hashCode => Object.hashAll([
-    bgCanvas, bgSurface, bgPrimary, bgElevated, bgPanel, bgOverlay, bgGlass,
-    borderToolboxDivider, borderPrimary, borderSecondary, borderTertiary,
-    borderWhiteAlpha14, borderWhiteAlpha33,
-    textPrimary, textSecondary, textTertiary,
-    accentPrimary, accentSecondary, accentTertiary, accentWarning,
-    btnPrimaryBg, btnPrimaryText,
-    radiusXs, radiusSm, radius9, radius10, radiusMd, radiusLg, radiusXl, radius20, radiusFull,
-    spaceUnit, spaceXs, spaceSm, spaceMd, spaceLg, spaceXl,
-    blurXs, blurSm, blurMd, blurLg, blurXl, blur2xl,
-    durationFast, durationDefault, durationBase, durationSlow,
-    easeDefault, easeExpoOut,
-    fontDefault, fontHeading, fontLyrics, fontMono,
-    textSizeXs, textSizeSm, textSizeBase, textSizeMd, textSizeLg, textSizeXl, textSize2xl, textSize3xl, textSizeFallbackCover,
-    weightRegular, weightMedium, weightSemiBold, weightBold,
-    heightXs, heightSm, heightMd, heightLg, heightXl, height2xl, height3xl,
-    gapXs, gapSm, gapMd, gapLg, gapXl, gap2xl, gap3xl,
-    size44, size56,
+    bgCanvas,
+    bgSurface,
+    bgPrimary,
+    bgElevated,
+    bgPanel,
+    bgOverlay,
+    bgGlass,
+    borderToolboxDivider,
+    borderPrimary,
+    borderSecondary,
+    borderTertiary,
+    borderWhiteAlpha14,
+    borderWhiteAlpha33,
+    textPrimary,
+    textSecondary,
+    textTertiary,
+    accentPrimary,
+    accentSecondary,
+    accentTertiary,
+    accentWarning,
+    btnPrimaryBg,
+    btnPrimaryText,
+    windowCloseHover,
+    radiusXs,
+    radiusSm,
+    radius9,
+    radius10,
+    radiusMd,
+    radiusLg,
+    radiusXl,
+    radius20,
+    radiusFull,
+    spaceUnit,
+    spaceXs,
+    spaceSm,
+    spaceMd,
+    spaceLg,
+    spaceXl,
+    blurXs,
+    blurSm,
+    blurMd,
+    blurLg,
+    blurXl,
+    blur2xl,
+    durationFast,
+    durationDefault,
+    durationBase,
+    durationSlow,
+    easeDefault,
+    easeExpoOut,
+    fontDefault,
+    fontHeading,
+    fontLyrics,
+    fontMono,
+    textSizeXs,
+    textSizeSm,
+    textSizeBase,
+    textSizeMd,
+    textSizeLg,
+    textSizeXl,
+    textSize2xl,
+    textSize3xl,
+    textSizeFallbackCover,
+    weightRegular,
+    weightMedium,
+    weightSemiBold,
+    weightBold,
+    heightXs,
+    heightSm,
+    heightMd,
+    heightLg,
+    heightXl,
+    height2xl,
+    height3xl,
+    gapXs,
+    gapSm,
+    gapMd,
+    gapLg,
+    gapXl,
+    gap2xl,
+    gap3xl,
+    size44,
+    size56,
   ]);
 }
 
