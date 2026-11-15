@@ -4,10 +4,8 @@
 //
 // L'app est montée en **mode bureau Liner** (provider surchargé) avec une
 // fausse couture de fenêtre : aucune fenêtre native n'est touchée.
-import 'dart:async';
-
-import 'package:anymusic/app/shell/liner/liner_metrics.dart';
 import 'package:anymusic/app/shell/liner/liner_desktop_mode.dart';
+import 'package:anymusic/app/shell/liner/liner_metrics.dart';
 import 'package:anymusic/app/window/window_ops.dart';
 import 'package:anymusic/core/theme/liner_tokens.dart';
 import 'package:anymusic/features/library/presentation/library_screen.dart';
@@ -18,10 +16,10 @@ import 'package:flutter_test/flutter_test.dart';
 import '../../helpers/app.dart';
 
 void main() {
-  late _FakeWindowOps ops;
+  late FakeWindowOps ops;
 
   setUp(() {
-    ops = _FakeWindowOps();
+    ops = FakeWindowOps();
   });
 
   Widget linerApp(String initialLocation) =>
@@ -212,38 +210,4 @@ void main() {
     expect(find.byType(LibraryScreen), findsOneWidget);
     expect(t.takeException(), isNull);
   });
-}
-
-/// Fausse couture de fenêtre : journalise les appels, ne touche jamais la
-/// fenêtre native.
-class _FakeWindowOps implements WindowOps {
-  int minimizeCalls = 0;
-  int maximizeCalls = 0;
-  int closeCalls = 0;
-  int dragCalls = 0;
-
-  final StreamController<bool> _maximized = StreamController<bool>.broadcast();
-  bool _isMaximized = false;
-
-  @override
-  bool get maximized => _isMaximized;
-
-  @override
-  Stream<bool> get maximizedChanged => _maximized.stream;
-
-  @override
-  Future<void> minimize() async => minimizeCalls++;
-
-  @override
-  Future<void> toggleMaximize() async {
-    maximizeCalls++;
-    _isMaximized = !_isMaximized;
-    _maximized.add(_isMaximized);
-  }
-
-  @override
-  Future<void> close() async => closeCalls++;
-
-  @override
-  Future<void> startDragging() async => dragCalls++;
 }
