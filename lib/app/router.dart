@@ -1,7 +1,9 @@
 import 'package:anymusic/app/not_found_screen.dart';
 import 'package:anymusic/app/shell/app_shell.dart';
+import 'package:anymusic/app/shell/liner/liner_desktop_mode.dart';
 import 'package:anymusic/features/artist/presentation/artist_screen.dart';
 import 'package:anymusic/features/downloads/presentation/downloads_screen.dart';
+import 'package:anymusic/features/home/presentation/liner_home_screen.dart';
 import 'package:anymusic/features/library/presentation/library_screen.dart';
 import 'package:anymusic/features/playlists/presentation/playlist_detail_screen.dart';
 import 'package:anymusic/features/playlists/presentation/playlists_screen.dart';
@@ -10,6 +12,7 @@ import 'package:anymusic/features/player/presentation/player_screen.dart';
 import 'package:anymusic/features/search/presentation/search_screen.dart';
 import 'package:anymusic/features/settings/presentation/settings_screen.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 /// Routeur unique de l'application.
@@ -117,7 +120,7 @@ class AnymusicRouter {
                   name: 'playlists',
                   path: '/playlists',
                   pageBuilder: (context, state) =>
-                      const MaterialPage(child: PlaylistsScreen()),
+                      const MaterialPage(child: _DesktopLanding()),
                 ),
               ],
             ),
@@ -143,6 +146,30 @@ class AnymusicRouter {
             ),
           ],
         ),
+      ],
+    );
+  }
+}
+
+/// Branche de démarrage : en mode bureau, l'accueil Liner (héros + sections)
+/// est posé **au-dessus** de la liste des playlists ; ailleurs, l'écran
+/// Playlists seul.
+///
+/// Les routes ne changent pas (mêmes chemins, mêmes destinations) : seule
+/// la **composition** de la branche dépend de la plateforme.
+class _DesktopLanding extends ConsumerWidget {
+  const _DesktopLanding();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    if (!ref.watch(linerDesktopModeProvider)) {
+      return const PlaylistsScreen();
+    }
+
+    return const Column(
+      children: [
+        LinerHomeScreen(),
+        Expanded(child: PlaylistsScreen()),
       ],
     );
   }
