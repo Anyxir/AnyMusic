@@ -129,17 +129,25 @@ flutter:
   # For details regarding adding assets from package dependencies, see
   # https://flutter.dev/to/asset-from-package
 
-  # Police embarquée (aucune requête réseau, aucun `google_fonts`) :
-  # Fredoka variable — l'axe `wght` couvre 300 à 700, les styles du thème
-  # sélectionnent leur graisse. Licence OFL (fichier `OFL.txt` du projet
-  # Fredoka, dans le dépôt).
-  #
-  # TODO (Phase 1.3) : Ajouter les 3 polices Google Fonts (licence OFL)
-  # quand les fichiers TTF seront téléchargés et placés dans assets/fonts/ :
-  # - GeistMono-Variable.ttf (axe wght 100-900) — mono, compteurs, request-id
-  # - Montserrat-Variable.ttf (axe wght 100-900) — lyrics 32px weight 600
-  # - RobotoFlex-Variable.ttf (axes wght 100-900, wdth, opsz) — titres 30px
+  # Polices embarquées (aucune requête réseau, aucun `google_fonts`) :
+  # - Fredoka variable — l'axe `wght` couvre 300 à 700, les styles du thème
+  #   sélectionnent leur graisse. Licence OFL (fichier `OFL.txt` du projet
+  #   Fredoka, dans le dépôt).
+  # - Les 4 polices Liner (rapport §2.4) : Inter (UI), Roboto Flex (titres),
+  #   Montserrat (lyrics), Geist Mono (mono) — variables, licence OFL.
   fonts:
     - family: Fredoka
       fonts:
         - asset: assets/fonts/Fredoka-Variable.ttf
+    - family: Inter
+      fonts:
+        - asset: assets/fonts/Inter-Variable.ttf
+    - family: RobotoFlex
+      fonts:
+        - asset: assets/fonts/RobotoFlex-Variable.ttf
+    - family: Montserrat
+      fonts:
+        - asset: assets/fonts/Montserrat-Variable.ttf
+    - family: GeistMono
+      fonts:
+        - asset: assets/fonts/GeistMono-Variable.ttf
