@@ -1,5 +1,6 @@
 import 'package:anymusic/core/theme/app_colors.dart';
 import 'package:anymusic/core/theme/app_tokens.dart';
+import 'package:anymusic/core/theme/liner_tokens.dart';
 import 'package:flutter/material.dart';
 
 /// Apparence du fond de l'application.
@@ -117,6 +118,6 @@ ThemeData buildAnymusicTheme(AnymusicAppearance appearance) {
     scaffoldBackgroundColor: tokens.backgroundDeep,
     textTheme: textTheme,
     fontFamily: anymusicFontFamily,
-    extensions: [tokens],
+    extensions: [tokens, LinerTokens.dark],
   );
 }
