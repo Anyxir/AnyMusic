@@ -5,7 +5,9 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:anymusic/app/composition.dart';
 import 'package:anymusic/app/router.dart';
+import 'package:anymusic/app/shell/liner/liner_desktop_mode.dart';
 import 'package:anymusic/app/splash_gate.dart';
+import 'package:anymusic/app/window/liner_window_config.dart';
 import 'package:anymusic/app/window/window_ops.dart';
 import 'package:anymusic/app/window/window_title_bar.dart';
 import 'package:anymusic/core/theme/anymusic_theme.dart';
@@ -127,6 +129,12 @@ Future<void> main() async {
   // donc jamais déclenchés : le client HTTP et le moteur durent tant que
   // le processus, ce qui correspond exactement à leur besoin).
   final withWindowTitleBar = Platform.isWindows;
+  // Bureau : le chrome Liner (fenêtre frameless, header 50 px, rail 58 px)
+  // remplace la barre de titre verre et la coquille Liquid Glass.
+  final linerDesktop = Platform.isWindows;
+  // En mode Liner, le header dessiné par la coquille remplace la barre de
+  // titre verre : celle-ci n'est plus posée au-dessus du routeur.
+  final withLegacyTitleBar = withWindowTitleBar && !linerDesktop;
   late final AnyAudioHandler androidHandler;
   final container = ProviderContainer(
     overrides: [
@@ -165,9 +173,14 @@ Future<void> main() async {
       ),
       // Couture de fenêtre (retour 2026-10-25) : lisible uniquement
       // quand la barre est posée — ailleurs le provider par défaut qui
-      // jette tient la porte, et rien ne lit la barre.
-      if (withWindowTitleBar)
+      // jette tient la porte, et rien ne lit la barre. En mode Liner, la
+      // couture est lue par le **header** de la coquille (boutons de
+      // fenêtre), pas par la barre héritée.
+      if (Platform.isWindows)
         windowOpsProvider.overrideWithValue(WindowManagerOps()),
+      // Mode bureau Liner : la coquille frameless remplace le chrome
+      // Liquid Glass (décision de plateforme, prise au montage).
+      if (linerDesktop) linerDesktopModeProvider.overrideWithValue(true),
     ],
   );
 
@@ -254,7 +267,7 @@ Future<void> main() async {
                 child: AnymusicApp(
                   showSplash: true,
                   navigatorKey: navigatorKey,
-                  withWindowTitleBar: withWindowTitleBar,
+                  withWindowTitleBar: withLegacyTitleBar,
                 ),
               ),
             ),
@@ -269,13 +282,20 @@ Future<void> main() async {
     // doit être prête AVANT le premier frame, sinon la barre native
     // clignote puis disparaît. `withWindowTitleBar: true` pose la barre en
     // verre et injecte `WindowManagerOps`.
+    //
+    // Bureau Liner : les dimensions (1200×780, min 1100×705), le fond
+    // transparent et l'absence de barre système sont posés **avant** le
+    // premier frame — la fenêtre n'apparaît jamais avec l'ancienne taille
+    // ni avec la barre native.
     await windowManager.ensureInitialized();
     await windowManager.waitUntilReadyToShow(
-      const WindowOptions(
-        titleBarStyle: TitleBarStyle.hidden,
-        title: 'AnyMusic',
-        center: true,
-      ),
+      linerDesktop
+          ? linerWindowOptions()
+          : const WindowOptions(
+              titleBarStyle: TitleBarStyle.hidden,
+              title: 'AnyMusic',
+              center: true,
+            ),
       () => runApp(appTree()),
     );
   } else {
