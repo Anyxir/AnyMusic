@@ -18,7 +18,9 @@ import 'package:anymusic/app/shell/liner/liner_metrics.dart';
 import 'package:anymusic/app/shell/liner/liner_rail.dart';
 import 'package:anymusic/app/shell/liner/liner_window_header.dart';
 import 'package:anymusic/app/window/window_ops.dart';
+import 'package:anymusic/core/backdrop/liner_backdrop.dart';
 import 'package:anymusic/core/theme/liner_tokens.dart';
+import 'package:anymusic/features/player/player_controller.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -96,7 +98,18 @@ class LinerDesktopShell extends ConsumerWidget {
                           Expanded(
                             child: Column(
                               children: [
-                                Expanded(child: content),
+                                Expanded(
+                                  // Fond Liner : pochette du morceau courant
+                                  // floutée (56) et voilée (22 %) sous le
+                                  // contenu de la branche (rapport §7.1).
+                                  child: LinerBackdrop(
+                                    coverUrl: ref
+                                        .watch(playerControllerProvider)
+                                        .song
+                                        ?.coverUrl,
+                                    child: content,
+                                  ),
+                                ),
                                 ?bottomSlot,
                               ],
                             ),
