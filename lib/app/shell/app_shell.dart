@@ -1,4 +1,6 @@
 import 'package:anymusic/app/shell/app_navigation.dart';
+import 'package:anymusic/app/shell/liner/liner_desktop_mode.dart';
+import 'package:anymusic/app/shell/liner/liner_desktop_shell.dart';
 import 'package:anymusic/core/theme/app_tokens.dart';
 import 'package:anymusic/features/player/player_controller.dart';
 import 'package:anymusic/features/player/presentation/mini_player.dart';
@@ -45,6 +47,13 @@ class AppShell extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    // Bureau : le chrome Liner (carte flottante, header 50 px, rail 58 px)
+    // remplace la coquille en verre. Le choix est fait AU MONTAGE (plateforme),
+    // jamais sur la taille de la fenêtre.
+    if (ref.watch(linerDesktopModeProvider)) {
+      return LinerDesktopShell(shell: shell, bottomSlot: bottomSlot);
+    }
+
     // Contrainte, pas plateforme : la largeur disponible (fenêtre pour la
     // coquille, qui occupe tout l'écran) décide de l'affordance.
     final useRail = MediaQuery.sizeOf(context).width >= _railBreakpoint;
