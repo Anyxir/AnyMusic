@@ -20,7 +20,9 @@ library;
 
 import 'dart:async';
 
+import 'package:anymusic/app/shell/liner/liner_desktop_mode.dart';
 import 'package:anymusic/core/theme/app_tokens.dart';
+import 'package:anymusic/core/theme/liner_tokens.dart';
 import 'package:anymusic/features/downloads/download_preferences.dart';
 import 'package:anymusic/features/downloads/presentation/download_messages.dart';
 import 'package:anymusic/shared/widgets/app_logo.dart';
@@ -49,6 +51,9 @@ class SettingsScreen extends ConsumerWidget {
     final config = ref.watch(syncConfigProvider);
     // Chrome T6 : le Scaffold/AppBar ont disparu (ils vivent sur la
     // coquille) — l'écran est un contenu nu (états + panneaux en verre).
+    // Bureau : le panneau Liner (aside 240 px + groupes) remplace la liste
+    // unique ; le mobile garde la liste défilante.
+    final desktop = ref.watch(linerDesktopModeProvider);
     return Material(
       type: MaterialType.transparency,
       child: SafeArea(
@@ -61,9 +66,161 @@ class SettingsScreen extends ConsumerWidget {
                 'Réglages indisponibles : impossible de lire les préférences.',
             onRetry: () => ref.invalidate(syncConfigProvider),
           ),
-          data: (config) => _SettingsBody(config: config),
+          data: (config) => desktop
+              ? _LinerSettingsBody(config: config)
+              : _SettingsBody(config: config),
         ),
       ),
+    );
+  }
+}
+
+/// Largeur de l'aside de groupes (rapport §7.4 : 240 px).
+const double linerSettingsAsideWidth = 240;
+
+/// Réglages Liner (mode bureau) : un aside de 240 px liste les groupes,
+/// le panneau de droite affiche le groupe choisi.
+///
+/// Les groupes sont **réels** : chacun correspond à un panneau existant de
+/// l'écran — aucun onglet vide, aucun contrôle factice.
+class _LinerSettingsBody extends ConsumerStatefulWidget {
+  const _LinerSettingsBody({required this.config});
+
+  final SyncConfig config;
+
+  @override
+  ConsumerState<_LinerSettingsBody> createState() => _LinerSettingsBodyState();
+}
+
+class _LinerSettingsBodyState extends ConsumerState<_LinerSettingsBody> {
+  int _selected = 0;
+
+  static const List<({String title, String description, Widget panel})>
+  _groups = [
+    (
+      title: 'Téléchargements',
+      description:
+          'Vos fichiers hors-ligne restent dans l’app : lecture sans réseau.',
+      panel: _DownloadsPanel(),
+    ),
+    (
+      title: 'Activation',
+      description:
+          'La synchronisation locale separe vos favoris et vos playlists.',
+      panel: _EnablePanel(),
+    ),
+    (
+      title: 'Cet appareil',
+      description: 'Nom et identifiant local de cet appareil.',
+      panel: _DevicePanel(),
+    ),
+    (
+      title: 'Appairage',
+      description: 'Associez un autre appareil de votre réseau local.',
+      panel: _PairPanel(),
+    ),
+    (
+      title: 'Synchronisation',
+      description:
+          'Envoyez maintenant ou en arrière-plan ; aucun serveur externe.',
+      panel: _SyncPanel(),
+    ),
+    (
+      title: 'À propos',
+      description: 'Aucun télémètre, aucune promesse fantôme.',
+      panel: _AboutPanel(),
+    ),
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.linerTokens;
+    final group = _groups[_selected];
+
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SizedBox(
+          width: linerSettingsAsideWidth,
+          child: Semantics(
+            container: true,
+            explicitChildNodes: true,
+            label: 'Groupes de réglages',
+            child: ListView.builder(
+              key: const Key('liner-settings-aside'),
+              padding: EdgeInsets.symmetric(
+                horizontal: tokens.spaceSm,
+                vertical: tokens.spaceSm,
+              ),
+              itemCount: _groups.length,
+              itemBuilder: (context, index) {
+                final entry = _groups[index];
+                final selected = index == _selected;
+                return Semantics(
+                  button: true,
+                  selected: selected,
+                  label: entry.title,
+                  child: InkWell(
+                    key: Key('liner-settings-group-${entry.title}'),
+                    onTap: () => setState(() => _selected = index),
+                    borderRadius: BorderRadius.circular(tokens.radiusSm),
+                    child: Container(
+                      padding: EdgeInsets.symmetric(
+                        horizontal: tokens.spaceSm,
+                        vertical: tokens.spaceSm,
+                      ),
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(tokens.radiusSm),
+                        color: selected ? tokens.borderWhiteAlpha14 : null,
+                      ),
+                      child: Text(
+                        entry.title,
+                        style: TextStyle(
+                          fontSize: tokens.textSizeMd,
+                          fontWeight: tokens.weightMedium,
+                          color: selected
+                              ? tokens.textPrimary
+                              : tokens.textSecondary,
+                          fontFamily: tokens.fontDefault,
+                        ),
+                      ),
+                    ),
+                  ),
+                );
+              },
+            ),
+          ),
+        ),
+        SizedBox(width: tokens.spaceSm),
+        Expanded(
+          child: ListView(
+            key: const Key('liner-settings-panel'),
+            padding: EdgeInsets.all(tokens.spaceMd),
+            children: [
+              Text(
+                group.title,
+                style: TextStyle(
+                  fontSize: tokens.textSize2xl,
+                  fontWeight: tokens.weightSemiBold,
+                  color: tokens.textPrimary,
+                  fontFamily: tokens.fontHeading,
+                ),
+              ),
+              SizedBox(height: tokens.spaceXs),
+              Text(
+                group.description,
+                style: TextStyle(
+                  fontSize: tokens.textSizeSm,
+                  color: tokens.textSecondary,
+                  fontFamily: tokens.fontDefault,
+                ),
+              ),
+              SizedBox(height: tokens.spaceMd),
+              group.panel,
+            ],
+          ),
+        ),
+      ],
     );
   }
 }
