@@ -19,6 +19,13 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
 
   flutter::DartProject project(L"data");
 
+  // Impeller (backend OpenGL/ANGLE) rend une **surface blanche** sur les
+  // configurations où le pilote ne fournit pas d'implémentation exploitable
+  // (constaté le 2026-11-15 sur la machine de dev : fenêtre 1200x780
+  // entièrement blanche, aucune erreur Dart). Le rendu Skia, lui, affiche
+  // correctement l'interface — le moteur garde donc Skia sur Windows.
+  project.set_impeller_switch(flutter::ImpellerSwitch::Disabled);
+
   std::vector<std::string> command_line_arguments =
       GetCommandLineArguments();
 
