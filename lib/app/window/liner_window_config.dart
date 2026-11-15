@@ -23,14 +23,19 @@ const Size linerWindowMinimumSize = Size(1100, 705);
 /// Options de fenêtre Liner — appliquées **avant** le premier frame (la
 /// fenêtre n'est jamais montrée avec l'ancienne taille ni avec la barre de
 /// titre système).
+///
+/// Le fond est **opaque** : `window_manager` applique sur Windows un accent
+/// DWM « transparent gradient » qui rend la fenêtre **blanche** et casse le
+/// rendu Flutter (constaté sur le build release du 2026-11-15). La carte
+/// flottante garde son rayon grâce au contraste fond fenêtre (#000) ↔ carte
+/// (#0A0A0A), pas grâce à la transparence du système.
 WindowOptions linerWindowOptions() => const WindowOptions(
   size: linerWindowDefaultSize,
   minimumSize: linerWindowMinimumSize,
   center: true,
   titleBarStyle: TitleBarStyle.hidden,
   title: 'AnyMusic',
-  // Alpha nul + RVB nul = fenêtre transparente (plugin `window_manager`).
-  backgroundColor: Color(0x00000000),
+  backgroundColor: Color(0xFF000000),
 );
 
 /// Applique les options Liner à la fenêtre native (Windows/macOS/Linux).
@@ -41,5 +46,5 @@ Future<void> applyLinerWindow() async {
   await windowManager.setSize(linerWindowDefaultSize);
   await windowManager.setMinimumSize(linerWindowMinimumSize);
   await windowManager.setTitleBarStyle(TitleBarStyle.hidden);
-  await windowManager.setBackgroundColor(const Color(0x00000000));
+  await windowManager.setBackgroundColor(const Color(0xFF000000));
 }

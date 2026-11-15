@@ -68,7 +68,9 @@ class LinerDesktopShell extends ConsumerWidget {
           child: DecoratedBox(
             key: const Key('liner-shell-card'),
             decoration: BoxDecoration(
-              color: tokens.bgCanvas,
+              // La carte est **plus claire** que le fond de la fenêtre
+              // (opaque) : son rayon 12 se lit sans transparence système.
+              color: tokens.bgSurface,
               borderRadius: BorderRadius.circular(linerShellRadius),
               border: Border.all(color: tokens.borderPrimary),
             ),
