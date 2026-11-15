@@ -135,6 +135,13 @@ Future<void> main() async {
   // En mode Liner, le header dessiné par la coquille remplace la barre de
   // titre verre : celle-ci n'est plus posée au-dessus du routeur.
   final withLegacyTitleBar = withWindowTitleBar && !linerDesktop;
+
+  // windowManager doit être initialisé AVANT WindowManagerOps (qui s'enregistre
+  // comme listener dans son constructeur).
+  if (Platform.isWindows) {
+    await windowManager.ensureInitialized();
+  }
+
   late final AnyAudioHandler androidHandler;
   final container = ProviderContainer(
     overrides: [
@@ -287,7 +294,6 @@ Future<void> main() async {
     // transparent et l'absence de barre système sont posés **avant** le
     // premier frame — la fenêtre n'apparaît jamais avec l'ancienne taille
     // ni avec la barre native.
-    await windowManager.ensureInitialized();
     await windowManager.waitUntilReadyToShow(
       linerDesktop
           ? linerWindowOptions()

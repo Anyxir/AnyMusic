@@ -167,6 +167,7 @@ class _DesktopLanding extends ConsumerWidget {
     }
 
     return const Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         LinerHomeScreen(),
         Expanded(child: PlaylistsScreen()),

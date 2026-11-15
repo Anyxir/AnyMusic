@@ -92,6 +92,7 @@ class _PlaylistsScreenState extends ConsumerState<PlaylistsScreen> {
       key: const Key('playlists-screen'),
       type: MaterialType.transparency,
       child: Stack(
+        fit: StackFit.expand,
         children: [
           SafeArea(child: _body(context)),
           Align(

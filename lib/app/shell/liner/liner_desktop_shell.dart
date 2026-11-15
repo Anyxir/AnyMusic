@@ -58,6 +58,10 @@ class LinerDesktopShell extends ConsumerWidget {
       ),
     );
 
+    // Marge basse accrue pour laisser de la place aux FABs des branches
+    // (playlists import/créer) et éviter le rognage par le ClipRRect (rayon 12).
+    const double linerContentBottomPadding = 24;
+
     return ColoredBox(
       color: const Color(0x00000000),
       child: Padding(
@@ -87,7 +91,7 @@ class LinerDesktopShell extends ConsumerWidget {
                         linerShellPadding,
                         0,
                         linerShellPadding,
-                        linerShellPadding,
+                        linerContentBottomPadding,
                       ),
                       child: Row(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
