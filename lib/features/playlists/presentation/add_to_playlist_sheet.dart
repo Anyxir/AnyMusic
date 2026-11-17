@@ -347,7 +347,7 @@ class _AddSongsToPlaylistSheet extends ConsumerWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              'Ajouter ${songs.length} morceau${songs.length > 1 ? 's' : ''} a une playlist',
+              'Ajouter ${songs.length} morceau${songs.length > 1 ? 'x' : ''} a une playlist',
               style: textTheme.titleLarge?.copyWith(color: tokens.textPrimary),
             ),
             SizedBox(height: tokens.spaceMd),
@@ -446,7 +446,7 @@ class _MultiPlaylistChoiceTile extends StatelessWidget {
                       ),
                       Text(
                         newCount > 0
-                            ? '$newCount morceau${newCount > 1 ? 's' : ''} a ajouter'
+                            ? '$newCount morceau${newCount > 1 ? 'x' : ''} a ajouter'
                             : 'Tous les morceaux sont deja presents',
                         style: textTheme.bodyMedium?.copyWith(
                           color: newCount > 0
