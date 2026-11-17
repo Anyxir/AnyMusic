@@ -10,7 +10,7 @@ import 'dart:convert';
 import 'package:anymusic/core/errors/failures.dart';
 import 'package:anymusic/core/errors/result.dart';
 import 'package:anymusic/domain/repositories/liked_artists_repository.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:shared_preferences/shared_preferences.dart';
 
 /// Clé de préférences stable (jamais renommée).
@@ -96,9 +96,14 @@ class SharedPreferencesLikedArtistsRepository implements LikedArtistsRepository 
   void dispose() => _controller.close();
 }
 
-/// Provider pour l'implémentation réelle (surchargé en test par un faux).
-final likedArtistsRepositoryProvider = Provider<LikedArtistsRepository>((ref) {
-  final repo = SharedPreferencesLikedArtistsRepository();
-  ref.onDispose(repo.dispose);
-  return repo;
-});
+/// Override de composition : pose l'implémentation réelle derrière le
+/// contrat domaine (`likedArtistsRepositoryProvider` du domaine — celui que
+/// lit `LikedArtistsNotifier`). Sans cet override, le provider domaine qui
+/// jette (`UnimplementedError`) atteint l'UI : `PlaylistsGrid` et la fiche
+/// artiste plantent au build (écran gris en release).
+Override buildLikedArtistsOverride() =>
+    likedArtistsRepositoryProvider.overrideWith((ref) {
+      final repo = SharedPreferencesLikedArtistsRepository();
+      ref.onDispose(repo.dispose);
+      return repo;
+    });
