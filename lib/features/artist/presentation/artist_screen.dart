@@ -35,7 +35,9 @@ import 'package:anymusic/features/artist/artist_controller.dart';
 import 'package:anymusic/features/player/player_controller.dart';
 import 'package:anymusic/features/player/presentation/mini_player.dart';
 import 'package:anymusic/shared/icons/app_icon.dart';
+import 'package:anymusic/app/liner_background_source.dart';
 import 'package:anymusic/shared/widgets/app_logo.dart';
+import 'package:anymusic/shared/widgets/liner_page_background.dart';
 import 'package:anymusic/shared/widgets/song_tile.dart';
 import 'package:anymusic/shared/widgets/state_view.dart';
 import 'package:flutter/material.dart';
@@ -64,9 +66,7 @@ class ArtistScreen extends ConsumerWidget {
     final detail = ref.watch(artistControllerProvider(artistId));
     // Présence du mini-lecteur : suivi de l'état lecture (spec mini-lecteur
     // 2026-10-25 — partout sauf /player ; sans morceau, pas de barre).
-    final hasMini = ref.watch(
-      playerControllerProvider.select((player) => player.song != null),
-    );
+    final hasMini = ref.watch(playerControllerProvider).song != null;
 
     // Écran de HAUT niveau : il porte son propre chrome en verre (refonte
     // T6, spec §3). `Material(transparency)` : ancêtre d'encrage des
@@ -78,6 +78,15 @@ class ArtistScreen extends ConsumerWidget {
         // `false` : le corps commence SOUS la barre titre (pattern du détail
         // de playlist T7 — le corps du détail doit être sous la `GlassAppBar`).
         extendBody: false,
+        background: LinerPageBackground(
+          coverUrl: ref.watch(
+            linerRouteCoverUrlProvider(
+              GoRouter.maybeOf(context)?.routerDelegate.currentConfiguration.uri
+                      .toString() ??
+                  '',
+            ),
+          ),
+        ),
         appBar: GlassAppBar(
           leading: Material(
             type: MaterialType.transparency,
