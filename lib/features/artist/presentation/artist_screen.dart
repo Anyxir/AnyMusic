@@ -30,10 +30,15 @@ import 'dart:math' as math;
 import 'package:anymusic/core/errors/failures.dart';
 import 'package:anymusic/core/theme/liner_tokens.dart';
 import 'package:anymusic/domain/models/song.dart';
-import 'package:anymusic/features/downloads/downloads_controller.dart';
 import 'package:anymusic/features/artist/artist_controller.dart';
+import 'package:anymusic/features/artist/liked_artists_controller.dart';
+import 'package:anymusic/domain/repositories/liked_artists_repository.dart';
+import 'package:anymusic/features/downloads/downloads_controller.dart';
 import 'package:anymusic/features/player/player_controller.dart';
 import 'package:anymusic/features/player/presentation/mini_player.dart';
+import 'package:anymusic/features/playlists/presentation/add_to_playlist_sheet.dart'
+    show showAddSongsToPlaylistSheet;
+
 import 'package:anymusic/shared/icons/app_icon.dart';
 import 'package:anymusic/app/liner_background_source.dart';
 import 'package:anymusic/shared/widgets/app_logo.dart';
@@ -220,6 +225,8 @@ class _Body extends ConsumerWidget {
     final queue = ref.watch(
       downloadsControllerProvider.select((state) => state.queue),
     );
+    final isLiked = ref.watch(likedArtistsControllerProvider)
+        .any((a) => a.id == detail.id);
 
     return CustomScrollView(
       slivers: [
@@ -268,6 +275,88 @@ class _Body extends ConsumerWidget {
                 ),
               ],
               SizedBox(height: tokens.spaceMd),
+              // Rangée d'actions : Lecture, Aléatoire, Ajouter, Cœur.
+              SizedBox(height: tokens.spaceMd),
+              Wrap(
+                spacing: tokens.spaceSm,
+                runSpacing: tokens.spaceSm,
+                children: [
+                  FilledButton.icon(
+                    key: const Key('artist-play'),
+                    style: FilledButton.styleFrom(
+                      minimumSize: const Size(44, 44),
+                      visualDensity: VisualDensity.standard,
+                      backgroundColor: tokens.accentPrimary,
+                      foregroundColor: tokens.btnPrimaryText,
+                    ),
+                    onPressed: () => unawaited(
+                      ref.read(playerControllerProvider.notifier)
+                          .setQueue(songs),
+                    ),
+                    icon: const AppIcon(MingCuteIcons.playFill),
+                    label: const Text('Lecture'),
+                  ),
+                  OutlinedButton.icon(
+                    key: const Key('artist-shuffle'),
+                    style: OutlinedButton.styleFrom(
+                      minimumSize: const Size(44, 44),
+                      visualDensity: VisualDensity.standard,
+                      foregroundColor: tokens.accentPrimary,
+                      side: BorderSide(color: tokens.borderPrimary),
+                    ),
+                    onPressed: () {
+                      final shuffled = List<Song>.from(songs)..shuffle(math.Random());
+                      ref.read(playerControllerProvider.notifier)
+                          .setShuffle(true);
+                      ref.read(playerControllerProvider.notifier)
+                          .setQueue(shuffled);
+                    },
+                    icon: const AppIcon(MingCuteIcons.shuffleLine),
+                    label: const Text('Aléatoire'),
+                  ),
+                  OutlinedButton.icon(
+                    key: const Key('artist-add'),
+                    style: OutlinedButton.styleFrom(
+                      minimumSize: const Size(44, 44),
+                      visualDensity: VisualDensity.standard,
+                      foregroundColor: tokens.accentPrimary,
+                      side: BorderSide(color: tokens.borderPrimary),
+                    ),
+                    onPressed: () => showAddSongsToPlaylistSheet(
+                      context,
+                      songs: songs,
+                    ),
+                    icon: const AppIcon(MingCuteIcons.addLine),
+                    label: const Text('Ajouter'),
+                  ),
+                  IconButton(
+                    key: const Key('artist-like'),
+                    style: IconButton.styleFrom(
+                      minimumSize: const Size(44, 44),
+                      visualDensity: VisualDensity.standard,
+                    ),
+                    onPressed: () => ref
+                        .read(likedArtistsControllerProvider.notifier)
+                        .toggle(LikedArtist(
+                          id: detail.id,
+                          name: detail.name,
+                          imageUrl: detail.imageUrl,
+                        )),
+                    icon: AppIcon(
+                      isLiked
+                          ? MingCuteIcons.heartFill
+                          : MingCuteIcons.heartLine,
+                      color: isLiked
+                          ? tokens.accentPrimary
+                          : tokens.textSecondary,
+                    ),
+                    tooltip: isLiked
+                        ? 'Retirer des artistes aimés'
+                        : 'Ajouter aux artistes aimés',
+                  ),
+                ],
+              ),
+              SizedBox(height: tokens.spaceMd),
               // File en cours : avancement (fait/total réel) + annulation
               // (pattern du détail playlist, T7).
               if (queue != null) ...[
@@ -299,12 +388,40 @@ class _Body extends ConsumerWidget {
                 ),
               ),
               SizedBox(height: tokens.spaceMd),
-              for (var index = 0; index < songs.length; index++)
-                _ArtistSongTile(
-                  song: songs[index],
-                  position: index,
-                  songs: songs,
+              // Titres populaires : 5 premiers + "Tout afficher"
+              if (songs.length > 5) ...[
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text(
+                      'Titres populaires',
+                      key: const Key('artist-popular-header'),
+                      style: Theme.of(context).textTheme.titleMedium
+                          ?.copyWith(color: tokens.textPrimary),
+                    ),
+                    TextButton(
+                      key: const Key('artist-show-all'),
+                      onPressed: () {
+                        // TODO: navigation vers liste complète
+                      },
+                      child: Text('Tout afficher'),
+                    ),
+                  ],
                 ),
+                for (var index = 0; index < 5; index++)
+                  _ArtistSongTile(
+                    song: songs[index],
+                    position: index,
+                    songs: songs,
+                  ),
+              ] else ...[
+                for (var index = 0; index < songs.length; index++)
+                  _ArtistSongTile(
+                    song: songs[index],
+                    position: index,
+                    songs: songs,
+                  ),
+              ],
             ],
           ),
         ),
