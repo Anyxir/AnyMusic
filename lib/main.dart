@@ -4,9 +4,11 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:anymusic/app/composition.dart';
+import 'package:anymusic/app/liner_background_source.dart';
 import 'package:anymusic/app/router.dart';
 import 'package:anymusic/app/shell/liner/liner_desktop_mode.dart';
 import 'package:anymusic/app/splash_gate.dart';
+import 'package:anymusic/shared/widgets/liner_page_background.dart';
 import 'package:anymusic/app/window/liner_window_config.dart';
 import 'package:anymusic/app/window/window_ops.dart';
 import 'package:anymusic/app/window/window_title_bar.dart';
@@ -450,20 +452,23 @@ class _AnymusicAppState extends State<AnymusicApp> {
       // sans Material plante au rendu). En production (`showSplash`), le
       // SplashGate prend place au-dessus du contenu routé.
       builder: (context, child) {
-        if (!widget.withWindowTitleBar) {
-          // Chemin de toutes les plateformes et des tests : inchangé.
-          return Material(
-            type: MaterialType.transparency,
-            child: widget.showSplash ? SplashGate(child: child!) : child,
-          );
-        }
-        // Chemin Windows : la barre de titre coiffe le routeur, le contenu
-        // routé occupe le reste (`Expanded`) — hauteur souple de barre,
-        // aucun débordement. Fondu de fermeture animé (retour 2026-10-26).
-        final content = widget.showSplash && child != null
-            ? SplashGate(child: child)
-            : child ?? const SizedBox.shrink();
-        return _WindowTitleFadeScaffold(content: content);
+        // _RootLinerBackground monté à la racine : Stack derrière l'arbre routé
+        final routedTree = widget.withWindowTitleBar
+            ? _WindowTitleFadeScaffold(
+                content: widget.showSplash && child != null
+                    ? SplashGate(child: child)
+                    : child ?? const SizedBox.shrink(),
+              )
+            : Material(
+                type: MaterialType.transparency,
+                child: widget.showSplash ? SplashGate(child: child!) : child,
+              );
+        return Stack(
+          children: [
+            Positioned.fill(child: _RootLinerBackground(router: _router)),
+            Positioned.fill(child: routedTree),
+          ],
+        );
       },
     );
   }
@@ -497,3 +502,49 @@ class _WindowTitleFadeScaffold extends ConsumerWidget {
     );
   }
 }
+
+/// Fond Liner monté à la racine du routeur : suit `linerRouteCoverUrlProvider`
+/// selon la localisation courante et rend un `LinerPageBackground`.
+///
+/// Utilise un `GoRouterStateNotifier` (provider) pour éviter le rebuild
+/// pendant la phase de build causé par `ListenableBuilder` sur le delegate.
+class _RootLinerBackground extends ConsumerWidget {
+  const _RootLinerBackground({required this.router});
+
+  final GoRouter router;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final location = ref.watch(_goRouterLocationProvider(router));
+    return LinerPageBackground(
+      coverUrl: ref.watch(linerRouteCoverUrlProvider(location)),
+    );
+  }
+}
+
+/// Provider qui expose la localisation courante du router sans déclencher
+/// de rebuild pendant la phase de build.
+final _goRouterLocationProvider = Provider.family<String, GoRouter>((ref, router) {
+  // On écoute les changements de route via le stream du router
+  final asyncLocation = ref.watch(_goRouterLocationStreamProvider(router));
+  return asyncLocation.value ?? router.routerDelegate.currentConfiguration.uri.toString();
+});
+
+/// Stream provider qui émet la localisation à chaque changement de route.
+final _goRouterLocationStreamProvider = StreamProvider.family<String, GoRouter>((ref, router) {
+  final controller = StreamController<String>.broadcast();
+  // GoRouterDelegate extends ChangeNotifier, on peut l'écouter directement
+  void listener() {
+    if (!controller.isClosed) {
+      controller.add(router.routerDelegate.currentConfiguration.uri.toString());
+    }
+  }
+  router.routerDelegate.addListener(listener);
+  ref.onDispose(() {
+    router.routerDelegate.removeListener(listener);
+    controller.close();
+  });
+  // Émission initiale
+  controller.add(router.routerDelegate.currentConfiguration.uri.toString());
+  return controller.stream;
+});
