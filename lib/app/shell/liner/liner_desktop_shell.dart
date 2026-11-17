@@ -18,15 +18,14 @@ import 'package:anymusic/app/shell/liner/liner_metrics.dart';
 import 'package:anymusic/app/shell/liner/liner_rail.dart';
 import 'package:anymusic/app/shell/liner/liner_window_header.dart';
 import 'package:anymusic/app/window/window_ops.dart';
-import 'package:anymusic/core/backdrop/liner_backdrop.dart';
 import 'package:anymusic/core/theme/liner_tokens.dart';
-import 'package:anymusic/features/player/player_controller.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 /// Coquille bureau Liner : header glissable, rail en verre, contenu de
-/// branche.
+/// branche. La carte est **translucide** (bordure + rayon seulement) pour
+/// laisser transparaître le fond de page racine (`_RootLinerBackground`).
 class LinerDesktopShell extends ConsumerWidget {
   const LinerDesktopShell({super.key, required this.shell, this.bottomSlot});
 
@@ -72,9 +71,8 @@ class LinerDesktopShell extends ConsumerWidget {
           child: DecoratedBox(
             key: const Key('liner-shell-card'),
             decoration: BoxDecoration(
-              // La carte est **plus claire** que le fond de la fenêtre
-              // (opaque) : son rayon 12 se lit sans transparence système.
-              color: tokens.bgSurface,
+              // Carte **translucide** : pas de fond opaque, seulement bordure
+              // et rayon. Le fond de page racine transparait.
               borderRadius: BorderRadius.circular(linerShellRadius),
               border: Border.all(color: tokens.borderPrimary),
             ),
@@ -104,18 +102,7 @@ class LinerDesktopShell extends ConsumerWidget {
                           Expanded(
                             child: Column(
                               children: [
-                                Expanded(
-                                  // Fond Liner : pochette du morceau courant
-                                  // floutée (56) et voilée (22 %) sous le
-                                  // contenu de la branche (rapport §7.1).
-                                  child: LinerBackdrop(
-                                    coverUrl: ref
-                                        .watch(playerControllerProvider)
-                                        .song
-                                        ?.coverUrl,
-                                    child: content,
-                                  ),
-                                ),
+                                Expanded(child: content),
                                 ?bottomSlot,
                               ],
                             ),
