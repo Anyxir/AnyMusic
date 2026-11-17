@@ -1,13 +1,15 @@
+import 'package:anymusic/app/liner_background_source.dart';
 import 'package:anymusic/app/shell/app_navigation.dart';
 import 'package:anymusic/app/shell/liner/liner_desktop_mode.dart';
 import 'package:anymusic/app/shell/liner/liner_desktop_shell.dart';
 import 'package:anymusic/core/theme/liner_tokens.dart';
 import 'package:anymusic/features/player/player_controller.dart';
 import 'package:anymusic/features/player/presentation/mini_player.dart';
-import 'package:anymusic/shared/widgets/anymusic_background.dart';
 import 'package:anymusic/shared/widgets/app_logo.dart';
+import 'package:anymusic/shared/widgets/liner_page_background.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart'
+    show ConsumerWidget, WidgetRef;
 import 'package:go_router/go_router.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 
@@ -59,12 +61,11 @@ class AppShell extends ConsumerWidget {
     final useRail = MediaQuery.sizeOf(context).width >= _railBreakpoint;
 
     // Présence d'un morceau : la seule raison de réserver (ou non) la
-    // hauteur du mini-lecteur dans la barre basse. `select` : la coquille ne
+    // hauteur du mini-lecteur dans la barre basse. On regarde l'état complet
+    // (NotifierProvider n'a pas de select direct) : la coquille ne
     // se reconstruit que quand un morceau apparaît/disparaît — chaque
     // position de lecture ne la touche pas (spec §10).
-    final hasSong = ref.watch(
-      playerControllerProvider.select((state) => state.song != null),
-    );
+    final hasSong = ref.watch(playerControllerProvider).song != null;
 
     // Le contenu de branche : la zone de contenu est poussée au-dessus du
     // clavier (`viewInsets`) — c'est elle qui monte, pas une barre. Le
@@ -87,7 +88,15 @@ class AppShell extends ConsumerWidget {
     );
 
     return GlassScaffold(
-      background: AnymusicBackground(logoAssetPath: AppLogo.assetName),
+      background: LinerPageBackground(
+        coverUrl: ref.watch(
+          linerRouteCoverUrlProvider(
+            GoRouter.maybeOf(context)?.routerDelegate.currentConfiguration.uri
+                    .toString() ??
+                '',
+          ),
+        ),
+      ),
       appBar: GlassAppBar(
         leading: AppLogo(size: AppLogo.sizeInline),
         // La barre titre est un simple conteneur (transparence) : le verre
