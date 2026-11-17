@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:anymusic/app/composition.dart';
 import 'package:anymusic/app/shell/liner/liner_desktop_mode.dart';
 import 'package:anymusic/app/window/window_ops.dart';
+import 'package:anymusic/core/backdrop/cover_palette.dart';
 import 'package:anymusic/core/theme/anymusic_theme.dart';
 import 'package:anymusic/core/theme/glass_theme.dart';
 import 'package:anymusic/data/local/app_database.dart';
@@ -24,6 +25,13 @@ import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../features/player/fake_playback_engine.dart';
+
+/// Extracteur de palette neutre pour les tests : renvoie toujours null
+/// (pas de réseau, pas de décodage). Le fond reste neutre (AnymusicBackground).
+class _NeutralPaletteExtractor implements CoverPaletteExtractor {
+  @override
+  Future<Color?> extract(String imageUrl) async => null;
+}
 
 /// Composition du lecteur **et des features hors-ligne** pour les tests de
 /// bout en bout, à l'image de `main()` : le moteur y est toujours un faux
@@ -69,6 +77,7 @@ Widget _withPlayerComposition(
     ProviderScope(
       overrides: [
         playbackEngineProvider.overrideWithValue(FakePlaybackEngine()),
+        coverPaletteExtractorProvider.overrideWithValue(_NeutralPaletteExtractor()),
         ...downloads.overrides,
         ...playlists.overrides,
         ...buildSyncOverrides(playlistRepo: playlists.playlists),
