@@ -33,11 +33,13 @@ library;
 
 import 'dart:async';
 
+import 'package:anymusic/app/shell/liner/liner_desktop_mode.dart';
 import 'package:anymusic/core/errors/failures.dart';
 import 'package:anymusic/core/theme/liner_tokens.dart';
 import 'package:anymusic/domain/models/song.dart';
 import 'package:anymusic/features/import/presentation/import_sheet.dart';
 import 'package:anymusic/features/playlists/playlists_controller.dart';
+import 'package:anymusic/features/playlists/presentation/playlists_grid.dart';
 import 'package:anymusic/features/playlists/presentation/playlist_delete_confirm.dart';
 import 'package:anymusic/features/playlists/presentation/playlist_detail_screen.dart';
 import 'package:anymusic/features/playlists/presentation/playlist_failure_banner.dart';
@@ -159,6 +161,7 @@ class _PlaylistsScreenState extends ConsumerState<PlaylistsScreen> {
   Widget _body(BuildContext context) {
     final tokens = context.linerTokens;
     final state = ref.watch(playlistsControllerProvider);
+    final isDesktop = ref.watch(linerDesktopModeProvider);
 
     if (state.isLoading && state.playlists.isEmpty) {
       return const StateView.loading(label: 'Chargement des playlists…');
@@ -167,10 +170,6 @@ class _PlaylistsScreenState extends ConsumerState<PlaylistsScreen> {
       final failure = state.failure;
       if (failure is PlaylistFailure &&
           failure.reason == PlaylistFailureReason.unknown) {
-        // Échec de chargement : page d'erreur + nouvelle tentative. Le
-        // contrôleur n'a pas de « reload » (hors périmètre UI) —
-        // l'invalidation re-subcrit le watch du dépôt, qui est la seule
-        // porte du chargement.
         return StateView.error(
           key: const Key('playlists-error'),
           message: playlistErrorMessage(failure),
@@ -196,19 +195,28 @@ class _PlaylistsScreenState extends ConsumerState<PlaylistsScreen> {
     }
 
     final failure = state.failure;
+
+    // Desktop : grille de cartes ; Mobile : liste existante
+    if (isDesktop) {
+      return PlaylistsGrid(
+        playlists: state.playlists,
+        failure: failure,
+      );
+    }
+
     final offset = failure == null ? 0 : 1;
     return CustomScrollView(
       slivers: [
         SliverPadding(
           padding: EdgeInsets.all(tokens.spaceMd),
           sliver: SliverList.separated(
-            itemCount: state.playlists.length + offset,
+            itemCount: state.playlists.length + (failure == null ? 0 : 1),
             separatorBuilder: (_, _) => SizedBox(height: tokens.spaceSm),
             itemBuilder: (context, index) {
               if (failure != null && index == 0) {
                 return PlaylistFailureBanner(failure: failure);
               }
-              final playlist = state.playlists[index - offset];
+              final playlist = state.playlists[index - (failure == null ? 0 : 1)];
               return PlaylistTile(
                 playlist: playlist,
                 onRename: playlist.isLikedSongs
