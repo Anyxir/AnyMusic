@@ -34,8 +34,9 @@ import 'package:anymusic/features/playlists/playlists_controller.dart';
 import 'package:anymusic/shared/formats/clock_format.dart';
 import 'package:anymusic/shared/icons/app_icon.dart';
 import 'package:anymusic/shared/icons/control_icons.dart';
-import 'package:anymusic/shared/widgets/anymusic_background.dart';
-import 'package:anymusic/shared/widgets/app_logo.dart';
+import 'package:anymusic/app/liner_background_source.dart';
+
+import 'package:anymusic/shared/widgets/liner_page_background.dart';
 import 'package:anymusic/shared/widgets/icon_control_button.dart';
 import 'package:anymusic/shared/widgets/song_cover.dart';
 import 'package:anymusic/shared/widgets/song_metadata_line.dart';
@@ -72,7 +73,15 @@ class PlayerScreen extends ConsumerWidget {
       key: const Key('player-screen'),
       type: MaterialType.transparency,
       child: GlassScaffold(
-        background: AnymusicBackground(logoAssetPath: AppLogo.assetName),
+        background: LinerPageBackground(
+          coverUrl: ref.watch(
+            linerRouteCoverUrlProvider(
+              GoRouter.maybeOf(context)?.routerDelegate.currentConfiguration.uri
+                      .toString() ??
+                  '',
+            ),
+          ),
+        ),
         // En-tête de verre réduit au seul retour — le titre est dans le
         // corps, plus grand et centré (le titre de barre disparaît).
         appBar: GlassAppBar(
