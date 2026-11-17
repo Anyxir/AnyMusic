@@ -3,7 +3,6 @@ import 'package:anymusic/app/shell/app_shell.dart';
 import 'package:anymusic/app/shell/liner/liner_desktop_mode.dart';
 import 'package:anymusic/features/artist/presentation/artist_screen.dart';
 import 'package:anymusic/features/downloads/presentation/downloads_screen.dart';
-import 'package:anymusic/features/home/presentation/liner_home_screen.dart';
 import 'package:anymusic/features/library/presentation/library_screen.dart';
 import 'package:anymusic/features/playlists/presentation/playlist_detail_screen.dart';
 import 'package:anymusic/features/playlists/presentation/playlists_screen.dart';
@@ -62,8 +61,13 @@ class AnymusicRouter {
         GoRoute(
           name: 'player',
           path: '/player',
-          pageBuilder: (context, state) =>
-              const MaterialPage(child: PlayerScreen()),
+          pageBuilder: (context, state) => linerTopLevelPage(
+            desktop: ProviderScope.containerOf(context)
+                .read(linerDesktopModeProvider),
+            reduceMotion: MediaQuery.disableAnimationsOf(context),
+            pageKey: state.pageKey.value ?? state.matchedLocation,
+            child: const PlayerScreen(),
+          ),
         ),
         // Détail d'une playlist : haut niveau, une seule pile pour toutes les
         // branches — la carte des playlists pousse la route nommée, le retour
@@ -71,7 +75,11 @@ class AnymusicRouter {
         GoRoute(
           name: 'playlist',
           path: '/playlist/:id',
-          pageBuilder: (context, state) => MaterialPage(
+          pageBuilder: (context, state) => linerTopLevelPage(
+            desktop: ProviderScope.containerOf(context)
+                .read(linerDesktopModeProvider),
+            reduceMotion: MediaQuery.disableAnimationsOf(context),
+            pageKey: state.pageKey.value ?? state.matchedLocation,
             child: PlaylistDetailScreen(
               playlistId: state.pathParameters['id']!,
             ),
@@ -83,7 +91,11 @@ class AnymusicRouter {
         GoRoute(
           name: 'artist',
           path: '/artist/:id',
-          pageBuilder: (context, state) => MaterialPage(
+          pageBuilder: (context, state) => linerTopLevelPage(
+            desktop: ProviderScope.containerOf(context)
+                .read(linerDesktopModeProvider),
+            reduceMotion: MediaQuery.disableAnimationsOf(context),
+            pageKey: state.pageKey.value ?? state.matchedLocation,
             child: ArtistScreen(artistId: state.pathParameters['id']!),
           ),
         ),
@@ -119,8 +131,13 @@ class AnymusicRouter {
                 GoRoute(
                   name: 'playlists',
                   path: '/playlists',
-                  pageBuilder: (context, state) =>
-                      const MaterialPage(child: _DesktopLanding()),
+                  pageBuilder: (context, state) => linerTopLevelPage(
+                    desktop: ProviderScope.containerOf(context)
+                        .read(linerDesktopModeProvider),
+                    reduceMotion: MediaQuery.disableAnimationsOf(context),
+                    pageKey: state.pageKey.value ?? state.matchedLocation,
+                    child: const PlaylistsScreen(),
+                  ),
                 ),
               ],
             ),
@@ -151,27 +168,41 @@ class AnymusicRouter {
   }
 }
 
-/// Branche de démarrage : en mode bureau, l'accueil Liner (héros + sections)
-/// est posé **au-dessus** de la liste des playlists ; ailleurs, l'écran
-/// Playlists seul.
-///
-/// Les routes ne changent pas (mêmes chemins, mêmes destinations) : seule
-/// la **composition** de la branche dépend de la plateforme.
-class _DesktopLanding extends ConsumerWidget {
-  const _DesktopLanding();
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    if (!ref.watch(linerDesktopModeProvider)) {
-      return const PlaylistsScreen();
-    }
-
-    return const Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        LinerHomeScreen(),
-        Expanded(child: PlaylistsScreen()),
-      ],
+/// Helper pour les pages de haut niveau en mode bureau : transition axis-X + Hero.
+/// - !desktop : MaterialPage (Android inchangé)
+/// - desktop && reduceMotion : CustomTransitionPage durée nulle
+/// - desktop : CustomTransitionPage 300 ms, easeOutCubic, slide from right.
+@visibleForTesting
+Page<void> linerTopLevelPage({
+  required bool desktop,
+  required bool reduceMotion,
+  required String pageKey,
+  required Widget child,
+}) {
+  if (!desktop) {
+    return MaterialPage(key: ValueKey(pageKey), child: child);
+  }
+  if (reduceMotion) {
+    return CustomTransitionPage<void>(
+      key: ValueKey(pageKey),
+      child: child,
+      transitionDuration: Duration.zero,
+      transitionsBuilder: (_, __, ___, child) => child,
     );
   }
+  return CustomTransitionPage<void>(
+    key: ValueKey(pageKey),
+    child: child,
+    transitionDuration: const Duration(milliseconds: 300),
+    transitionsBuilder: (_, animation, secondaryAnimation, child) {
+      return SlideTransition(
+        position: animation.drive(
+          Tween<Offset>(begin: const Offset(1.0, 0.0), end: Offset.zero)
+              .chain(CurveTween(curve: Curves.easeOutCubic)),
+        ),
+        child: child,
+      );
+    },
+    reverseTransitionDuration: const Duration(milliseconds: 300),
+  );
 }

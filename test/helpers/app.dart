@@ -11,6 +11,10 @@ import 'package:anymusic/data/local/app_database.dart';
 import 'package:anymusic/data/local/connection.dart';
 import 'package:anymusic/data/remote/listenfree_api_client.dart';
 import 'package:anymusic/data/import/import_wiring.dart';
+import 'package:anymusic/core/errors/failures.dart';
+import 'package:anymusic/core/errors/result.dart';
+import 'package:anymusic/domain/repositories/liked_artists_repository.dart';
+import 'package:anymusic/features/artist/liked_artists_controller.dart';
 import 'package:anymusic/features/player/player_controller.dart';
 import 'package:anymusic/main.dart';
 import 'package:flutter/material.dart';
@@ -31,6 +35,46 @@ import '../features/player/fake_playback_engine.dart';
 class _NeutralPaletteExtractor implements CoverPaletteExtractor {
   @override
   Future<Color?> extract(String imageUrl) async => null;
+}
+
+/// Faux dépôt d'artistes aimés pour les tests — stocke en mémoire,
+/// émet un flux broadcast (même contrat que l'implémentation réelle).
+/// L'émission initiale se fait via `onListen` pour garantir que le premier
+/// auditeur reçoit l'état courant.
+class FakeLikedArtistsRepository implements LikedArtistsRepository {
+  FakeLikedArtistsRepository() {
+    _controller = StreamController<List<LikedArtist>>.broadcast(
+      onListen: () => _controller.add(_list),
+    );
+  }
+
+  final List<LikedArtist> _list = [];
+  late final StreamController<List<LikedArtist>> _controller;
+
+  @override
+  Future<Result<List<LikedArtist>, Failure>> list() async => Ok(_list);
+
+  @override
+  Stream<List<LikedArtist>> watch() => _controller.stream;
+
+  @override
+  Future<Result<LikedArtist, Failure>> add(LikedArtist artist) async {
+    final idx = _list.indexWhere((a) => a.id == artist.id);
+    if (idx >= 0) {
+      _list[idx] = artist;
+    } else {
+      _list.add(artist);
+    }
+    _controller.add(List.from(_list));
+    return Ok(artist);
+  }
+
+  @override
+  Future<Result<void, Failure>> remove(String id) async {
+    _list.removeWhere((a) => a.id == id);
+    _controller.add(List.from(_list));
+    return const Ok(null);
+  }
 }
 
 /// Composition du lecteur **et des features hors-ligne** pour les tests de
@@ -78,6 +122,9 @@ Widget _withPlayerComposition(
       overrides: [
         playbackEngineProvider.overrideWithValue(FakePlaybackEngine()),
         coverPaletteExtractorProvider.overrideWithValue(_NeutralPaletteExtractor()),
+        likedArtistsRepositoryProvider.overrideWithValue(
+          FakeLikedArtistsRepository(),
+        ),
         ...downloads.overrides,
         ...playlists.overrides,
         ...buildSyncOverrides(playlistRepo: playlists.playlists),
