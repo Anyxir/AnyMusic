@@ -33,6 +33,8 @@
 /// débordement ; aucune animation ajoutée.
 library;
 
+import 'dart:async';
+
 import 'package:anymusic/core/errors/failures.dart';
 import 'package:anymusic/core/errors/result.dart';
 import 'package:anymusic/core/theme/liner_tokens.dart';
@@ -55,6 +57,7 @@ import 'package:anymusic/shared/widgets/liner_page_background.dart';
 import 'package:anymusic/shared/widgets/song_tile.dart';
 import 'package:anymusic/shared/widgets/state_view.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_mingcute/flutter_mingcute.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -68,6 +71,103 @@ final ButtonStyle _iconButtonTargetStyle = IconButton.styleFrom(
   minimumSize: const Size(44, 44),
   visualDensity: VisualDensity.standard,
 );
+
+/// Nom de playlist éditable au double-clic : Entrée valide, Échap annule.
+class _EditablePlaylistName extends StatefulWidget {
+  const _EditablePlaylistName({
+    super.key,
+    required this.playlist,
+    required this.onRename,
+  });
+
+  final Playlist playlist;
+  final Future<void> Function(String name) onRename;
+
+  @override
+  State<_EditablePlaylistName> createState() => _EditablePlaylistNameState();
+}
+
+class _EditablePlaylistNameState extends State<_EditablePlaylistName> {
+  bool _editing = false;
+  late TextEditingController _controller;
+  late FocusNode _focusNode;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = TextEditingController(text: widget.playlist.name);
+    _focusNode = FocusNode();
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    _focusNode.dispose();
+    super.dispose();
+  }
+
+  void _submit() {
+    final name = _controller.text.trim();
+    if (name.isNotEmpty && name != widget.playlist.name) {
+      widget.onRename(name);
+    }
+    setState(() => _editing = false);
+  }
+
+  void _cancel() {
+    _controller.text = widget.playlist.name;
+    setState(() => _editing = false);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.linerTokens;
+
+    if (!_editing) {
+      return GestureDetector(
+        onDoubleTap: () => setState(() => _editing = true),
+        child: Text(
+          widget.playlist.name,
+          key: const Key('playlist-detail-name'),
+          maxLines: 2,
+          style: Theme.of(context).textTheme.titleLarge
+              ?.copyWith(color: context.linerTokens.textPrimary),
+        ),
+      );
+    }
+
+    return Focus(
+      onKeyEvent: (_, event) {
+        if (event is KeyDownEvent) {
+          if (event.logicalKey == LogicalKeyboardKey.enter) {
+            _submit();
+            return KeyEventResult.handled;
+          }
+          if (event.logicalKey == LogicalKeyboardKey.escape) {
+            _cancel();
+            return KeyEventResult.handled;
+          }
+        }
+        return KeyEventResult.ignored;
+      },
+      child: TextField(
+        key: const Key('playlist-detail-name-field'),
+        controller: _controller,
+        autofocus: true,
+        focusNode: _focusNode,
+        style: Theme.of(context).textTheme.titleLarge
+            ?.copyWith(color: context.linerTokens.textPrimary),
+        maxLines: 2,
+        decoration: const InputDecoration(
+          isDense: true,
+          border: InputBorder.none,
+          contentPadding: EdgeInsets.zero,
+        ),
+        onSubmitted: (_) => _submit(),
+      ),
+    );
+  }
+}
 
 /// Détail de la playlist [playlistId].
 class PlaylistDetailScreen extends ConsumerWidget {
@@ -269,12 +369,10 @@ class PlaylistDetailScreen extends ConsumerWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(
-                          playlist.name,
-                          key: const Key('playlist-detail-name'),
-                          maxLines: 2,
-                          style: Theme.of(context).textTheme.titleLarge
-                              ?.copyWith(color: tokens.textPrimary),
+                        _EditablePlaylistName(
+                          playlist: playlist,
+                          onRename: (newName) =>
+                              notifier.rename(playlist.id, newName),
                         ),
                         SizedBox(height: tokens.spaceXs),
                         Text(
