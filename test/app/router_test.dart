@@ -13,6 +13,7 @@ import 'package:anymusic/core/errors/result.dart';
 import 'package:anymusic/data/local/app_database.dart';
 import 'package:anymusic/data/local/connection.dart';
 import 'package:anymusic/domain/models/song.dart';
+import 'package:anymusic/domain/repositories/liked_artists_repository.dart';
 import 'package:anymusic/domain/repositories/music_catalog_repository.dart';
 import 'package:anymusic/features/artist/presentation/artist_screen.dart';
 import 'package:anymusic/features/downloads/downloads_controller.dart';
@@ -384,6 +385,9 @@ Widget _routedRouterApp(
     overrides: [
       searchRepositoryProvider.overrideWithValue(catalog),
       playbackEngineProvider.overrideWithValue(engine),
+      likedArtistsRepositoryProvider.overrideWithValue(
+        FakeLikedArtistsRepository(),
+      ),
       streamResolverProvider.overrideWithValue(
         FakeStreamResolver.resolving(kFakeStream),
       ),

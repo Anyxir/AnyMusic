@@ -18,6 +18,7 @@ import 'package:anymusic/data/local/connection.dart';
 import 'package:anymusic/domain/models/player_state.dart';
 import 'package:anymusic/domain/models/song.dart';
 import 'package:anymusic/domain/repositories/download_repository.dart';
+import 'package:anymusic/domain/repositories/liked_artists_repository.dart';
 import 'package:anymusic/domain/repositories/music_catalog_repository.dart';
 import 'package:anymusic/features/artist/presentation/artist_screen.dart';
 import 'package:anymusic/features/downloads/downloads_controller.dart';
@@ -182,6 +183,9 @@ Widget _harness(
     overrides: [
       searchRepositoryProvider.overrideWithValue(repo),
       playbackEngineProvider.overrideWithValue(playback),
+      likedArtistsRepositoryProvider.overrideWithValue(
+        FakeLikedArtistsRepository(),
+      ),
       streamResolverProvider.overrideWithValue(
         FakeStreamResolver.resolving(kFakeStream),
       ),
@@ -209,6 +213,9 @@ Widget _routedApp(
     overrides: [
       searchRepositoryProvider.overrideWithValue(repo),
       playbackEngineProvider.overrideWithValue(playback),
+      likedArtistsRepositoryProvider.overrideWithValue(
+        FakeLikedArtistsRepository(),
+      ),
       streamResolverProvider.overrideWithValue(
         FakeStreamResolver.resolving(kFakeStream),
       ),

@@ -14,7 +14,6 @@ import 'package:anymusic/data/import/import_wiring.dart';
 import 'package:anymusic/core/errors/failures.dart';
 import 'package:anymusic/core/errors/result.dart';
 import 'package:anymusic/domain/repositories/liked_artists_repository.dart';
-import 'package:anymusic/features/artist/liked_artists_controller.dart';
 import 'package:anymusic/features/player/player_controller.dart';
 import 'package:anymusic/main.dart';
 import 'package:flutter/material.dart';
