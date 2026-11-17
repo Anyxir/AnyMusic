@@ -60,6 +60,9 @@ void main() {
     final decoration = card.decoration as BoxDecoration;
     expect(decoration.borderRadius, BorderRadius.circular(linerShellRadius));
     expect(linerShellRadius, 12, reason: 'rapport §4 : rounded-[12px]');
+    // Carte translucide : pas de fond opaque (color == null), le fond de page
+    // racine transparait.
+    expect(decoration.color, isNull, reason: 'carte translucide : le fond de page transparait');
 
     // Marge OS : la carte est à 4 px du bord de la fenêtre.
     final cardTopLeft = t.getTopLeft(find.byKey(const Key('liner-shell-card')));
