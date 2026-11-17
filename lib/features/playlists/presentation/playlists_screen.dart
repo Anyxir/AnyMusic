@@ -204,7 +204,6 @@ class _PlaylistsScreenState extends ConsumerState<PlaylistsScreen> {
       );
     }
 
-    final offset = failure == null ? 0 : 1;
     return CustomScrollView(
       slivers: [
         SliverPadding(

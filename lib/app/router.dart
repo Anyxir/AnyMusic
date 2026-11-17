@@ -65,7 +65,7 @@ class AnymusicRouter {
             desktop: ProviderScope.containerOf(context)
                 .read(linerDesktopModeProvider),
             reduceMotion: MediaQuery.disableAnimationsOf(context),
-            pageKey: state.pageKey.value ?? state.matchedLocation,
+            pageKey: state.pageKey.value,
             child: const PlayerScreen(),
           ),
         ),
@@ -79,7 +79,7 @@ class AnymusicRouter {
             desktop: ProviderScope.containerOf(context)
                 .read(linerDesktopModeProvider),
             reduceMotion: MediaQuery.disableAnimationsOf(context),
-            pageKey: state.pageKey.value ?? state.matchedLocation,
+            pageKey: state.pageKey.value,
             child: PlaylistDetailScreen(
               playlistId: state.pathParameters['id']!,
             ),
@@ -95,7 +95,7 @@ class AnymusicRouter {
             desktop: ProviderScope.containerOf(context)
                 .read(linerDesktopModeProvider),
             reduceMotion: MediaQuery.disableAnimationsOf(context),
-            pageKey: state.pageKey.value ?? state.matchedLocation,
+            pageKey: state.pageKey.value,
             child: ArtistScreen(artistId: state.pathParameters['id']!),
           ),
         ),
@@ -135,7 +135,7 @@ class AnymusicRouter {
                     desktop: ProviderScope.containerOf(context)
                         .read(linerDesktopModeProvider),
                     reduceMotion: MediaQuery.disableAnimationsOf(context),
-                    pageKey: state.pageKey.value ?? state.matchedLocation,
+                    pageKey: state.pageKey.value,
                     child: const PlaylistsScreen(),
                   ),
                 ),
@@ -187,7 +187,7 @@ Page<void> linerTopLevelPage({
       key: ValueKey(pageKey),
       child: child,
       transitionDuration: Duration.zero,
-      transitionsBuilder: (_, __, ___, child) => child,
+      transitionsBuilder: (_, _, _, child) => child,
     );
   }
   return CustomTransitionPage<void>(

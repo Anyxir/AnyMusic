@@ -379,7 +379,7 @@ class _ArtistCard extends StatelessWidget {
                       fit: BoxFit.cover,
                       cacheWidth: 100,
                       cacheHeight: 100,
-                      errorBuilder: (_, __, ___) => _ArtistFallback(),
+                      errorBuilder: (_, _, _) => _ArtistFallback(),
                     )
                   : _ArtistFallback(),
             ),
@@ -433,7 +433,6 @@ class _ArtistFallback extends StatelessWidget {
 /// Wrapper hover + scale animation.
 class _HoverCard extends StatefulWidget {
   const _HoverCard({
-    super.key,
     required this.child,
     this.onTap,
   });
@@ -493,7 +492,6 @@ class _HoverCardState extends State<_HoverCard> {
 /// En-tete de section.
 class _SectionHeader extends StatelessWidget {
   const _SectionHeader({
-    super.key,
     required this.title,
     required this.count,
   });
@@ -544,7 +542,7 @@ class _SectionHeader extends StatelessWidget {
 
 /// Banniere d'echec.
 class _FailureBanner extends StatelessWidget {
-  const _FailureBanner({super.key, required this.failure});
+  const _FailureBanner({required this.failure});
 
   final Failure failure;
 

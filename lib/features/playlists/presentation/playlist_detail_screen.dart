@@ -75,7 +75,6 @@ final ButtonStyle _iconButtonTargetStyle = IconButton.styleFrom(
 /// Nom de playlist éditable au double-clic : Entrée valide, Échap annule.
 class _EditablePlaylistName extends StatefulWidget {
   const _EditablePlaylistName({
-    super.key,
     required this.playlist,
     required this.onRename,
   });
@@ -121,8 +120,6 @@ class _EditablePlaylistNameState extends State<_EditablePlaylistName> {
 
   @override
   Widget build(BuildContext context) {
-    final tokens = context.linerTokens;
-
     if (!_editing) {
       return GestureDetector(
         onDoubleTap: () => setState(() => _editing = true),
