@@ -48,8 +48,10 @@ import 'package:anymusic/features/playlists/presentation/playlist_delete_confirm
 import 'package:anymusic/features/playlists/presentation/playlist_failure_banner.dart';
 import 'package:anymusic/features/playlists/presentation/playlist_messages.dart';
 import 'package:anymusic/features/playlists/presentation/playlist_name_dialog.dart';
+import 'package:anymusic/app/liner_background_source.dart';
 import 'package:anymusic/shared/icons/app_icon.dart';
 import 'package:anymusic/shared/icons/control_icons.dart';
+import 'package:anymusic/shared/widgets/liner_page_background.dart';
 import 'package:anymusic/shared/widgets/song_tile.dart';
 import 'package:anymusic/shared/widgets/state_view.dart';
 import 'package:flutter/material.dart';
@@ -80,9 +82,7 @@ class PlaylistDetailScreen extends ConsumerWidget {
     final state = ref.watch(playlistsControllerProvider);
     // Présence du mini-lecteur : suivi de l'état lecture (spec mini-lecteur
     // 2026-10-25 — partout sauf /player ; sans morceau, pas de barre).
-    final hasMini = ref.watch(
-      playerControllerProvider.select((player) => player.song != null),
-    );
+    final hasMini = ref.watch(playerControllerProvider).song != null;
     final playlist = state.byId(playlistId);
 
     // Écran de HAUT niveau : il porte son propre chrome en verre (refonte
@@ -98,6 +98,15 @@ class PlaylistDetailScreen extends ConsumerWidget {
         // (z-order du Stack), et les actions de la barre (renommer/
         // supprimer) interceptent le tap du bouton « Ajouter » du corps.
         extendBody: false,
+        background: LinerPageBackground(
+          coverUrl: ref.watch(
+            linerRouteCoverUrlProvider(
+              GoRouter.maybeOf(context)?.routerDelegate.currentConfiguration.uri
+                      .toString() ??
+                  '',
+            ),
+          ),
+        ),
         appBar: GlassAppBar(
           // Contrôles DANS la barre = widgets non réfractifs (pas de verre
           // dans verre, spec §4) : IconButton standards dans un ancêtre
