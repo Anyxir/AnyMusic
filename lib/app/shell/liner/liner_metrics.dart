@@ -21,6 +21,20 @@ const double linerShellRadius = 12;
 /// Hauteur du header (`h-50`).
 const double linerHeaderHeight = 50;
 
+/// Retrait droit du header derrière la pastille de contrôles (les
+/// contrôles flottants gardent le même écart qu'au sein du header).
+const double linerHeaderTrailing = 8;
+
+/// Décalage haut de la pastille de contrôles **flottante** (montée une
+/// seule fois à la racine) : marge OS + centrage vertical dans le header
+/// (`4 + (50 − 46) / 2 = 6`) — position identique à la pastille encastrée.
+const double linerWindowPillTop =
+    linerWindowMargin + (linerHeaderHeight - linerWindowPillHeight) / 2;
+
+/// Décalage droit de la pastille flottante : marge OS + retrait du header
+/// (`4 + 8 = 12`).
+const double linerWindowPillRight = linerWindowMargin + linerHeaderTrailing;
+
 /// Largeur du rail (`w-58`).
 const double linerRailWidth = 58;
 

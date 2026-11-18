@@ -6,7 +6,10 @@
 ///   un double-appui agrandit/restaurant (`toggleMaximize`) ;
 /// - **contrôles de fenêtre** : trois boutons custom (34 px) dans une
 ///   pastille de verre de 46 px — réduire, agrandir ↔ restaurer, fermer ;
-///   le survol du bouton « fermer » passe en rouge `#E81123`, jamais la
+///   la pastille est désormais [LinerWindowControls], montée à la racine
+///   de l'app par `LinerFloatingWindowControls` : elle reste visible sur
+///   les routes de haut niveau qui démontent la coquille ;
+/// - le survol du bouton « fermer » passe en rouge `#E81123`, jamais la
 ///   couleur seule (l'icône change de glyphe, le libellé sémantique reste) ;
 /// - press : compression `.95`.
 ///
@@ -24,7 +27,11 @@ import 'package:anymusic/shared/widgets/app_logo.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-/// Header glissable du chrome bureau Liner.
+/// Header glissable du chrome bureau Liner — **logo + titre + zone de
+/// glisser seulement** : les contrôles de fenêtre vivent dans
+/// [LinerWindowControls], monté **une seule fois** à la racine de l'app
+/// ([LinerFloatingWindowControls]) — sinon ils disparaissent avec la
+/// coquille sur les routes de haut niveau (détail, lecteur, fiche artiste).
 class LinerWindowHeader extends ConsumerWidget {
   const LinerWindowHeader({super.key, required this.title});
 
@@ -66,8 +73,7 @@ class LinerWindowHeader extends ConsumerWidget {
               ),
             ),
           ),
-          _LinerWindowControls(ops: ops),
-          const SizedBox(width: 8),
+          const SizedBox(width: linerHeaderTrailing),
         ],
       ),
     );
@@ -75,8 +81,13 @@ class LinerWindowHeader extends ConsumerWidget {
 }
 
 /// Les trois boutons de fenêtre, dans leur pastille de verre.
-class _LinerWindowControls extends StatelessWidget {
-  const _LinerWindowControls({required this.ops});
+///
+/// Exposée publiquement : la pastille est montée **en superposition à la
+/// racine** (`Positioned` dans le Stack du builder de `MaterialApp`), à la
+/// même position absolue qu'au sein du header — elle survit donc à toutes
+/// les routes, y compris celles qui démontent la coquille.
+class LinerWindowControls extends StatelessWidget {
+  const LinerWindowControls({super.key, required this.ops});
 
   final WindowOps ops;
 

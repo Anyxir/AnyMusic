@@ -7,6 +7,8 @@ import 'package:anymusic/app/composition.dart';
 import 'package:anymusic/app/liner_background_source.dart';
 import 'package:anymusic/app/router.dart';
 import 'package:anymusic/app/shell/liner/liner_desktop_mode.dart';
+import 'package:anymusic/app/shell/liner/liner_floating_window_controls.dart';
+import 'package:anymusic/app/shell/liner/liner_metrics.dart';
 import 'package:anymusic/app/splash_gate.dart';
 import 'package:anymusic/shared/widgets/liner_page_background.dart';
 import 'package:anymusic/app/window/liner_window_config.dart';
@@ -472,6 +474,16 @@ class _AnymusicAppState extends State<AnymusicApp> {
           children: [
             Positioned.fill(child: _RootLinerBackground(router: _router)),
             Positioned.fill(child: routedTree),
+            // Chrome de fenêtre Liner en superposition : les contrôles
+            // (réduire / agrandir ↔ restaurer / fermer) font partie de la
+            // fenêtre, pas de la coquille — ils doivent survivre aux routes
+            // de haut niveau qui démontent `LinerDesktopShell` (la barre
+            // disparaissait en ouvrant un détail, bug 2026-11-18).
+            const Positioned(
+              top: linerWindowPillTop,
+              right: linerWindowPillRight,
+              child: LinerFloatingWindowControls(),
+            ),
           ],
         );
       },

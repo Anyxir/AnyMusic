@@ -7,10 +7,15 @@
 import 'package:anymusic/app/shell/liner/liner_desktop_mode.dart';
 import 'package:anymusic/app/shell/liner/liner_metrics.dart';
 import 'package:anymusic/app/window/window_ops.dart';
+import 'package:anymusic/core/errors/result.dart';
 import 'package:anymusic/core/theme/liner_tokens.dart';
 import 'package:anymusic/features/library/presentation/library_screen.dart';
+import 'package:anymusic/features/playlists/playlists_controller.dart';
+import 'package:anymusic/features/playlists/presentation/playlist_detail_screen.dart';
+import 'package:anymusic/features/playlists/presentation/playlists_screen.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../helpers/app.dart';
@@ -211,6 +216,62 @@ void main() {
     await t.pumpAndSettle();
 
     expect(find.byType(LibraryScreen), findsOneWidget);
+    expect(t.takeException(), isNull);
+  });
+
+  // ===========================================================================
+  // Routes de haut niveau (détail de playlist, lecteur, fiche artiste) :
+  // la coquille bureau (header + rail + mini-lecteur) doit SURVIVRE — c'est
+  // la fenêtre elle-même qui reste, seul le contenu de branche change.
+  // ===========================================================================
+
+  /// Crée une playlist par le contrôleur (même montage que le routeur en
+  /// production) et attend sa publication dans la grille.
+  Future<void> seedPlaylist(WidgetTester t, String name) async {
+    await t.pumpWidget(linerApp('/playlists'));
+    await t.pumpAndSettle();
+    final container = ProviderScope.containerOf(
+      t.element(find.byKey(const Key('playlists-screen'))),
+    );
+    final result = await container
+        .read(playlistsControllerProvider.notifier)
+        .create(name);
+    expect(result, isA<Ok>());
+    await t.pumpAndSettle();
+  }
+
+  shellTest('détail de playlist : le header Liner (fermer/agrandir/réduire) '
+      'survit', (t) async {
+    await seedPlaylist(t, 'Fruits');
+    await t.tap(find.text('Fruits'));
+    await t.pumpAndSettle();
+
+    expect(find.byType(PlaylistDetailScreen), findsOneWidget);
+    // La barre de la fenêtre fait partie de la coquille : elle reste
+    // visible sur une route de haut niveau.
+    for (final key in const [
+      'liner-window-close',
+      'liner-window-maximize',
+      'liner-window-minimize',
+    ]) {
+      expect(find.byKey(Key(key)), findsOneWidget, reason: key);
+    }
+    expect(t.takeException(), isNull);
+  });
+
+  shellTest('détail de playlist : le retour ramène aux playlists', (t) async {
+    await seedPlaylist(t, 'Fruits');
+    await t.tap(find.text('Fruits'));
+    await t.pumpAndSettle();
+    expect(find.byType(PlaylistDetailScreen), findsOneWidget);
+
+    // Retour par la barre du détail (mécanique `_back`).
+    await t.tap(find.byKey(const Key('playlist-detail-back')));
+    await t.pumpAndSettle();
+
+    expect(find.byType(PlaylistDetailScreen), findsNothing);
+    expect(find.byType(PlaylistsScreen), findsOneWidget);
+    expect(find.byKey(const Key('liner-window-close')), findsOneWidget);
     expect(t.takeException(), isNull);
   });
 }
