@@ -7,6 +7,7 @@ library;
 import 'package:anymusic/core/theme/liner_tokens.dart';
 import 'package:flutter/material.dart';
 import 'package:anymusic/shared/icons/app_icon.dart';
+import 'package:anymusic/shared/widgets/liner_press_scale.dart';
 
 /// Bouton de contrôle icône générique (répétition, mélange, précédente,
 /// suivante, muet).
@@ -73,40 +74,46 @@ class IconControlButton extends StatelessWidget {
     return Semantics(
       button: true,
       label: semanticsLabel,
-      child: IconButton(
-        onPressed: onPressed,
-        iconSize: iconSize,
-        color: color,
-        style: IconButton.styleFrom(minimumSize: const Size(48, 48)).copyWith(
-          // Désactivé = secondaire lisible (spec retours P4) : jamais de
-          // fantôme sur le verre sombre. Résolution COMPLÈTE : un simple
-          // `disabledForegroundColor` ferait retomber l'actif sur l'IconTheme
-          // ambiant (or sur or, constaté en test de contraste).
-          foregroundColor: WidgetStateProperty.resolveWith(
-            (states) => states.contains(WidgetState.disabled)
-                ? tokens.textSecondary
-                : color,
+      // Compression au press Liner (§6.1 `active:scale-0.96`) : même
+      // réactivité que les contrôles de fenêtre et le rail.
+      child: LinerPressScale(
+        tokens: tokens,
+        enabled: onPressed != null,
+        child: IconButton(
+          onPressed: onPressed,
+          iconSize: iconSize,
+          color: color,
+          style: IconButton.styleFrom(minimumSize: const Size(48, 48)).copyWith(
+            // Désactivé = secondaire lisible (spec retours P4) : jamais de
+            // fantôme sur le verre sombre. Résolution COMPLÈTE : un simple
+            // `disabledForegroundColor` ferait retomber l'actif sur l'IconTheme
+            // ambiant (or sur or, constaté en test de contraste).
+            foregroundColor: WidgetStateProperty.resolveWith(
+              (states) => states.contains(WidgetState.disabled)
+                  ? tokens.textSecondary
+                  : color,
+            ),
           ),
-        ),
-        icon: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            AppIcon(icon),
-            if (toggle)
-              SizedBox(
-                width: tokens.spaceXs,
-                height: tokens.spaceXs,
-                child: active
-                    ? DecoratedBox(
-                        key: const Key('icon-control-active-dot'),
-                        decoration: BoxDecoration(
-                          color: tokens.accentPrimary,
-                          shape: BoxShape.circle,
-                        ),
-                      )
-                    : null,
-              ),
-          ],
+          icon: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              AppIcon(icon),
+              if (toggle)
+                SizedBox(
+                  width: tokens.spaceXs,
+                  height: tokens.spaceXs,
+                  child: active
+                      ? DecoratedBox(
+                          key: const Key('icon-control-active-dot'),
+                          decoration: BoxDecoration(
+                            color: tokens.accentPrimary,
+                            shape: BoxShape.circle,
+                          ),
+                        )
+                      : null,
+                ),
+            ],
+          ),
         ),
       ),
     );

@@ -38,6 +38,7 @@ import 'package:anymusic/app/liner_background_source.dart';
 
 import 'package:anymusic/shared/widgets/liner_page_background.dart';
 import 'package:anymusic/shared/widgets/icon_control_button.dart';
+import 'package:anymusic/shared/widgets/liner_press_scale.dart';
 import 'package:anymusic/shared/widgets/song_cover.dart';
 import 'package:anymusic/shared/widgets/song_metadata_line.dart';
 import 'package:anymusic/shared/widgets/state_view.dart';
@@ -419,14 +420,18 @@ class _LikeButton extends StatelessWidget {
       key: const Key('player-like-button'),
       button: true,
       label: isLiked ? 'Retirer des favoris' : 'Ajouter aux favoris',
-      child: IconButton(
-        key: const Key('player-like-toggle'),
-        onPressed: enabled ? onPressed : null,
-        iconSize: 24,
-        color: isLiked ? tokens.accentPrimary : tokens.textSecondary,
-        style: IconButton.styleFrom(minimumSize: const Size(48, 48)),
-        icon: AppIcon(
-          isLiked ? MingCuteIcons.heartFill : MingCuteIcons.heartLine,
+      child: LinerPressScale(
+        tokens: tokens,
+        enabled: enabled,
+        child: IconButton(
+          key: const Key('player-like-toggle'),
+          onPressed: enabled ? onPressed : null,
+          iconSize: 24,
+          color: isLiked ? tokens.accentPrimary : tokens.textSecondary,
+          style: IconButton.styleFrom(minimumSize: const Size(48, 48)),
+          icon: AppIcon(
+            isLiked ? MingCuteIcons.heartFill : MingCuteIcons.heartLine,
+          ),
         ),
       ),
     );
@@ -603,22 +608,26 @@ class _PlayPauseButton extends StatelessWidget {
       key: const Key('player-play-semantics'),
       button: true,
       label: playing ? 'Mettre en pause' : 'Lire',
-      child: IconButton.filled(
-        key: const Key('player-play-toggle'),
-        onPressed: enabled ? onPressed : null,
-        iconSize: 32,
-        // onPrimary (charbon) sur pastille primary (accentPrimary) : contraste ~9:1.
-        color: tokens.btnPrimaryText,
-        style: IconButton.styleFrom(minimumSize: const Size(48, 48)).copyWith(
-          // Désactivé = secondaire lisible (spec retours P4), idem partagé —
-          // résolution complète pour ne jamais écraser le charbon déclaré.
-          foregroundColor: WidgetStateProperty.resolveWith(
-            (states) => states.contains(WidgetState.disabled)
-                ? tokens.textSecondary
-                : tokens.btnPrimaryText,
+      child: LinerPressScale(
+        tokens: tokens,
+        enabled: enabled,
+        child: IconButton.filled(
+          key: const Key('player-play-toggle'),
+          onPressed: enabled ? onPressed : null,
+          iconSize: 32,
+          // onPrimary (charbon) sur pastille primary (accentPrimary) : contraste ~9:1.
+          color: tokens.btnPrimaryText,
+          style: IconButton.styleFrom(minimumSize: const Size(48, 48)).copyWith(
+            // Désactivé = secondaire lisible (spec retours P4), idem partagé —
+            // résolution complète pour ne jamais écraser le charbon déclaré.
+            foregroundColor: WidgetStateProperty.resolveWith(
+              (states) => states.contains(WidgetState.disabled)
+                  ? tokens.textSecondary
+                  : tokens.btnPrimaryText,
+            ),
           ),
+          icon: AppIcon(playing ? ControlIcons.pause : ControlIcons.play),
         ),
-        icon: AppIcon(playing ? ControlIcons.pause : ControlIcons.play),
       ),
     );
   }

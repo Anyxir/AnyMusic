@@ -135,6 +135,26 @@ Future<void> _startPlaying(WidgetTester tester) async {
   await tester.pump();
 }
 
+/// `AnimatedScale` de compression d'un bouton du lecteur : descendant quand
+/// la clé est portée par le widget enveloppé (`IconControlButton` — repeat,
+/// prev, next, shuffle), ancêtre quand elle est portée par l'`IconButton`
+/// (play/pause, favori — le wrappe est au-dessus).
+AnimatedScale _pressScaleOf(WidgetTester t, Finder button, String key) {
+  final inside = find.descendant(
+    of: button,
+    matching: find.byType(AnimatedScale),
+  );
+  if (inside.evaluate().isNotEmpty) {
+    return t.widget<AnimatedScale>(inside);
+  }
+  final outside = find.ancestor(
+    of: button,
+    matching: find.byType(AnimatedScale),
+  );
+  expect(outside, findsOneWidget, reason: '$key : compression au press montée');
+  return t.widget<AnimatedScale>(outside);
+}
+
 void main() {
   uiTest('aucun morceau : invite honnête, aucun contrôle fantôme', (t) async {
     final f = _fakes();
@@ -705,5 +725,89 @@ void main() {
       );
       expect(t.takeException(), isNull);
     });
+  });
+
+  // ===========================================================================
+  // Animations des boutons (retour 2026-11-18) : les boutons du lecteur
+  // portent la compression au press Liner (`.96`, rapport §6.1
+  // `active:scale-0.96`) comme le rail et les contrôles de fenêtre — au
+  // repos l'échelle vaut 1, pendant l'appui la cible descend à 0.96, et
+  // `disableAnimations` ramène la durée à zéro.
+  // ===========================================================================
+
+  uiTest('boutons du lecteur : compression au press style Liner', (t) async {
+    final f = _fakes();
+    await t.pumpWidget(_harness(f.engine, f.resolver));
+    await _startPlaying(t);
+
+    for (final key in const [
+      'player-previous',
+      'player-next',
+      'player-repeat',
+      'player-shuffle',
+      'player-play-toggle',
+      'player-like-toggle',
+    ]) {
+      final button = find.byKey(Key(key));
+      expect(button, findsOneWidget, reason: key);
+      final scale = _pressScaleOf(t, button, key);
+      expect(scale.scale, 1, reason: '$key : échelle au repos');
+      expect(
+        scale.duration,
+        greaterThan(Duration.zero),
+        reason: '$key : animation de press montée',
+      );
+    }
+
+    // Appui maintenu : la cible de l'animation passe à 0.96.
+    final previous = find.byKey(const Key('player-previous'));
+    final gesture = await t.startGesture(t.getCenter(previous));
+    await t.pump();
+    final pressed = t.widget<AnimatedScale>(
+      find.descendant(of: previous, matching: find.byType(AnimatedScale)),
+    );
+    expect(pressed.scale, closeTo(0.96, 0.001), reason: 'compression pendant l’appui');
+
+    await gesture.up();
+    await t.pumpAndSettle();
+    expect(t.takeException(), isNull);
+  });
+
+  uiTest('reduced motion : compression des boutons sans animation', (t) async {
+    final f = _fakes();
+    final database = AppDatabase(memoryConnection());
+    addTearDown(database.close);
+    // `MediaQuery.disableAnimations` appliqué à l'arbre du lecteur (même
+    // montage que le test « reduced motion » du chargement).
+    await t.pumpWidget(
+      ProviderScope(
+        overrides: [
+          playbackEngineProvider.overrideWithValue(f.engine),
+          streamResolverProvider.overrideWithValue(f.resolver),
+          ...buildPlaylistOverrides(database: database),
+          downloadsRepositoryProvider.overrideWithValue(FakeDownloadRepository()),
+        ],
+        child: app(
+          const MediaQuery(
+            data: MediaQueryData(disableAnimations: true),
+            child: PlayerScreen(),
+          ),
+        ),
+      ),
+    );
+    await _startPlaying(t);
+
+    final scale = t.widget<AnimatedScale>(
+      find.descendant(
+        of: find.byKey(const Key('player-previous')),
+        matching: find.byType(AnimatedScale),
+      ),
+    );
+    expect(
+      scale.duration,
+      Duration.zero,
+      reason: 'disableAnimations → durée nulle, aucun mouvement',
+    );
+    expect(t.takeException(), isNull);
   });
 }
