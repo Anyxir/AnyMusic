@@ -18,6 +18,8 @@
 /// icône de fenêtre déjà nommée.
 library;
 
+import 'dart:ui' show ImageFilter;
+
 import 'package:anymusic/app/shell/liner/liner_metrics.dart';
 import 'package:anymusic/app/window/window_ops.dart';
 import 'package:anymusic/core/theme/liner_tokens.dart';
@@ -95,53 +97,64 @@ class LinerWindowControls extends StatelessWidget {
   Widget build(BuildContext context) {
     final tokens = context.linerTokens;
 
-    return Container(
-      key: const Key('liner-window-pill'),
-      height: linerWindowPillHeight,
-      padding: const EdgeInsets.symmetric(horizontal: 6),
-      decoration: BoxDecoration(
-        color: tokens.bgGlass,
-        borderRadius: BorderRadius.circular(linerWindowPillRadius),
-        border: Border.all(color: tokens.borderWhiteAlpha14),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          _LinerWindowButton(
-            key: const Key('liner-window-minimize'),
-            label: 'Réduire la fenêtre',
-            icon: ControlIcons.windowMinimize,
-            onPressed: ops.minimize,
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(linerWindowPillRadius),
+      child: BackdropFilter(
+        filter: ImageFilter.blur(
+          sigmaX: linerWindowPillBlur,
+          sigmaY: linerWindowPillBlur,
+        ),
+        child: Container(
+          key: const Key('liner-window-pill'),
+          height: linerWindowPillHeight,
+          padding: const EdgeInsets.symmetric(horizontal: 6),
+          decoration: BoxDecoration(
+            color: tokens.bgGlass,
+            borderRadius: BorderRadius.circular(linerWindowPillRadius),
+            border: Border.all(color: tokens.borderWhiteAlpha14),
           ),
-          // L'icône suit l'état réel de la fenêtre (flux `maximizedChanged`) :
-          // agrandir et restaurer ne sont jamais la même image.
-          StreamBuilder<bool>(
-            initialData: ops.maximized,
-            stream: ops.maximizedChanged,
-            builder: (context, snapshot) {
-              final maximized = snapshot.data ?? ops.maximized;
-              return _LinerWindowButton(
-                key: Key(
-                  maximized ? 'liner-window-restore' : 'liner-window-maximize',
-                ),
-                label: maximized
-                    ? 'Restaurer la fenêtre'
-                    : 'Agrandir la fenêtre',
-                icon: maximized
-                    ? ControlIcons.windowRestore
-                    : ControlIcons.windowMaximize,
-                onPressed: ops.toggleMaximize,
-              );
-            },
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              _LinerWindowButton(
+                key: const Key('liner-window-minimize'),
+                label: 'Réduire la fenêtre',
+                icon: ControlIcons.windowMinimize,
+                onPressed: ops.minimize,
+              ),
+              // L'icône suit l'état réel de la fenêtre (flux `maximizedChanged`) :
+              // agrandir et restaurer ne sont jamais la même image.
+              StreamBuilder<bool>(
+                initialData: ops.maximized,
+                stream: ops.maximizedChanged,
+                builder: (context, snapshot) {
+                  final maximized = snapshot.data ?? ops.maximized;
+                  return _LinerWindowButton(
+                    key: Key(
+                      maximized
+                          ? 'liner-window-restore'
+                          : 'liner-window-maximize',
+                    ),
+                    label: maximized
+                        ? 'Restaurer la fenêtre'
+                        : 'Agrandir la fenêtre',
+                    icon: maximized
+                        ? ControlIcons.windowRestore
+                        : ControlIcons.windowMaximize,
+                    onPressed: ops.toggleMaximize,
+                  );
+                },
+              ),
+              _LinerWindowButton(
+                key: const Key('liner-window-close'),
+                label: 'Fermer la fenêtre',
+                icon: ControlIcons.windowClose,
+                onPressed: ops.close,
+                danger: true,
+              ),
+            ],
           ),
-          _LinerWindowButton(
-            key: const Key('liner-window-close'),
-            label: 'Fermer la fenêtre',
-            icon: ControlIcons.windowClose,
-            onPressed: ops.close,
-            danger: true,
-          ),
-        ],
+        ),
       ),
     );
   }
@@ -202,7 +215,12 @@ class _LinerWindowButtonState extends State<_LinerWindowButton> {
           onTap: widget.onPressed,
           child: AnimatedScale(
             scale: _pressed ? linerWindowPressScale : 1,
-            duration: tokens.durationFast,
+            // `active:scale-95` sur la base `duration-150` (rapport §6.1) —
+            // coupée à 0 ms sous reduced-motion.
+            duration: MediaQuery.disableAnimationsOf(context)
+                ? Duration.zero
+                : tokens.durationDefault,
+            curve: tokens.easeExpoOut,
             child: Container(
               width: linerWindowButtonSize,
               height: linerWindowButtonSize,
