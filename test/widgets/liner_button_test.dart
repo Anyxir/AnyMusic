@@ -1,10 +1,14 @@
 import 'package:anymusic/core/theme/liner_theme.dart';
 import 'package:anymusic/core/theme/liner_tokens.dart';
 import 'package:anymusic/widgets/button/liner_button.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  void pressNoop() {}
+
   group('LinerButton (rapport §6.1, E-17) — 7 variantes × 4 tailles', () {
     Widget buildTestWidget({
       required LinerButtonVariant variant,
@@ -95,6 +99,203 @@ void main() {
       // L'animation active:scale est gérée par le widget
       final button = tester.widget<LinerButton>(find.byType(LinerButton));
       expect(button.enablePressAnimation, isTrue);
+    });
+  });
+
+  group('LinerButton — états du rapport §6.1 (hover, disabled, press, ring)', () {
+    Widget buildVariant(LinerButtonVariant variant) => MaterialApp(
+      theme: buildLinerTheme(LinerThemeMode.light),
+      home: Scaffold(
+        body: Center(
+          child: LinerButton(
+            variant: variant,
+            size: LinerButtonSize.defaultSize,
+            onPressed: () {},
+            child: const Text('Test'),
+          ),
+        ),
+      ),
+    );
+
+    testWidgets('disabled — opacité 0.5 (disabled:opacity-50)', (tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: buildLinerTheme(LinerThemeMode.light),
+          home: Scaffold(
+            body: Center(
+              child: LinerButton(
+                variant: LinerButtonVariant.primary,
+                size: LinerButtonSize.defaultSize,
+                child: const Text('Test'),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      final opacity = tester.widget<AnimatedOpacity>(
+        find
+            .descendant(
+              of: find.byType(LinerButton),
+              matching: find.byWidgetPredicate(
+                (w) => w is AnimatedOpacity || w is Opacity,
+              ),
+            )
+            .first,
+      );
+      expect(opacity.opacity, 0.5);
+    });
+
+    testWidgets('primary — hover : opacité 0.9 (hover:opacity-90)', (
+      tester,
+    ) async {
+      await tester.pumpWidget(buildVariant(LinerButtonVariant.primary));
+      final gesture = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      addTearDown(gesture.removePointer);
+      await gesture.addPointer(location: Offset.zero);
+      final target = tester.getCenter(find.byType(LinerButton));
+      await gesture.moveTo(target);
+      await tester.pumpAndSettle();
+
+      final opacity = tester.widget<AnimatedOpacity>(
+        find
+            .descendant(
+              of: find.byType(LinerButton),
+              matching: find.byWidgetPredicate(
+                (w) => w is AnimatedOpacity || w is Opacity,
+              ),
+            )
+            .first,
+      );
+      expect(opacity.opacity, 0.9);
+    });
+
+    testWidgets('secondary — hover : fond borderWhiteAlpha33', (tester) async {
+      await tester.pumpWidget(buildVariant(LinerButtonVariant.secondary));
+      final container = find.descendant(
+        of: find.byType(LinerButton),
+        matching: find.byWidgetPredicate(
+          (w) => w is AnimatedContainer && w.decoration is BoxDecoration,
+        ),
+      );
+      final before =
+          (tester.widget<AnimatedContainer>(container).decoration
+              as BoxDecoration)
+              .color;
+
+      final gesture = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      addTearDown(gesture.removePointer);
+      await gesture.addPointer(location: Offset.zero);
+      await gesture.moveTo(tester.getCenter(find.byType(LinerButton)));
+      await tester.pumpAndSettle();
+
+      final after =
+          (tester.widget<AnimatedContainer>(container).decoration
+              as BoxDecoration)
+              .color;
+
+      expect(before, isNot(after));
+      expect(
+        after,
+        const Color(0x24000000), // borderWhiteAlpha33 du thème clair
+      );
+    });
+
+    testWidgets('ghost — hover : texte textPrimary + fond alpha14', (
+      tester,
+    ) async {
+      await tester.pumpWidget(buildVariant(LinerButtonVariant.ghost));
+      final gesture = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      addTearDown(gesture.removePointer);
+      await gesture.addPointer(location: Offset.zero);
+      await gesture.moveTo(tester.getCenter(find.byType(LinerButton)));
+      await tester.pumpAndSettle();
+
+      final container = tester.widget<AnimatedContainer>(
+        find.descendant(
+          of: find.byType(LinerButton),
+          matching: find.byWidgetPredicate(
+            (w) => w is AnimatedContainer && w.decoration is BoxDecoration,
+          ),
+        ),
+      );
+      expect(
+        (container.decoration as BoxDecoration).color,
+        const Color(0x0F000000), // borderWhiteAlpha14 du thème clair
+      );
+      final style = tester.widget<DefaultTextStyle>(
+        find
+            .ancestor(of: find.text('Test'), matching: find.byType(DefaultTextStyle))
+            .first,
+      );
+      expect(style.style.color, const Color(0xFF18181B)); // textPrimary
+    });
+
+    testWidgets('press — AnimatedScale 150 ms (duration-150) + réduction', (
+      tester,
+    ) async {
+      await tester.pumpWidget(buildVariant(LinerButtonVariant.primary));
+      final scale = tester.widget<AnimatedScale>(
+        find.descendant(
+          of: find.byType(LinerButton),
+          matching: find.byType(AnimatedScale),
+        ),
+      );
+      expect(scale.duration, const Duration(milliseconds: 150));
+
+      // Reduced motion : la compression est coupée (durée 0 ms).
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: buildLinerTheme(LinerThemeMode.light),
+          home: MediaQuery(
+            data: const MediaQueryData(disableAnimations: true),
+            child: Scaffold(
+              body: Center(
+                child: LinerButton(
+                  variant: LinerButtonVariant.primary,
+                  size: LinerButtonSize.defaultSize,
+                  onPressed: pressNoop,
+                  child: const Text('Test'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      final reduced = tester.widget<AnimatedScale>(
+        find.descendant(
+          of: find.byType(LinerButton),
+          matching: find.byType(AnimatedScale),
+        ),
+      );
+      expect(reduced.duration, Duration.zero);
+    });
+
+    testWidgets('focus ring — anneau 2 px décalé de 1 px (ring-offset-1)', (
+      tester,
+    ) async {
+      await tester.pumpWidget(buildVariant(LinerButtonVariant.primary));
+
+      // Tab déplace le focus sur le bouton.
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.pumpAndSettle();
+
+      final ring = tester.widget<Container>(
+        find
+            .descendant(
+              of: find.byType(LinerButton),
+              matching: find.byWidgetPredicate(
+                (w) =>
+                    w is Container &&
+                    w.decoration is BoxDecoration &&
+                    (w.decoration as BoxDecoration).border != null,
+              ),
+            )
+            .first,
+      );
+      final decoration = ring.decoration! as BoxDecoration;
+      expect(decoration.border?.top.width, 2);
+      expect(ring.padding, const EdgeInsets.all(1)); // ring-offset-1
     });
   });
 
