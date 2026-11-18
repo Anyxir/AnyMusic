@@ -33,6 +33,14 @@ constexpr int kMaxButtonRightInset = 44;
 // Right-22) : la bande droite de 130 px est exclue du HTCAPTION (drag).
 constexpr int kButtonsZoneInset = 130;
 
+// Zone du bouton retour des routes de haut niveau (GlassAppBar leading :
+// padding horizontal 8 + cible 44 => [8, 52[ en coordonnees clientes).
+// La bande gauche de 64 px est exclue du HTCAPTION : sinon Windows avale
+// le clic et le retour ne repond JAMAIS (bug 2026-11-18, mesure
+// WM_NCHITTEST = HTCAPTION sur tout le bouton). Le reste de la bande
+// reste un titre natif — deplacement + Snap 11 inchanges.
+constexpr int kBackButtonZoneInset = 64;
+
 bool IsInMaxButtonZone(const POINT& pt, const RECT& rc) {
   return pt.y >= 0 && pt.y < kTitleBarHeight &&
          pt.x >= rc.right - kMaxButtonLeftInset &&
@@ -424,8 +432,13 @@ LRESULT CALLBACK FlutterWindow::ChildSubclassProc(HWND window, UINT message,
 
     // Zone barre de titre : haut 48px, sauf la zone des boutons
     // (droite 130px : minimiser Right-110, agrandir Right-66,
-    // fermer Right-22). Le parent decide du HTCAPTION (drag + snap).
-    if (pt.y < kTitleBarHeight && pt.x < rc.right - kButtonsZoneInset) {
+    // fermer Right-22) et la zone du bouton retour (gauche 64px,
+    // GlassAppBar des routes de haut niveau). Le parent decide du
+    // HTCAPTION (drag + snap) ; une zone carvee ne se declare pas
+    // HTTRANSPARENT : DefSubclassProc repond HTCLIENT et le clic part
+    // vers Flutter (bouton retour, pastille de controles).
+    if (pt.y < kTitleBarHeight && pt.x >= kBackButtonZoneInset &&
+        pt.x < rc.right - kButtonsZoneInset) {
       return HTTRANSPARENT;
     }
 
@@ -495,7 +508,10 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
     ::ScreenToClient(hwnd, &pt);
     RECT rc;
     ::GetClientRect(hwnd, &rc);
-    if (pt.y < kTitleBarHeight && pt.x < rc.right - kButtonsZoneInset) {
+    // Meme carve que l'enfant (ChildSubclassProc) : la bande du bouton
+    // retour (gauche 64px) n'est jamais un titre — le clic va a Flutter.
+    if (pt.y < kTitleBarHeight && pt.x >= kBackButtonZoneInset &&
+        pt.x < rc.right - kButtonsZoneInset) {
       return HTCAPTION;
     }
     if (IsInMaxButtonZone(pt, rc)) {
