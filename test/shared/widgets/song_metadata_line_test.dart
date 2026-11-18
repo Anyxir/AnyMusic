@@ -25,8 +25,8 @@ const Song kFull = Song(
 
 void main() {
   group('segments', () {
-    testWidgets('tout fourni : artistes via ArtistLinks, album, année, durée, '
-        'trois séparateurs', (t) async {
+    testWidgets('tout fourni : artistes sur leur ligne, album · année · durée '
+        'sur la suivante, deux séparateurs', (t) async {
       await pumpGlass(t, const SongMetadataLine(song: kFull));
 
       expect(find.byType(ArtistLinks), findsOneWidget);
@@ -35,8 +35,16 @@ void main() {
       expect(find.text('4:46'), findsOneWidget);
       expect(
         find.text('·'),
-        findsNWidgets(3),
-        reason: 'un séparateur entre chaque segment',
+        findsNWidgets(2),
+        reason: 'séparateurs uniquement sur la ligne album · année · durée',
+      );
+      // Deux lignes distinctes : album SUR sa propre ligne, sous les artistes.
+      final artists = find.byType(ArtistLinks);
+      final album = t.getTopLeft(find.text('21')).dy;
+      expect(
+        album,
+        greaterThanOrEqualTo(t.getBottomLeft(artists).dy),
+        reason: 'ligne artistes puis ligne album',
       );
       expect(t.takeException(), isNull);
     });
@@ -56,6 +64,23 @@ void main() {
       expect(find.text('21'), findsNothing);
       expect(find.text('2011'), findsNothing);
       expect(find.text('4:46'), findsOneWidget);
+    });
+
+    testWidgets('sans artistes : la ligne album monte seule, aucun repli', (
+      t,
+    ) async {
+      const song = Song(
+        id: 'x',
+        title: 'Hello',
+        artists: [],
+        albumName: '25',
+        year: '2015',
+      );
+      await pumpGlass(t, SongMetadataLine(song: song));
+
+      expect(find.byType(ArtistLinks), findsNothing);
+      expect(find.text('25'), findsOneWidget);
+      expect(t.takeException(), isNull);
     });
 
     testWidgets('aucune donnée : le composant se replie silencieusement', (

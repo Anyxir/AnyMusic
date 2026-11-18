@@ -1,10 +1,13 @@
-/// Ligne de métadonnées d'un morceau (spec refonte §5, tâche 5) :
-/// « Artistes · Album · Année · Durée ».
+/// Ligne de métadonnées d'un morceau (retour 2026-11-18) : **deux lignes** —
+/// « Artistes » puis « Album · Année · Durée ».
 ///
-/// Un seul widget [Wrap] réutilisé par toutes les listes et le lecteur :
+/// Un seul widget réutilisé par toutes les listes et le lecteur :
+/// - la première ligne porte les artistes ([ArtistLinks]) ; la seconde
+///   porte album · année · durée, séparateur `·` uniquement entre segments
+///   présents sur CETTE ligne ;
 /// - chaque segment est **omis** si la source ne le fournit — jamais
 ///   d'information inventée (un album inconnu n'est pas affiché) ;
-/// - le séparateur `·` n'existe qu'entre deux segments présents ;
+/// - sans artistes, la ligne album monte seule (aucun repli vide) ;
 /// - aucune donnée du tout → le composant se replie silencieusement
 ///   ([SizedBox.shrink]) : une ligne sans métadonnées n'occupe pas la
 ///   place d'une ligne disposée vide ;
@@ -18,7 +21,7 @@ import 'package:anymusic/domain/models/song.dart';
 import 'package:anymusic/shared/widgets/artist_links.dart';
 import 'package:flutter/material.dart';
 
-/// Ligne de métadonnées dérivée d'un [Song].
+/// Métadonnées d'un [Song] sur deux lignes — voir la doc de la bibliothèque.
 class SongMetadataLine extends StatelessWidget {
   const SongMetadataLine({
     super.key,
@@ -47,19 +50,16 @@ class SongMetadataLine extends StatelessWidget {
     final textTheme = Theme.of(context).textTheme;
     final style = textTheme.bodyMedium?.copyWith(color: tokens.textSecondary);
 
-    final children = <Widget>[];
+    final segments = <Widget>[];
     var first = true;
     void add(Widget segment) {
       if (!first) {
-        children.add(Text('·', style: style, semanticsLabel: null));
+        segments.add(Text('·', style: style, semanticsLabel: null));
       }
       first = false;
-      children.add(segment);
+      segments.add(segment);
     }
 
-    if (song.artists.isNotEmpty) {
-      add(ArtistLinks(song: song, style: ArtistLinkStyle.secondary));
-    }
     if (song.albumName case final album? when album.isNotEmpty) {
       add(Text(album, style: style, maxLines: maxLines));
     }
@@ -76,14 +76,23 @@ class SongMetadataLine extends StatelessWidget {
       );
     }
 
-    if (children.isEmpty) return const SizedBox.shrink();
+    final hasArtists = song.artists.isNotEmpty;
+    if (!hasArtists && segments.isEmpty) return const SizedBox.shrink();
 
-    return Wrap(
-      spacing: tokens.spaceXs,
-      runSpacing: tokens.spaceXs,
-      runAlignment: WrapAlignment.start,
-      crossAxisAlignment: WrapCrossAlignment.center,
-      children: children,
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (hasArtists) ArtistLinks(song: song),
+        if (segments.isNotEmpty)
+          Wrap(
+            spacing: tokens.spaceXs,
+            runSpacing: tokens.spaceXs,
+            runAlignment: WrapAlignment.start,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: segments,
+          ),
+      ],
     );
   }
 }

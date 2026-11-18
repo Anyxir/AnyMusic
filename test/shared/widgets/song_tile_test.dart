@@ -11,6 +11,7 @@ import 'package:anymusic/core/theme/app_tokens.dart';
 import 'package:anymusic/domain/models/song.dart';
 import 'package:anymusic/features/downloads/downloads_controller.dart';
 import 'package:anymusic/features/downloads/presentation/download_button.dart';
+import 'package:anymusic/shared/widgets/artist_links.dart';
 import 'package:anymusic/shared/widgets/song_cover.dart';
 import 'package:anymusic/shared/widgets/song_metadata_line.dart';
 import 'package:anymusic/shared/widgets/song_tile.dart';
@@ -128,6 +129,21 @@ void main() {
       expect(title.overflow, TextOverflow.ellipsis);
       // métadonnées : la ligne commune (gérée par son propre test) :
       expect(find.byType(SongMetadataLine), findsOneWidget);
+    });
+
+    testWidgets('trois lignes ordonnées : titre, artistes, album', (t) async {
+      await t.pumpWidget(harness(SongTile(song: kSong)));
+
+      final title = t.getTopLeft(find.text('Skyfall')).dy;
+      final artists = find.byType(ArtistLinks);
+      final album = t.getTopLeft(find.text('21')).dy;
+      expect(title, lessThan(t.getTopLeft(artists).dy), reason: 'titre d’abord');
+      expect(
+        album,
+        greaterThanOrEqualTo(t.getBottomLeft(artists).dy),
+        reason: 'album SUR sa propre ligne, sous celle des artistes',
+      );
+      expect(t.takeException(), isNull);
     });
 
     testWidgets('durée affichée à droite, une seule fois', (t) async {
