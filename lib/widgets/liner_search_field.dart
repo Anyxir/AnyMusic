@@ -91,7 +91,7 @@ class _LinerSearchFieldState extends State<LinerSearchField> {
                 setState(() {});
               },
               style: TextStyle(
-                fontSize: tokens.textSizeSm,
+                fontSize: tokens.textSizeMd,
                 color: tokens.textPrimary,
                 fontFamily: tokens.fontDefault,
               ),
@@ -102,13 +102,13 @@ class _LinerSearchFieldState extends State<LinerSearchField> {
                 fillColor: tokens.borderWhiteAlpha14,
                 hintText: widget.hint,
                 hintStyle: TextStyle(
-                  fontSize: tokens.textSizeSm,
+                  fontSize: tokens.textSizeMd,
                   color: tokens.textTertiary,
                   fontFamily: tokens.fontDefault,
                 ),
                 prefixIcon: Icon(
                   MingCuteIcons.searchLine,
-                  size: 14,
+                  size: 16,
                   color: tokens.textSecondary,
                 ),
                 prefixIconConstraints: const BoxConstraints(
@@ -121,7 +121,7 @@ class _LinerSearchFieldState extends State<LinerSearchField> {
                         key: const Key('liner-search-clear'),
                         icon: Icon(
                           MingCuteIcons.closeLine,
-                          size: 12,
+                          size: 16,
                           color: tokens.textSecondary,
                         ),
                         tooltip: 'Effacer la recherche',
