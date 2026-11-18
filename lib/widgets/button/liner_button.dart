@@ -116,6 +116,7 @@ class LinerButton extends StatefulWidget {
 class _LinerButtonState extends State<LinerButton> {
   bool _isPressed = false;
   bool _isFocused = false;
+  bool _isHovered = false;
 
   void _handleTapDown(TapDownDetails _) {
     if (widget.onPressed != null && widget.enablePressAnimation) {
@@ -139,47 +140,72 @@ class _LinerButtonState extends State<LinerButton> {
   Widget build(BuildContext context) {
     final tokens = context.linerTokens;
     final isDisabled = widget.onPressed == null;
-    final colors = _resolveColors(tokens, isDisabled);
+    // Reduced motion : la compression au press est coupée (durée 0 ms).
+    final pressDuration = MediaQuery.disableAnimationsOf(context)
+        ? Duration.zero
+        : tokens.durationDefault;
+    final colors = _resolveColors(tokens, isDisabled, _isHovered);
     final border = _resolveBorder(tokens, isDisabled);
-    final backgroundColor = _resolveBackground(tokens, isDisabled);
+    final backgroundColor = _resolveBackground(tokens, isDisabled, _isHovered);
 
     final buttonContent = _buildContent(tokens, isDisabled);
 
-    final button = GestureDetector(
-      onTapDown: _handleTapDown,
-      onTapUp: _handleTapUp,
-      onTapCancel: _handleTapCancel,
-      onTap: widget.onPressed,
-      child: AnimatedScale(
-        scale: widget.enablePressAnimation && _isPressed ? 0.96 : 1.0,
-        duration: const Duration(milliseconds: 100),
-        curve: Curves.easeOut,
-        child: AnimatedContainer(
-          duration: tokens.durationDefault,
-          curve: tokens.easeDefault,
-          height: widget.size.height,
-          padding: widget.size.padding,
-          decoration: BoxDecoration(
-            color: backgroundColor,
-            borderRadius: BorderRadius.circular(
-              tokens.radiusSm,
-            ), // rounded-md = 8px
-            border: border,
-          ),
-          child: Center(
-            child: DefaultTextStyle(
-              style: TextStyle(
-                fontFamily: tokens.fontDefault,
-                fontSize: widget.size.fontSize,
-                fontWeight: tokens.weightRegular,
-                color: colors.foreground,
+    final button = MouseRegion(
+      cursor: isDisabled ? MouseCursor.defer : SystemMouseCursors.click,
+      onEnter: (_) => setState(() => _isHovered = true),
+      onExit: (_) => setState(() => _isHovered = false),
+      child: GestureDetector(
+        onTapDown: _handleTapDown,
+        onTapUp: _handleTapUp,
+        onTapCancel: _handleTapCancel,
+        onTap: widget.onPressed,
+        child: AnimatedScale(
+          scale: widget.enablePressAnimation && _isPressed ? 0.96 : 1.0,
+          duration: pressDuration,
+          curve: tokens.easeExpoOut,
+          child: AnimatedContainer(
+            duration: tokens.durationDefault,
+            curve: tokens.easeDefault,
+            height: widget.size.height,
+            padding: widget.size.padding,
+            decoration: BoxDecoration(
+              color: backgroundColor,
+              borderRadius: BorderRadius.circular(
+                tokens.radiusSm,
+              ), // rounded-md = 8px
+              border: border,
+            ),
+            child: Center(
+              child: DefaultTextStyle(
+                style: TextStyle(
+                  fontFamily: tokens.fontDefault,
+                  fontSize: widget.size.fontSize,
+                  fontWeight: tokens.weightRegular,
+                  color: colors.foreground,
+                ),
+                child: buttonContent,
               ),
-              child: buttonContent,
             ),
           ),
         ),
       ),
     );
+
+    // `hover:opacity-90` du primaire + `disabled:opacity-50` (§6.1) : les
+    // deux opacités vivent sur le même canal, le désactivé l'emportant.
+    final opacity = isDisabled
+        ? 0.5
+        : _isHovered && widget.variant == LinerButtonVariant.primary
+        ? 0.9
+        : 1.0;
+    final gated = isDisabled || (widget.variant == LinerButtonVariant.primary)
+        ? AnimatedOpacity(
+            opacity: opacity,
+            duration: tokens.durationDefault,
+            curve: tokens.easeDefault,
+            child: button,
+          )
+        : button;
 
     final focusableButton = Focus(
       onFocusChange: (focused) => setState(() => _isFocused = focused),
@@ -188,22 +214,24 @@ class _LinerButtonState extends State<LinerButton> {
         label: widget.semanticsLabel,
         enabled: !isDisabled,
         child: widget.tooltip != null
-            ? Tooltip(message: widget.tooltip!, child: button)
-            : button,
+            ? Tooltip(message: widget.tooltip!, child: gated)
+            : gated,
       ),
     );
 
-    // Focus ring wrapper
+    // Focus ring : `ring-2 ring-text-primary/70 ring-offset-1` — l'anneau de
+    // 2 px est séparé du bouton par un gap de 1 px peint `bg-primary`.
     return FocusTraversalGroup(
       child: Container(
+        padding: _isFocused ? const EdgeInsets.all(1) : null,
         decoration: _isFocused
             ? BoxDecoration(
                 borderRadius: BorderRadius.circular(tokens.radiusSm),
+                color: tokens.bgPrimary,
                 border: Border.all(
                   color: tokens.textPrimary.withValues(alpha: 0.7),
                   width: 2,
                 ),
-                // ring-offset-1 ring-offset-bg-primary simulé par un padding + background
               )
             : null,
         child: focusableButton,
@@ -211,7 +239,11 @@ class _LinerButtonState extends State<LinerButton> {
     );
   }
 
-  _ButtonColors _resolveColors(LinerTokens tokens, bool isDisabled) {
+  _ButtonColors _resolveColors(
+    LinerTokens tokens,
+    bool isDisabled,
+    bool hovered,
+  ) {
     if (isDisabled) {
       return _ButtonColors(
         foreground: tokens.textSecondary,
@@ -228,17 +260,21 @@ class _LinerButtonState extends State<LinerButton> {
       case LinerButtonVariant.secondary:
         return _ButtonColors(
           foreground: tokens.textPrimary,
-          background: tokens.borderWhiteAlpha14,
+          background: hovered
+              ? tokens.borderWhiteAlpha33
+              : tokens.borderWhiteAlpha14,
         );
       case LinerButtonVariant.outline:
         return _ButtonColors(
           foreground: tokens.textPrimary,
-          background: Colors.transparent,
+          background: hovered ? tokens.borderWhiteAlpha14 : Colors.transparent,
         );
       case LinerButtonVariant.ghost:
         return _ButtonColors(
-          foreground: tokens.textSecondary,
-          background: Colors.transparent,
+          foreground: hovered ? tokens.textPrimary : tokens.textSecondary,
+          background: hovered
+              ? tokens.borderWhiteAlpha14
+              : Colors.transparent,
         );
       case LinerButtonVariant.glass:
         return _ButtonColors(
@@ -274,18 +310,24 @@ class _LinerButtonState extends State<LinerButton> {
     }
   }
 
-  Color _resolveBackground(LinerTokens tokens, bool isDisabled) {
+  Color _resolveBackground(
+    LinerTokens tokens,
+    bool isDisabled,
+    bool hovered,
+  ) {
     if (isDisabled) return tokens.bgGlass;
 
     switch (widget.variant) {
       case LinerButtonVariant.primary:
         return tokens.btnPrimaryBg;
       case LinerButtonVariant.secondary:
-        return tokens.borderWhiteAlpha14;
+        return hovered
+            ? tokens.borderWhiteAlpha33
+            : tokens.borderWhiteAlpha14;
       case LinerButtonVariant.outline:
-        return Colors.transparent;
+        return hovered ? tokens.borderWhiteAlpha14 : Colors.transparent;
       case LinerButtonVariant.ghost:
-        return Colors.transparent;
+        return hovered ? tokens.borderWhiteAlpha14 : Colors.transparent;
       case LinerButtonVariant.glass:
         return tokens.bgGlass;
       case LinerButtonVariant.glassPrimary:
