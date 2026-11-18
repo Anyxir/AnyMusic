@@ -50,8 +50,12 @@ const double linerRailIconSize = 26;
 /// Hauteur de la pastille de contrôle de fenêtre (`h-46`).
 const double linerWindowPillHeight = 46;
 
-/// Rayon de la pastille de contrôle de fenêtre (`rounded-10`).
-const double linerWindowPillRadius = 10;
+/// Rayon de la pastille de contrôle de fenêtre (`rounded-xl` = 12 px,
+/// rapport §3.3 « conteneur glass h-46 rounded-xl »).
+const double linerWindowPillRadius = 12;
+
+/// Flou du verre de la pastille (`apple-glass-pill` → `backdrop-blur-20`).
+const double linerWindowPillBlur = 20;
 
 /// Taille des boutons de fenêtre (34 px ; 26 px en compact).
 const double linerWindowButtonSize = 34;
@@ -73,6 +77,17 @@ const double linerTooltipOffset = 12;
 
 /// Délai d'apparition du tooltip (250 ms).
 const Duration linerTooltipDelay = Duration(milliseconds: 250);
+
+/// Re-show : dès que la bulle a déjà été montrée, le passage suivant
+/// n'attend que 40 ms (« 40 ms si déjà ouvert », rapport §6.4).
+const Duration linerTooltipReshow = Duration(milliseconds: 40);
+
+/// Fermeture différée après le départ du pointeur (350 ms, rapport §6.4).
+const Duration linerTooltipCloseDelay = Duration(milliseconds: 350);
+
+/// Seuil de bascule du side auto : une cible dont le haut est sous 38 px
+/// reçoit la bulle en dessous (rapport §6.4 « si top<38 → bottom »).
+const double linerTooltipAutoFlipThreshold = 38;
 
 /// Durée de sortie du tooltip (140 ms).
 const Duration linerTooltipExit = Duration(milliseconds: 140);
