@@ -143,27 +143,47 @@ class StateView extends StatelessWidget {
   }
 
   Widget _emptyBody(AnymusicTokens tokens, TextTheme textTheme) {
-    return Column(
+    // Géométrie du rapport §6.7 : min-h-300 seul, min-h-320 avec CTA
+    // (gap-14 avant le bouton), titre 17/500 — 18/500 avec CTA — et
+    // sous-titre 13 bridé à 320 px de large.
+    final hasAction = action != null;
+    return ConstrainedBox(
       key: const ValueKey<_StateViewKind>(_StateViewKind.empty),
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        if (artwork != null) ...[artwork!, SizedBox(height: tokens.spaceLg)],
-        Text(
-          title!,
-          style: textTheme.titleLarge?.copyWith(color: tokens.textPrimary),
-        ),
-        if (message != null) ...[
-          SizedBox(height: tokens.spaceSm),
+      constraints: BoxConstraints(minHeight: hasAction ? 320 : 300),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          if (artwork != null) ...[artwork!, SizedBox(height: tokens.spaceLg)],
           Text(
-            message!,
-            style: textTheme.bodyMedium?.copyWith(color: tokens.textSecondary),
+            title!,
+            textAlign: TextAlign.center,
+            style: textTheme.titleLarge?.copyWith(
+              color: tokens.textPrimary,
+              fontSize: hasAction ? 18 : 17,
+              fontWeight: FontWeight.w500,
+            ),
           ),
+          if (message != null) ...[
+            SizedBox(height: tokens.spaceSm),
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 320),
+              child: Text(
+                message!,
+                textAlign: TextAlign.center,
+                style: textTheme.bodyMedium?.copyWith(
+                  color: tokens.textSecondary,
+                  fontSize: 13,
+                ),
+              ),
+            ),
+          ],
+          if (hasAction) ...[
+            const SizedBox(height: 14), // gap-14 du rapport §6.7
+            _actionButton(),
+          ],
         ],
-        if (action != null) ...[
-          SizedBox(height: tokens.spaceLg),
-          _actionButton(),
-        ],
-      ],
+      ),
     );
   }
 
