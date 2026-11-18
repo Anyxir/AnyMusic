@@ -20,7 +20,6 @@ library;
 import 'package:anymusic/app/shell/liner/liner_desktop_mode.dart';
 import 'package:anymusic/app/shell/liner/liner_window_header.dart';
 import 'package:anymusic/app/window/window_ops.dart';
-import 'package:anymusic/core/theme/liner_tokens.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -36,15 +35,9 @@ class LinerFloatingWindowControls extends ConsumerWidget {
       return const SizedBox.shrink();
     }
     final ops = ref.watch(windowOpsProvider);
-    final tokens = context.linerTokens;
-    // Fondu identique à la coquille : la pastille s'efface avant la
-    // fermeture/réduction, au même rythme que la carte.
-    final animating = ref.watch(windowAnimatingProvider);
 
-    return AnimatedOpacity(
-      opacity: animating ? 0 : 1,
-      duration: tokens.durationBase,
-      child: LinerWindowControls(ops: ops),
-    );
+    // Aucun fondu d'animation (retour 2026-11-18) : la fermeture et la
+    // réduction sont des opérations natives Windows, jouées par le système.
+    return LinerWindowControls(ops: ops);
   }
 }

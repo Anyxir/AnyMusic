@@ -112,27 +112,3 @@ final windowOpsProvider = Provider<WindowOps>(
     'production Windows, faux en test)',
   ),
 );
-
-/// État d'animation de fenêtre : la barre le passe à `true` quand Fermer
-/// ou Réduire est enfoncé, l'écorce Windows le regarde pour animer le
-/// fondu avant l'opération réelle (retour 2026-10-26).
-///
-/// La réduction ne redimensionne **jamais** la fenêtre : `setBounds`
-/// écraserait les limites de restauration de Windows (la fenêtre se
-/// restaurerait en petit). Le fondu Flutter est le seul mécanisme.
-final windowAnimatingProvider = NotifierProvider<WindowAnimatingNotifier, bool>(
-  WindowAnimatingNotifier.new,
-);
-
-/// Notifier d'animation — `true` une fois la séquence lancée.
-class WindowAnimatingNotifier extends Notifier<bool> {
-  @override
-  bool build() => false;
-
-  /// Lance la séquence de fondu.
-  void startAnimating() => state = true;
-
-  /// Termine la séquence (après réduction — la fenêtre restaurée doit
-  /// être visible à nouveau).
-  void stopAnimating() => state = false;
-}

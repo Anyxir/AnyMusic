@@ -158,12 +158,9 @@ void main() {
       await t.tap(find.byKey(const Key('window-minimize')));
       await t.pump();
 
-      // La réduction est animée : le fondu précède l'appel réel.
-      expect(ops.calls, isEmpty, reason: 'la réduction attend la fin du fondu');
-
-      await t.pump(const Duration(milliseconds: 300));
-
-      expect(ops.calls, ['minimize']);
+      // Appel immédiat : l'animation est celle de Windows (SC_MINIMIZE),
+      // jamais un fondu Flutter (retour 2026-11-18).
+      expect(ops.calls, ['minimize'], reason: 'réduction native immédiate');
     });
 
     testWidgets('agrandir puis restaurer', (t) async {
@@ -203,12 +200,8 @@ void main() {
       await t.tap(find.byKey(const Key('window-close')));
       await t.pump();
 
-      // La fermeture est animée : le fondu précède l'appel réel.
-      expect(ops.calls, isEmpty, reason: 'la fermeture attend la fin du fondu');
-
-      await t.pump(const Duration(milliseconds: 300));
-
-      expect(ops.calls, ['close']);
+      // Appel immédiat : fermeture native (WM_CLOSE), jamais un fondu.
+      expect(ops.calls, ['close'], reason: 'fermeture native immédiate');
     });
 
     // Retour 2026-10-26 : les 3 boutons étaient MORTS en production.

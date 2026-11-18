@@ -16,10 +16,10 @@
 ///   (jamais d'icône nue). **Aucun `tooltip`** : `Tooltip` exige un
 ///   ancêtre `Overlay`, absent ici (barre au-dessus du routeur) — il
 ///   cassait les boutons (retour 2026-10-26) ;
-/// - animations (retour 2026-10-26) : **fermer** et **réduire** déclenchent
-///   un fondu Flutter (`windowAnimatingProvider`) avant l'opération réelle ;
-///   **agrandir/restaurer** anime les dimensions de la fenêtre
-///   (`windowAnimationFrames`) ;
+/// - animations (retour 2026-11-18) : **toutes natives Windows** —
+///   réduire (`SC_MINIMIZE`), fermer (`WM_CLOSE`), agrandir/restaurer
+///   (`SC_MAXIMIZE`) sont appelées **immédiatement**, sans fondu Flutter
+///   interposé ;
 /// - survol : **fond or** `goldAccent` + glyphe `backgroundDeep` ; fermer
 ///   garde sa pastille rouge `errorColor` (destructif = danger). Le glyphe
 ///   et le libellé restent les canaux non-couleur.
@@ -90,20 +90,10 @@ class WindowTitleBar extends ConsumerWidget {
               key: const Key('window-minimize'),
               label: 'Réduire la fenêtre',
               icon: ControlIcons.windowMinimize,
-              onPressed: () {
-                // Réduction animée (retour 2026-10-26) : fondu Flutter
-                // puis minimisation. Jamais de `setBounds` — cela
-                // écraserait les limites de restauration de Windows.
-                if (ref.read(windowAnimatingProvider)) return;
-                ref.read(windowAnimatingProvider.notifier).startAnimating();
-                unawaited(
-                  Future<void>.delayed(tokens.durationBase).then((_) async {
-                    await ops.minimize();
-                    // La fenêtre restaurée doit être visible à nouveau.
-                    ref.read(windowAnimatingProvider.notifier).stopAnimating();
-                  }),
-                );
-              },
+              // Native immédiat (retour 2026-11-18) : SC_MINIMIZE gère
+              // l'animation. Jamais de fondu Flutter ni de `setBounds`
+              // (celui-ci écraserait les limites de restauration).
+              onPressed: () => unawaited(ops.minimize()),
               tokens: tokens,
               sortIndex: 1,
             ),
@@ -137,18 +127,9 @@ class WindowTitleBar extends ConsumerWidget {
               key: const Key('window-close'),
               label: 'Fermer la fenêtre',
               icon: ControlIcons.windowClose,
-              onPressed: () {
-                // Garde anti-double-appui : la séquence est déjà lancée.
-                if (ref.read(windowAnimatingProvider)) return;
-                // Fermeture animée (retour 2026-10-26) : le fondu
-                // précède la fermeture réelle. L'écorce Windows regarde
-                // `windowAnimatingProvider` pour animer l'opacité.
-                ref.read(windowAnimatingProvider.notifier).startAnimating();
-                unawaited(
-                  Future<void>.delayed(tokens.durationBase)
-                      .then((_) => ops.close()),
-                );
-              },
+              // Native immédiat (retour 2026-11-18) : WM_CLOSE gère
+              // l'animation de fermeture — plus de fondu Flutter.
+              onPressed: () => unawaited(ops.close()),
               tokens: tokens,
               sortIndex: 3,
               danger: true,

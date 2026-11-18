@@ -17,7 +17,6 @@ import 'package:anymusic/app/shell/app_navigation.dart';
 import 'package:anymusic/app/shell/liner/liner_metrics.dart';
 import 'package:anymusic/app/shell/liner/liner_rail.dart';
 import 'package:anymusic/app/shell/liner/liner_window_header.dart';
-import 'package:anymusic/app/window/window_ops.dart';
 import 'package:anymusic/core/theme/liner_tokens.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -38,11 +37,6 @@ class LinerDesktopShell extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final tokens = context.linerTokens;
-    // Fondu de fermeture/réduction (mécanique Windows existante) : la
-    // fenêtre s'efface avant l'opération native.
-    final animating = ref.watch(windowAnimatingProvider);
-
     final content = Padding(
       key: const Key('shell-content'),
       padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
@@ -67,51 +61,47 @@ class LinerDesktopShell extends ConsumerWidget {
       color: const Color(0x00000000),
       child: Padding(
         padding: const EdgeInsets.all(linerWindowMargin),
-        child: AnimatedOpacity(
-          opacity: animating ? 0 : 1,
-          duration: tokens.durationBase,
-          child: DecoratedBox(
-            key: const Key('liner-shell-card'),
-            decoration: BoxDecoration(
-              // Carte **translucide** : pas de fond opaque, seulement bordure
-              // et rayon. Le fond de page racine transparait.
-              borderRadius: BorderRadius.circular(linerShellRadius),
-              border: Border.all(color: tokens.borderPrimary),
-            ),
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(linerShellRadius),
-              child: Column(
-                children: [
-                  LinerWindowHeader(
-                    title: anymusicDestinations[shell.currentIndex].label,
-                  ),
-                  Expanded(
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: linerShellPadding,
-                      ),
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          LinerRail(
-                            selectedIndex: shell.currentIndex,
-                            onSelect: shell.goBranch,
+        child: DecoratedBox(
+          key: const Key('liner-shell-card'),
+          decoration: BoxDecoration(
+            // Carte **translucide** : pas de fond opaque, seulement bordure
+            // et rayon. Le fond de page racine transparait.
+            borderRadius: BorderRadius.circular(linerShellRadius),
+            border: Border.all(color: context.linerTokens.borderPrimary),
+          ),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(linerShellRadius),
+            child: Column(
+              children: [
+                LinerWindowHeader(
+                  title: anymusicDestinations[shell.currentIndex].label,
+                ),
+                Expanded(
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: linerShellPadding,
+                    ),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        LinerRail(
+                          selectedIndex: shell.currentIndex,
+                          onSelect: shell.goBranch,
+                        ),
+                        const SizedBox(width: linerShellGap),
+                        Expanded(
+                          child: Column(
+                            children: [
+                              Expanded(child: content),
+                              ?bottomSlot,
+                            ],
                           ),
-                          const SizedBox(width: linerShellGap),
-                          Expanded(
-                            child: Column(
-                              children: [
-                                Expanded(child: content),
-                                ?bottomSlot,
-                              ],
-                            ),
-                          ),
-                        ],
-                      ),
+                        ),
+                      ],
                     ),
                   ),
-                ],
-              ),
+                ),
+              ],
             ),
           ),
         ),
