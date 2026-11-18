@@ -26,7 +26,12 @@ import 'package:flutter/material.dart';
 
 /// Côté d'affichage du tooltip par rapport à sa cible.
 enum LinerTooltipSide {
-  /// À droite de la cible (défaut Liner : rail, icônes).
+  /// Côté automatique (défaut Liner, rapport §6.4) : la bulle est **au-dessus**
+  /// de la cible ; si la cible est collée au bord haut (`top < 38`), elle
+  /// bascule **en dessous**.
+  auto,
+
+  /// À droite de la cible (rail, icônes).
   right,
 
   /// À gauche de la cible.
@@ -76,6 +81,10 @@ class _LinerTooltipState extends State<LinerTooltip> {
   Timer? _showTimer;
   Timer? _hideTimer;
 
+  /// Un affichage a déjà eu lieu : le passage suivant n'attend plus que le
+  /// re-show de 40 ms (« 40 ms si déjà ouvert », rapport §6.4).
+  bool _hasShown = false;
+
   @override
   void dispose() {
     _showTimer?.cancel();
@@ -89,17 +98,30 @@ class _LinerTooltipState extends State<LinerTooltip> {
   void _handleEnter(PointerEnterEvent event) {
     _showTimer?.cancel();
     _hideTimer?.cancel();
-    _showTimer = Timer(widget.delay, _show);
+    // Pendant la sortie, la bulle est encore là : retour immédiat. Sinon
+    // 250 ms au premier passage, 40 ms dès le second.
+    if (_entry != null && _visible.value) {
+      _visible.value = true;
+      return;
+    }
+    _showTimer = Timer(
+      _hasShown ? linerTooltipReshow : widget.delay,
+      _show,
+    );
   }
 
   void _handleExit(PointerExitEvent event) {
     _showTimer?.cancel();
     _hideTimer?.cancel();
     if (_entry == null) return;
-    _visible.value = false;
-    _hideTimer = Timer(linerTooltipExit, () {
-      _entry?.remove();
-      _entry = null;
+    // Fermeture différée de 350 ms : un survol qui traverse la cible ne
+    // fait pas clignoter la bulle (rapport §6.4 « fermeture 350 ms »).
+    _hideTimer = Timer(linerTooltipCloseDelay, () {
+      _visible.value = false;
+      _hideTimer = Timer(linerTooltipExit, () {
+        _entry?.remove();
+        _entry = null;
+      });
     });
   }
 
@@ -117,6 +139,7 @@ class _LinerTooltipState extends State<LinerTooltip> {
       builder: (context) => _positioned(context, origin, size),
     );
     _entry = entry;
+    _hasShown = true;
     overlay.insert(entry);
 
     // La bulle apparaît après l'insertion : l'opacité part de 0 puis monte
@@ -136,7 +159,15 @@ class _LinerTooltipState extends State<LinerTooltip> {
       visible: _visible,
     );
 
-    return switch (widget.side) {
+    // Side auto (rapport §6.4) : par défaut la bulle est au-dessus ; si la
+    // cible est collée au bord haut (`top < 38`), elle bascule en dessous.
+    final side = widget.side == LinerTooltipSide.auto
+        ? (origin.dy < linerTooltipAutoFlipThreshold
+              ? LinerTooltipSide.bottom
+              : LinerTooltipSide.top)
+        : widget.side;
+
+    return switch (side) {
       LinerTooltipSide.right => Positioned(
         left: origin.dx + size.width + widget.offset,
         top: origin.dy,
@@ -167,6 +198,16 @@ class _LinerTooltipState extends State<LinerTooltip> {
         child: SizedBox(
           width: size.width,
           child: Align(alignment: Alignment.topCenter, child: bubble),
+        ),
+      ),
+      // Résolu plus haut : `auto` n'arrive jamais ici (jamais d'erreur
+      // silencieuse — repli au-dessus, côté par défaut du rapport §6.4).
+      LinerTooltipSide.auto => Positioned(
+        left: origin.dx,
+        top: origin.dy - widget.offset,
+        child: SizedBox(
+          width: size.width,
+          child: Align(alignment: Alignment.bottomCenter, child: bubble),
         ),
       ),
     };
