@@ -4,6 +4,8 @@
 //
 // L'app est montée en **mode bureau Liner** (provider surchargé) avec une
 // fausse couture de fenêtre : aucune fenêtre native n'est touchée.
+import 'dart:ui' as ui;
+
 import 'package:anymusic/app/shell/liner/liner_desktop_mode.dart';
 import 'package:anymusic/app/shell/liner/liner_metrics.dart';
 import 'package:anymusic/app/window/window_ops.dart';
@@ -103,8 +105,52 @@ void main() {
     expect(t.takeException(), isNull);
   });
 
-  shellTest('le survol du bouton fermer passe en rouge #E81123', (t) async {
-    await t.pumpWidget(linerApp('/playlists'));
+  shellTest(
+    'pastille : rayon 12 (rounded-xl), flou 20, press 150 ms et 0.95',
+    (t) async {
+      await t.pumpWidget(linerApp('/playlists'));
+      await t.pumpAndSettle();
+
+      final pill = t.widget<Container>(
+        find.byKey(const Key('liner-window-pill')),
+      );
+      final decoration = pill.decoration! as BoxDecoration;
+      expect(
+        decoration.borderRadius,
+        BorderRadius.circular(linerWindowPillRadius),
+      );
+      expect(linerWindowPillRadius, 12, reason: 'rounded-xl du rapport §3.3');
+
+      // Verre : le fond de la pastille floute l'arrière-plan (blur-20).
+      final backdrop = t.widget<BackdropFilter>(
+        find
+            .ancestor(
+              of: find.byKey(const Key('liner-window-pill')),
+              matching: find.byType(BackdropFilter),
+            )
+            .first,
+      );
+      final imageFilter = backdrop.filter as ui.ImageFilter;
+      expect(imageFilter, isNotNull);
+
+      // Press : compression 0.95 en 150 ms (duration-150 du rapport §6.1).
+      final scale = t.widget<AnimatedScale>(
+        find
+            .descendant(
+              of: find.byKey(const Key('liner-window-minimize')),
+              matching: find.byType(AnimatedScale),
+            )
+            .first,
+      );
+      expect(scale.scale, 1, reason: 'aucune compression au repos');
+      expect(scale.duration, const Duration(milliseconds: 150));
+
+      await t.tap(find.byKey(const Key('liner-window-minimize')));
+      expect(t.takeException(), isNull);
+    },
+  );
+
+  shellTest('le survol du bouton fermer passe en rouge #E81123', (t) async {    await t.pumpWidget(linerApp('/playlists'));
     await t.pumpAndSettle();
 
     final button = find.byKey(const Key('liner-window-close'));
@@ -204,6 +250,9 @@ void main() {
     expect(t.takeException(), isNull);
 
     await gesture.removePointer();
+    // Fermeture différée (350 ms) puis sortie 140 ms : le délai ne planifie
+    // aucune frame, pumpAndSettle ne suffit pas — on avance l'horloge.
+    await t.pump(const Duration(milliseconds: 350));
     await t.pumpAndSettle();
     expect(find.text('Recherche'), findsNothing, reason: 'tooltip masqué');
   });
