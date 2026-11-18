@@ -14,7 +14,97 @@ AnymusicTokens tokensOfStandardTheme() =>
     buildAnymusicTheme(AnymusicAppearance.standard)
         .extension<AnymusicTokens>()!;
 
+void _noopAction() {}
+
+/// Hauteur minimale du bloc de l'état (le `ConstrainedBox` qui enserre la
+/// colonne) — `null` si le composant n'en pose aucun.
+double? testerMinHeight(WidgetTester t) {
+  final box = t.widget<ConstrainedBox>(
+    find
+        .descendant(
+          of: find.byType(StateView),
+          matching: find.byType(ConstrainedBox),
+        )
+        .first,
+  );
+  return box.constraints.minHeight;
+}
+
 void main() {
+  group('États vides — géométrie du rapport §6.7', () {
+    Widget wrap(Widget child) => app(child);
+
+    testWidgets('empty sans action : min-height 300, titre 17/500, p 13', (
+      t,
+    ) async {
+      await t.pumpWidget(
+        wrap(
+          const StateView.empty(
+            title: 'Rien ici',
+            message: 'Ajoute des morceaux pour commencer.',
+          ),
+        ),
+      );
+
+      final constraints = testerMinHeight(t);
+      expect(
+        constraints,
+        300,
+        reason: 'min-h-300 du rapport §6.7 (empty search)',
+      );
+
+      final title = t.widget<Text>(find.text('Rien ici'));
+      expect(title.style?.fontSize, 17);
+      expect(title.style?.fontWeight, FontWeight.w500);
+
+      final subtitle = t.widget<Text>(
+        find.text('Ajoute des morceaux pour commencer.'),
+      );
+      expect(subtitle.style?.fontSize, 13);
+      // Sous-titre centré, jamais d'une ligne infinie : max-w-320.
+      final box = t.widget<ConstrainedBox>(
+        find
+            .ancestor(
+              of: find.text('Ajoute des morceaux pour commencer.'),
+              matching: find.byType(ConstrainedBox),
+            )
+            .first,
+      );
+      expect(box.constraints.maxWidth, 320);
+    });
+
+    testWidgets('empty avec action : min-height 320 et gap 14', (t) async {
+      await t.pumpWidget(
+        wrap(
+          StateView.empty(
+            title: 'Vide',
+            action: _noopAction,
+            actionLabel: 'Actualiser',
+          ),
+        ),
+      );
+
+      final column = t.widget<Column>(
+        find
+            .descendant(
+              of: find.byType(StateView),
+              matching: find.byWidgetPredicate(
+                (w) => w is Column && w.mainAxisSize == MainAxisSize.min,
+              ),
+            )
+            .first,
+      );
+      expect(
+        testerMinHeight(t),
+        320,
+        reason: 'min-h-320 du rapport §6.7 (empty avec CTA)',
+      );
+      // gap-14 entre le bloc de texte et le CTA.
+      final gap = column.children.whereType<SizedBox>().last;
+      expect(gap.height, 14);
+    });
+  });
+
   testWidgets(
     'error: message non vide, onRetry invoqué une seule fois, cible >= 44px',
     (t) async {
