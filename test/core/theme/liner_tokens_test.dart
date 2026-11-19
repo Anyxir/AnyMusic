@@ -25,6 +25,8 @@ void main() {
       expect(t.borderTertiary, const Color(0xFFA1A1AA));
       expect(t.borderWhiteAlpha14, const Color(0x0F000000)); // #0000000f
       expect(t.borderWhiteAlpha33, const Color(0x24000000)); // #00000024
+      // Voile des dialogues (E-18 : `bg-black/15`).
+      expect(t.scrimBlack15, const Color(0x26000000));
 
       expect(t.textPrimary, const Color(0xFF18181B));
       expect(t.textSecondary, const Color(0xA6000000)); // #000000a6
@@ -138,6 +140,8 @@ void main() {
       expect(t.borderTertiary, const Color(0xFF1E2024));
       expect(t.borderWhiteAlpha14, const Color(0x14FFFFFF)); // #ffffff14
       expect(t.borderWhiteAlpha33, const Color(0x33FFFFFF)); // #fff3
+      // Voile des dialogues (E-18) : identique dans les deux thèmes.
+      expect(t.scrimBlack15, const Color(0x26000000));
 
       expect(t.textPrimary, const Color(0xFFFFFFFF));
       expect(t.textSecondary, const Color(0xB3FFFFFF)); // #ffffffb3
