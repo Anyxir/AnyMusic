@@ -6,7 +6,7 @@ import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 ///
 /// Construit **uniquement** à partir des primitifs de [AppColors] — aucune
 /// couleur nouvelle, aucun littéral `Color(0x…)` ici : le verre reprend le
-/// voile translucide [AppColors.white08] et le glow l'or [AppColors.accent79].
+/// voile translucide [AppColors.white08] et le glow rouge [AppColors.accent79].
 ///
 /// ## Signatures vérifiées dans la source du package (v1.14.0)
 /// (`%LOCALAPPDATA%\Pub\Cache\hosted\pub.dev\liquid_glass_widgets-1.14.0\lib`,
@@ -90,9 +90,10 @@ GlassThemeVariant _anymusicGlassVariant(GlassQuality quality) {
     ),
     quality: quality,
     glowColors: const GlassGlowColors(
-      // Glow or : accent principal (sélection, retours interactifs).
+      // Glow rouge : accent principal (sélection, retours interactifs).
       primary: AppColors.accent79,
-      // Champagne : accent secondaire (badges, reliefs discrets).
+      // Champagne : accent secondaire (badges, reliefs discrets) — rouge
+      // éclairci E-02.
       secondary: AppColors.accent89,
       // Rouge d'erreur, distinct de l'or par la teinte (spec §4).
       danger: AppColors.danger68,

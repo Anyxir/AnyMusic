@@ -12,13 +12,13 @@ enum AnymusicAppearance {
   oled,
 }
 
-/// Famille typographique embarquée — Fredoka variable, licence OFL
-/// (`assets/fonts/Fredoka-Variable.ttf` + `OFL.txt`). Source unique du nom
-/// de famille côté Dart : le bloc `fonts:` du `pubspec.yaml` doit déclarer
-/// la même chaîne (garde croisée par `theme_test.dart`, signature TTF
-/// incluse — une déclaration cassée retomberait en silence sur la police
+/// Famille typographique embarquée — Inter variable, licence OFL
+/// (`assets/fonts/Inter-Variable.ttf`), défaut Liner (E-05). Source unique
+/// du nom de famille côté Dart : le bloc `fonts:` du `pubspec.yaml` doit
+/// déclarer la même chaîne (garde croisée par `theme_test.dart`, signature
+/// TTF incluse — une déclaration cassée retomberait en silence sur la police
 /// système).
-const String anymusicFontFamily = 'Fredoka';
+const String anymusicFontFamily = 'Inter';
 
 /// Thème « Liquid Glass » : sombre, or doux, verre fumé.
 ///
@@ -30,9 +30,9 @@ const String anymusicFontFamily = 'Fredoka';
 /// Seule [AnymusicAppearance] change : le fond. Toute la matière (verre, or,
 /// motion) est la même d'une apparence à l'autre, portée par les jetons.
 ///
-/// Police : [anymusicFontFamily] (Fredoka variable, fichier embarqué,
-/// licence OFL) — arrondie, lisible, moderne, identique hors-ligne sur
-/// Windows et Android.
+/// Police : [anymusicFontFamily] (Inter variable, fichier embarqué,
+/// licence OFL) — neutre, lisible, identique hors-ligne sur Windows et
+/// Android.
 ThemeData buildAnymusicTheme(AnymusicAppearance appearance) {
   final backgroundDeep = switch (appearance) {
     AnymusicAppearance.standard => AppColors.neutral18,
@@ -56,9 +56,10 @@ ThemeData buildAnymusicTheme(AnymusicAppearance appearance) {
     onError: tokens.backgroundDeep,
   );
 
-  // Corps et titres en clair (#F4F5F7) et jamais en noir pur : un champ de
-  // texte hérite de `bodyColor`, un `apply(bodyColor: neutral00)` peignait
-  // #000000 sur fond charbon (fix réglages/texte noir).
+  // Corps et titres en blanc (#FFFFFF, E-02 text-primary) et jamais en noir
+  // pur : un champ de texte hérite de `bodyColor`, un
+  // `apply(bodyColor: neutral00)` peignait #000000 sur fond sombre (fix
+  // réglages/texte noir).
   final baseTextTheme = ThemeData.dark().textTheme.apply(
     bodyColor: AppColors.neutral97,
     displayColor: AppColors.neutral97,
