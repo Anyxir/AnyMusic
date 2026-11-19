@@ -1038,6 +1038,66 @@ void main() {
       expect(t.takeException(), isNull);
     });
 
+    uiTest('en-tête : chip compte + durée, lecture en bouton blanc', (t) async {
+      await t.pumpWidget(_harness(const PlaylistsScreen()));
+      await _flush(t);
+      await _seed(t, 'Voyage', [
+        const Song(
+          id: 'song-dur',
+          title: 'Chandelier',
+          artists: ['Sia'],
+          durationSeconds: 90,
+        ),
+      ]);
+      await _flush(t);
+      await t.tap(find.text('Voyage'));
+      await t.pumpAndSettle();
+
+      // Chip métadonnée Liner : compte + durée totale dérivée des sources.
+      final count = t
+          .widget<Text>(find.byKey(const Key('playlist-detail-count')))
+          .data;
+      expect(count, contains('1 morceau'), reason: 'compteur réel du dépôt');
+      expect(
+        count,
+        contains('1:30'),
+        reason: 'durée totale = somme des durées réelles, jamais inventée',
+      );
+
+      // Bouton de lecture : variante `primary` Liner (fond clair, texte
+      // noir), jamais l'accent rouge sur une action de lecture.
+      final liner = LinerTokens.dark;
+      final play = t.widget<FilledButton>(
+        find.descendant(
+          of: find.byKey(const Key('playlist-play')),
+          matching: find.byType(FilledButton),
+        ),
+      );
+      expect(
+        play.style?.backgroundColor?.resolve(const <WidgetState>{}),
+        liner.btnPrimaryBg,
+        reason: 'lecture = bouton primary (E-17), pas accent',
+      );
+      expect(
+        play.style?.foregroundColor?.resolve(const <WidgetState>{}),
+        liner.btnPrimaryText,
+      );
+
+      // Actions secondaires : texte secondary, jamais l'accent.
+      final add = t.widget<OutlinedButton>(
+        find.descendant(
+          of: find.byKey(const Key('playlist-add-from-player')),
+          matching: find.byType(OutlinedButton),
+        ),
+      );
+      expect(
+        add.style?.foregroundColor?.resolve(const <WidgetState>{}),
+        liner.textSecondary,
+        reason: 'action secondaire en texte secondary (Liner)',
+      );
+      expect(t.takeException(), isNull);
+    });
+
     uiTest('Liked Songs : en-tête cœur, sans renommer ni supprimer', (t) async {
       await t.pumpWidget(_harness(const PlaylistsScreen()));
       await _flush(t);

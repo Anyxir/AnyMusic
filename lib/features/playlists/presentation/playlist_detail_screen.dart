@@ -55,6 +55,7 @@ import 'package:anymusic/shared/icons/app_icon.dart';
 import 'package:anymusic/shared/icons/control_icons.dart';
 import 'package:anymusic/shared/widgets/liner_page_background.dart';
 import 'package:anymusic/shared/widgets/liner_press_scale.dart';
+import 'package:anymusic/shared/widgets/song_metadata_line.dart';
 import 'package:anymusic/shared/widgets/song_tile.dart';
 import 'package:anymusic/shared/widgets/state_view.dart';
 import 'package:flutter/material.dart';
@@ -72,6 +73,19 @@ final ButtonStyle _iconButtonTargetStyle = IconButton.styleFrom(
   minimumSize: const Size(44, 44),
   visualDensity: VisualDensity.standard,
 );
+
+/// Compte + durée totale du chip d'en-tête : « 3 morceaux · 4:12 ».
+/// Chaque segment vient de la source ; la durée n'existe que si AU MOINS un
+/// morceau la porte — jamais un total fabriqué.
+String _headerMeta(List<Song> songs) {
+  final count = songs.length <= 1
+      ? '${songs.length} morceau'
+      : '${songs.length} morceaux';
+  final known = songs.map((song) => song.durationSeconds).nonNulls;
+  if (known.isEmpty) return count;
+  final total = known.fold<int>(0, (sum, seconds) => sum + seconds);
+  return '$count · ${formatSongDuration(total)}';
+}
 
 /// Nom de playlist éditable au double-clic : Entrée valide, Échap annule.
 class _EditablePlaylistName extends StatefulWidget {
@@ -376,13 +390,24 @@ class PlaylistDetailScreen extends ConsumerWidget {
                               notifier.rename(playlist.id, newName),
                         ),
                         SizedBox(height: tokens.spaceXs),
-                        Text(
-                          songs.length <= 1
-                              ? '${songs.length} morceau'
-                              : '${songs.length} morceaux',
-                          key: const Key('playlist-detail-count'),
-                          style: Theme.of(context).textTheme.bodyMedium
-                              ?.copyWith(color: tokens.textSecondary),
+                        // Chip métadonnée Liner : compte + durée totale
+                        // (somme des durées réelles ; aucun segment sans
+                        // source — sans durée, le compte seul).
+                        Container(
+                          padding: EdgeInsets.symmetric(
+                            horizontal: tokens.spaceSm,
+                            vertical: tokens.spaceXs / 2,
+                          ),
+                          decoration: BoxDecoration(
+                            color: tokens.bgGlass,
+                            borderRadius: BorderRadius.circular(999),
+                          ),
+                          child: Text(
+                            _headerMeta(songs),
+                            key: const Key('playlist-detail-count'),
+                            style: Theme.of(context).textTheme.bodyMedium
+                                ?.copyWith(color: tokens.textSecondary),
+                          ),
                         ),
                       ],
                     ),
@@ -414,12 +439,15 @@ class PlaylistDetailScreen extends ConsumerWidget {
                           // plateforme Windows).
                           minimumSize: const Size(44, 44),
                           visualDensity: VisualDensity.standard,
-                          backgroundColor: tokens.accentPrimary,
+                          // Variante `primary` Liner : fond clair, texte
+                          // noir — l'accent reste aux états, pas aux
+                          // actions de lecture (E-17).
+                          backgroundColor: tokens.btnPrimaryBg,
                           foregroundColor: tokens.btnPrimaryText,
                         ),
                         onPressed: () => notifier.playPlaylist(playlistId),
                         icon: const AppIcon(MingCuteIcons.playFill),
-                        label: const Text('Lire la playlist'),
+                        label: const Text('Tout lire'),
                       ),
                     ),
                   ],
@@ -433,7 +461,7 @@ class PlaylistDetailScreen extends ConsumerWidget {
                         // densité compacte + `shrinkWrap` sous Windows).
                         minimumSize: const Size(44, 44),
                         visualDensity: VisualDensity.standard,
-                        foregroundColor: tokens.accentPrimary,
+                        foregroundColor: tokens.textSecondary,
                         side: BorderSide(color: tokens.borderPrimary),
                       ),
                       onPressed: () => showAddFromPlayerSheet(
@@ -453,7 +481,7 @@ class PlaylistDetailScreen extends ConsumerWidget {
                         style: OutlinedButton.styleFrom(
                           minimumSize: const Size(44, 44),
                           visualDensity: VisualDensity.standard,
-                          foregroundColor: tokens.accentPrimary,
+                          foregroundColor: tokens.textSecondary,
                           side: BorderSide(color: tokens.borderPrimary),
                         ),
                         // Une seule file à la fois : pendant une file, la
