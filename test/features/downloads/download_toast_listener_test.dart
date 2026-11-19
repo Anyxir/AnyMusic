@@ -1,8 +1,9 @@
 // Tests de l'écouteur racine des notifications de téléchargement (refonte
-// 2026-10-20, plan T8 étape F) : [DownloadToastListener] monté **au-dessus**
-// du `MaterialApp` observe le contrôleur de téléchargements et affiche les
-// fins et échecs via `GlassToast.show` sur l'Overlay du `Navigator` servi
-// par [DownloadToastListener.navigatorKey].
+// 2026-10-20, plan T8 étape F ; refonte Liner E-19..E-21) :
+// [DownloadToastListener] observe le contrôleur de téléchargements et
+// EMET sur le [linerToastBusProvider] — c'est le [LinerToastPortal]
+// (viewport `top-44`, max 3, remplacement par id stable) qui rend les fins
+// et échecs. Plus de `GlassToast.show` ni d'entrée d'Overlay.
 //
 // Contrat (décisions 2026-10-20) :
 // - une toast de **succès** à la fin d'un téléchargement direct (diff
@@ -13,13 +14,13 @@
 //   morceau) ; chaque échec isolé garde sa toast ; l'annulation de la file
 //   (ou d'un téléchargement) ne toast JAMAIS ;
 // - JAMAIS de toast sur progression ou mise en file.
-// L'utilisateur est dans l'app : le contexte vient du `navigatorKey`, le
-// listener étant lui-même placé **au-dessus** du MaterialApp (aucun contexte
-// sous l'Overlay à sa disposition).
+// L'id de toast est stable : une nouvelle émission REMPLACE la précédente
+// (politique « une seule à la fois », portail Liner).
 import 'dart:async';
 
 import 'package:anymusic/core/errors/failures.dart';
 import 'package:anymusic/core/errors/result.dart';
+import 'package:anymusic/core/toast/liner_toast.dart';
 import 'package:anymusic/domain/models/song.dart';
 import 'package:anymusic/domain/repositories/download_repository.dart';
 import 'package:anymusic/features/downloads/downloads_controller.dart';
@@ -130,20 +131,20 @@ class ScriptedDownloadRepository implements DownloadRepository {
 
 void main() {
   Future<void> drainToasts(WidgetTester tester) async {
-    // Une toast dure 3 s puis se retire (reverse 500 ms) : laisser les
-    // timers finir pour ne rien masquer du test suivant.
+    // Une toast vit 3 s (minuteur du portail) : laisser les timers finir
+    // pour ne rien masquer du test suivant.
     await tester.pump(const Duration(seconds: 4));
     await tester.pumpAndSettle();
   }
 
-  /// Montage : wrap verre (même harnais que les écrans) + MaterialApp doté
-  /// du `navigatorKey` servi par le listener ; le listener est monté
-  /// **au-dessus**, comme à la racine (`main.dart`).
+  /// Montage : wrap verre (même harnais que les écrans) + MaterialApp ; le
+  /// listener émet sur le bus et le [LinerToastPortal] — monté comme dans
+  /// le `builder` de l'app — rend les toasts.
   Future<void> mount(
     WidgetTester tester, {
     required ProviderContainer container,
   }) async {
-    final navigatorKey = GlobalKey<NavigatorState>();
+    final bus = container.read(linerToastBusProvider);
     await tester.pumpWidget(
       LiquidGlassWidgets.wrap(
         theme: buildAnymusicGlassTheme(quality: GlassQuality.minimal),
@@ -151,9 +152,13 @@ void main() {
         child: UncontrolledProviderScope(
           container: container,
           child: DownloadToastListener(
-            navigatorKey: navigatorKey,
             child: MaterialApp(
-              navigatorKey: navigatorKey,
+              // Portail monté comme dans le `builder` de l'app (contexte
+              // sous Directionality/MediaQuery du MaterialApp).
+              builder: (context, child) => LinerToastPortal(
+                bus: bus,
+                child: child ?? const SizedBox.shrink(),
+              ),
               home: const Scaffold(body: Text('écran')),
             ),
           ),
@@ -188,6 +193,14 @@ void main() {
     repository.completeSong(kSongA.id);
     await tester.pumpAndSettle();
     expect(find.text('Téléchargement terminé.'), findsOneWidget);
+    // Portail Liner (E-21) : la carte sort du viewport `top-44`, pas du
+    // bas de l'écran comme l'ancienne toast du package.
+    expect(find.byType(LinerToastCard), findsOneWidget);
+    expect(
+      tester.getTopLeft(find.byType(LinerToastCard)).dy,
+      44,
+      reason: 'viewport E-21 : top-44',
+    );
     await drainToasts(tester);
   });
 
@@ -241,14 +254,14 @@ void main() {
     expect(find.text('Téléchargement terminé.'), findsOneWidget);
 
     // Échec du second pendant que la toast de succès vit encore : le
-    // listener la ferme (handle propriétaire) AVANT d'insérer la sienne —
-    // jamais deux entries du package sur l'Overlay à la même position.
+    // portail REMPLACE l'entrée au même id stable — jamais deux toasts
+    // empilées pour la feature.
     repository.failSong(kSongB.id);
     await tester.pumpAndSettle();
     expect(
       find.text('Téléchargement terminé.'),
       findsNothing,
-      reason: 'la toast remplacée est fermée par son propriétaire unique',
+      reason: 'la toast remplacée est retirée par le portail au même id',
     );
     expect(find.text('Échec du téléchargement.'), findsOneWidget);
     await drainToasts(tester);
