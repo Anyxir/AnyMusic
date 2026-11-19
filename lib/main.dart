@@ -306,7 +306,7 @@ Future<void> main() async {
           ? linerWindowOptions()
           : const WindowOptions(
               titleBarStyle: TitleBarStyle.hidden,
-              title: 'AnyMusic',
+              title: 'Liner',
               center: true,
             ),
       () => runApp(appTree()),
@@ -444,7 +444,7 @@ class _AnymusicAppState extends State<AnymusicApp> {
   @override
   Widget build(BuildContext context) {
     return MaterialApp.router(
-      title: 'AnyMusic',
+      title: 'Liner',
       debugShowCheckedModeBanner: false,
       theme: buildAnymusicTheme(AnymusicAppearance.standard),
       routerConfig: _router,

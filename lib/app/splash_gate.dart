@@ -121,7 +121,7 @@ class _SplashGateState extends State<SplashGate> {
               const AppLogo(size: AppLogo.sizeSplash),
               SizedBox(height: tokens.spaceMd),
               Text(
-                'AnyMusic',
+                'Liner',
                 // Police (Inter) et corps (`headlineMedium`) viennent du
                 // thème — la couleur seule passe par le jeton.
                 style: TextStyle(
