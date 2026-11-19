@@ -168,10 +168,11 @@ class AnymusicRouter {
   }
 }
 
-/// Helper pour les pages de haut niveau en mode bureau : transition axis-X + Hero.
+/// Helper pour les pages de haut niveau en mode bureau : page-enter Liner.
 /// - !desktop : MaterialPage (Android inchangé)
 /// - desktop && reduceMotion : CustomTransitionPage durée nulle
-/// - desktop : CustomTransitionPage 300 ms, easeOutCubic, slide from right.
+/// - desktop : `page-enter` du rapport §5/E-15 — opacité 200 ms ease-out
+///   (jamais le slide Material).
 @visibleForTesting
 Page<void> linerTopLevelPage({
   required bool desktop,
@@ -193,16 +194,13 @@ Page<void> linerTopLevelPage({
   return CustomTransitionPage<void>(
     key: ValueKey(pageKey),
     child: child,
-    transitionDuration: const Duration(milliseconds: 300),
+    transitionDuration: const Duration(milliseconds: 200),
     transitionsBuilder: (_, animation, secondaryAnimation, child) {
-      return SlideTransition(
-        position: animation.drive(
-          Tween<Offset>(begin: const Offset(1.0, 0.0), end: Offset.zero)
-              .chain(CurveTween(curve: Curves.easeOutCubic)),
-        ),
+      return FadeTransition(
+        opacity: CurvedAnimation(parent: animation, curve: Curves.easeOut),
         child: child,
       );
     },
-    reverseTransitionDuration: const Duration(milliseconds: 300),
+    reverseTransitionDuration: const Duration(milliseconds: 200),
   );
 }
