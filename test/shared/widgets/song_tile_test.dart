@@ -14,7 +14,6 @@ import 'package:anymusic/features/downloads/downloads_controller.dart';
 import 'package:anymusic/features/downloads/presentation/download_button.dart';
 import 'package:anymusic/shared/widgets/artist_links.dart';
 import 'package:anymusic/shared/widgets/song_cover.dart';
-import 'package:anymusic/shared/widgets/song_metadata_line.dart';
 import 'package:anymusic/shared/widgets/song_tile.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -122,7 +121,7 @@ void main() {
   });
 
   group('composition', () {
-    testWidgets('pochette 56 jeton, titre 1 ligne ellipsis autorisé', (
+    testWidgets('pochette 40 jeton (densité Liner), titre 1 ligne ellipsis', (
       t,
     ) async {
       await t.pumpWidget(harness(SongTile(song: kSong)));
@@ -130,33 +129,48 @@ void main() {
       expect(find.byType(SongCover), findsOneWidget);
       expect(
         t.getSize(find.byType(SongCover)).shortestSide,
-        tokensOfStandardTheme().size56,
+        tokensOfStandardTheme().size40,
+        reason: 'rangée dense Liner : vignette 40 px (E-16)',
       );
       final title = t.widget<Text>(find.text('Skyfall'));
       expect(title.maxLines, 1);
       // ellipsis AUTORISÉ uniquement sur le titre :
       expect(title.overflow, TextOverflow.ellipsis);
-      // métadonnées : la ligne commune (gérée par son propre test) :
-      expect(find.byType(SongMetadataLine), findsOneWidget);
+      // métadonnées : une seule ligne d'artistes (rangée Liner) :
+      expect(find.byType(ArtistLinks), findsOneWidget);
     });
 
-    testWidgets('trois lignes ordonnées : titre, artistes, album', (t) async {
+    testWidgets('deux lignes ordonnées : titre, artiste — pas de ligne album', (
+      t,
+    ) async {
       await t.pumpWidget(harness(SongTile(song: kSong)));
 
       final title = t.getTopLeft(find.text('Skyfall')).dy;
       final artists = find.byType(ArtistLinks);
-      final album = t.getTopLeft(find.text('21')).dy;
       expect(
         title,
         lessThan(t.getTopLeft(artists).dy),
         reason: 'titre d’abord',
       );
+      // Rangée Liner : une seule ligne de métadonnées sous le titre,
+      // l’album n’apparaît plus dans les listes.
       expect(
-        album,
-        greaterThanOrEqualTo(t.getBottomLeft(artists).dy),
-        reason: 'album SUR sa propre ligne, sous celle des artistes',
+        find.text('21'),
+        findsNothing,
+        reason: 'aucune ligne album dans la rangée (look Liner)',
       );
       expect(t.takeException(), isNull);
+    });
+
+    testWidgets('artiste en texte secondaire, jamais l’accent', (t) async {
+      await t.pumpWidget(harness(SongTile(song: kSong)));
+
+      final artist = t.widget<Text>(find.text('Adele'));
+      expect(
+        artist.style?.color,
+        tokensOfStandardTheme().textSecondary,
+        reason: 'artiste = texte secondaire (Liner), accent = actions seules',
+      );
     });
 
     testWidgets('durée affichée à droite, une seule fois', (t) async {

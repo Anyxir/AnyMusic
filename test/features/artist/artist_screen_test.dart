@@ -265,9 +265,10 @@ void main() {
       // téléchargement individuel.
       expect(find.byType(SongTile), findsNWidgets(2));
       expect(find.byType(DownloadButton), findsNWidgets(2));
-      // « Skyfall » est porté deux fois par la tuile du kit : titre + album
-      // (métadonnées) ; « Rolling in the Deep » (sans album) une seule fois.
-      expect(find.text('Skyfall'), findsNWidgets(2));
+      // « Skyfall » est porté une seule fois par la tuile du kit : le titre
+      // seul (rangée Liner, sans ligne album) ; « Rolling in the Deep »
+      // (sans album) une seule fois aussi.
+      expect(find.text('Skyfall'), findsOneWidget);
       expect(find.text('Rolling in the Deep'), findsOneWidget);
       expect(t.takeException(), isNull);
     },
@@ -564,9 +565,9 @@ void main() {
         await t.enterText(find.byKey(const Key('search-field')), 'adele');
         await t.pump(_debounce);
         await t.pumpAndSettle();
-        // « Skyfall » est porté deux fois par la tuile du kit : titre +
-        // album (métadonnées).
-        expect(find.text('Skyfall'), findsNWidgets(2));
+        // « Skyfall » est porté une seule fois par la tuile du kit : le
+        // titre seul (rangée Liner, sans ligne album).
+        expect(find.text('Skyfall'), findsOneWidget);
 
         // Le lien artiste pousse la VRAIE route (aucun stub).
         final link = find.byKey(const Key('artist-link-Adele'));
@@ -610,8 +611,8 @@ void main() {
             of: find.byType(SearchScreen),
             matching: find.text('Skyfall'),
           ),
-          findsNWidgets(2),
-          reason: "la branche d'origine a gardé ses résultats (titre + album)",
+          findsOneWidget,
+          reason: "la branche d'origine a gardé ses résultats (titre seul)",
         );
         expect(t.takeException(), isNull);
       },

@@ -171,8 +171,8 @@ void main() {
       final titleStyle = texts.last.style;
       expect(secondaryStyle, isNotNull);
       expect(titleStyle, isNotNull);
-      expect(secondaryStyle!.color, tokensOfStandardTheme().goldAccent);
-      expect(titleStyle!.color, tokensOfStandardTheme().goldAccent);
+      expect(secondaryStyle!.color, tokensOfStandardTheme().textSecondary);
+      expect(titleStyle!.color, tokensOfStandardTheme().textPrimary);
       expect(
         titleStyle.fontSize,
         isNot(secondaryStyle.fontSize),
