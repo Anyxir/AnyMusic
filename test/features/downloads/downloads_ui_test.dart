@@ -525,6 +525,31 @@ void main() {
       }
     });
 
+    testWidgets('pression : la suppression est enveloppée LinerPressScale', (
+      t,
+    ) async {
+      final repository = FakeDownloadRepository()..tracks = const [kTrack];
+      await t.pumpWidget(_harness(repository, const DownloadsScreen()));
+      final container = ProviderScope.containerOf(
+        t.element(find.byType(DownloadsScreen)),
+      );
+      await container.read(downloadsControllerProvider.notifier).load();
+      await t.pump();
+
+      final remove = find.byKey(const Key('downloads-remove'));
+      // `LinerPressScale` enveloppe l'`IconButton` : l'`AnimatedScale` est
+      // un ANCÊTRE de la cible (clé portée par le bouton).
+      final scale = t.widget<AnimatedScale>(
+        find.ancestor(of: remove, matching: find.byType(AnimatedScale)).first,
+      );
+      expect(
+        scale.scale,
+        1,
+        reason: 'repos : aucune compression (E-17 active:scale-0.96)',
+      );
+      expect(scale.duration, isNot(Duration.zero));
+    });
+
     testWidgets('échec de suppression : rendu en bandeau, jamais silencieux', (
       t,
     ) async {

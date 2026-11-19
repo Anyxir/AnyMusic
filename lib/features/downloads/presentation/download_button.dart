@@ -21,6 +21,7 @@ import 'package:anymusic/domain/models/song.dart';
 import 'package:anymusic/features/downloads/downloads_controller.dart';
 import 'package:anymusic/features/downloads/presentation/download_messages.dart';
 import 'package:anymusic/shared/icons/app_icon.dart';
+import 'package:anymusic/shared/widgets/liner_press_scale.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_mingcute/flutter_mingcute.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -99,18 +100,20 @@ class DownloadButton extends ConsumerWidget {
             Semantics(
               button: true,
               label: 'Supprimer le téléchargement de ${song.title}',
-              child: IconButton(
-                key: const Key('download-remove'),
-                tooltip: 'Supprimer le téléchargement',
-                style: IconButton.styleFrom(
-                  // Plancher ≥ 44 px sous Windows (densité compacte).
-                  minimumSize: Size.square(tokens.size44),
-                  visualDensity: VisualDensity.standard,
+              child: LinerPressScale(
+                child: IconButton(
+                  key: const Key('download-remove'),
+                  tooltip: 'Supprimer le téléchargement',
+                  style: IconButton.styleFrom(
+                    // Plancher ≥ 44 px sous Windows (densité compacte).
+                    minimumSize: Size.square(tokens.size44),
+                    visualDensity: VisualDensity.standard,
+                  ),
+                  onPressed: () => ref
+                      .read(downloadsControllerProvider.notifier)
+                      .removeDownload(song.id),
+                  icon: const AppIcon(MingCuteIcons.deleteLine),
                 ),
-                onPressed: () => ref
-                    .read(downloadsControllerProvider.notifier)
-                    .removeDownload(song.id),
-                icon: const AppIcon(MingCuteIcons.deleteLine),
               ),
             ),
           ],
@@ -198,17 +201,19 @@ class _DownloadingArea extends ConsumerWidget {
           key: const Key('download-cancel-semantics'),
           button: true,
           label: 'Annuler le téléchargement de ${song.title}',
-          child: IconButton(
-            key: const Key('download-cancel'),
-            tooltip: 'Annuler le téléchargement',
-            style: IconButton.styleFrom(
-              minimumSize: Size.square(tokens.size44),
-              visualDensity: VisualDensity.standard,
+          child: LinerPressScale(
+            child: IconButton(
+              key: const Key('download-cancel'),
+              tooltip: 'Annuler le téléchargement',
+              style: IconButton.styleFrom(
+                minimumSize: Size.square(tokens.size44),
+                visualDensity: VisualDensity.standard,
+              ),
+              onPressed: () => ref
+                  .read(downloadsControllerProvider.notifier)
+                  .cancelDownload(song.id),
+              icon: const AppIcon(MingCuteIcons.closeLine),
             ),
-            onPressed: () => ref
-                .read(downloadsControllerProvider.notifier)
-                .cancelDownload(song.id),
-            icon: const AppIcon(MingCuteIcons.closeLine),
           ),
         ),
       ],

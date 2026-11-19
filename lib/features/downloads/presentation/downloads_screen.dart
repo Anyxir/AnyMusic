@@ -24,6 +24,7 @@ import 'package:anymusic/domain/repositories/download_repository.dart';
 import 'package:anymusic/features/downloads/downloads_controller.dart';
 import 'package:anymusic/features/downloads/presentation/download_messages.dart';
 import 'package:anymusic/shared/widgets/failure_banner.dart';
+import 'package:anymusic/shared/widgets/liner_press_scale.dart';
 import 'package:anymusic/shared/widgets/song_tile.dart';
 import 'package:anymusic/shared/widgets/state_view.dart';
 import 'package:flutter/material.dart';
@@ -232,19 +233,21 @@ class _DownloadedTrackTile extends ConsumerWidget {
                   Semantics(
                     button: true,
                     label: 'Supprimer le téléchargement de ${track.title}',
-                    child: IconButton(
-                      key: const Key('downloads-remove'),
-                      tooltip: 'Supprimer le téléchargement',
-                      style: IconButton.styleFrom(
-                        // Plancher de cible ≥ 44 px sous Windows (densité
-                        // compacte).
-                        minimumSize: const Size(44, 44),
-                        visualDensity: VisualDensity.standard,
+                    child: LinerPressScale(
+                      child: IconButton(
+                        key: const Key('downloads-remove'),
+                        tooltip: 'Supprimer le téléchargement',
+                        style: IconButton.styleFrom(
+                          // Plancher de cible ≥ 44 px sous Windows (densité
+                          // compacte).
+                          minimumSize: const Size(44, 44),
+                          visualDensity: VisualDensity.standard,
+                        ),
+                        onPressed: () => ref
+                            .read(downloadsControllerProvider.notifier)
+                            .removeDownload(track.id),
+                        icon: const AppIcon(MingCuteIcons.deleteLine),
                       ),
-                      onPressed: () => ref
-                          .read(downloadsControllerProvider.notifier)
-                          .removeDownload(track.id),
-                      icon: const AppIcon(MingCuteIcons.deleteLine),
                     ),
                   ),
                 ],
@@ -293,19 +296,21 @@ class _QueueIndicator extends ConsumerWidget {
           key: const Key('downloads-queue-cancel-semantics'),
           button: true,
           label: 'Annuler la file de téléchargement',
-          child: IconButton(
-            key: const Key('downloads-queue-cancel'),
-            tooltip: 'Annuler la file de téléchargement',
-            style: IconButton.styleFrom(
-              // Plancher de cible ≥ 44 px sous Windows (densité compacte).
-              minimumSize: const Size(44, 44),
-              visualDensity: VisualDensity.standard,
-            ),
-            onPressed: () =>
-                ref.read(downloadsControllerProvider.notifier).cancelQueue(),
-            icon: AppIcon(
-              MingCuteIcons.closeCircleLine,
-              color: tokens.errorColor,
+          child: LinerPressScale(
+            child: IconButton(
+              key: const Key('downloads-queue-cancel'),
+              tooltip: 'Annuler la file de téléchargement',
+              style: IconButton.styleFrom(
+                // Plancher de cible ≥ 44 px sous Windows (densité compacte).
+                minimumSize: const Size(44, 44),
+                visualDensity: VisualDensity.standard,
+              ),
+              onPressed: () =>
+                  ref.read(downloadsControllerProvider.notifier).cancelQueue(),
+              icon: AppIcon(
+                MingCuteIcons.closeCircleLine,
+                color: tokens.errorColor,
+              ),
             ),
           ),
         ),
