@@ -77,7 +77,7 @@ class FlutterWindow : public Win32Window {
   void UpdateThumbNowPlaying(const std::string& title,
                              const std::string& artist, bool playing);
 
-  // Retire le morceau : titre revient à « AnyMusic », icône play.
+  // Retire le morceau : titre revient à « Liner », icône play.
   void ClearThumbNowPlaying();
 };
 

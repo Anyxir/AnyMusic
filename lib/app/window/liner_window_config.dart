@@ -34,7 +34,7 @@ WindowOptions linerWindowOptions() => const WindowOptions(
   minimumSize: linerWindowMinimumSize,
   center: true,
   titleBarStyle: TitleBarStyle.hidden,
-  title: 'AnyMusic',
+  title: 'Liner',
   backgroundColor: Color(0xFF000000),
 );
 

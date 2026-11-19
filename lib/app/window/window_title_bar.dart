@@ -68,7 +68,7 @@ class WindowTitleBar extends ConsumerWidget {
             Expanded(
               child: Semantics(
                 container: true,
-                label: 'Fenêtre AnyMusic',
+                label: 'Fenêtre Liner',
                 hint: 'Glisser pour déplacer, double-appui pour agrandir',
                 sortKey: const OrdinalSortKey(0),
                 child: GestureDetector(
@@ -78,7 +78,7 @@ class WindowTitleBar extends ConsumerWidget {
                   child: Padding(
                     padding: EdgeInsets.only(left: tokens.spaceMd),
                     child: Text(
-                      'AnyMusic',
+                      'Liner',
                       style: textTheme.titleSmall?.copyWith(
                         color: tokens.textPrimary,
                       ),

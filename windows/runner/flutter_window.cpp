@@ -361,7 +361,7 @@ void FlutterWindow::UpdateThumbNowPlaying(const std::string& title,
   EnsureThumbBar();
 
   // Titre de la fenêtre = « Titre - Artiste » (comme Spotify).
-  std::string window_title = "AnyMusic";
+  std::string window_title = "Liner";
   if (!title.empty()) {
     window_title = artist.empty() ? title : title + " - " + artist;
   }
@@ -390,10 +390,10 @@ void FlutterWindow::UpdateThumbNowPlaying(const std::string& title,
   }
 }
 
-// Retire le morceau : titre revient à « AnyMusic », icône play.
+// Retire le morceau : titre revient à « Liner », icône play.
 void FlutterWindow::ClearThumbNowPlaying() {
   HWND hwnd = GetHandle();
-  if (hwnd) ::SetWindowTextW(hwnd, L"AnyMusic");
+  if (hwnd) ::SetWindowTextW(hwnd, L"Liner");
 
   if (taskbar_list_ && hwnd && icon_play_) {
     THUMBBUTTON button = {};
