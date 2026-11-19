@@ -43,6 +43,7 @@ import 'package:anymusic/shared/formats/clock_format.dart';
 import 'package:anymusic/shared/icons/app_icon.dart';
 import 'package:anymusic/shared/icons/control_icons.dart';
 import 'package:anymusic/shared/widgets/icon_control_button.dart';
+import 'package:anymusic/shared/widgets/liner_press_scale.dart';
 import 'package:anymusic/shared/widgets/song_cover.dart';
 // `hide RepeatMode` : le seul `RepeatMode` utile ici est celui du domaine
 // (celui de Flutter concerne `RepeatingAnimationBuilder`) — même convention
@@ -192,6 +193,8 @@ class _MiniPlayerBar extends ConsumerWidget {
                               final router = GoRouter.maybeOf(context);
                               if (router != null) router.pushNamed('player');
                             },
+                            // Survoll E-16 : `hover:bg-border-alpha-14`.
+                            hoverColor: tokens.borderWhiteAlpha14,
                             child: Row(
                               children: [
                                 _Cover(song: song),
@@ -653,24 +656,28 @@ class _PlayPauseButton extends StatelessWidget {
       container: true,
       button: true,
       label: playing ? 'Mettre en pause' : 'Lire',
-      child: IconButton(
-        key: const Key('mini-player-play-toggle'),
-        onPressed: enabled ? onPressed : null,
-        iconSize: 28,
-        color: tokens.accentPrimary,
-        style:
-            IconButton.styleFrom(
-              minimumSize: const Size(_controlSide, _controlSide),
-            ).copyWith(
-              // Désactivé = secondaire lisible (spec retours P4), idem partagé —
-              // résolution complète pour ne jamais écraser l'or déclaré.
-              foregroundColor: WidgetStateProperty.resolveWith(
-                (states) => states.contains(WidgetState.disabled)
-                    ? tokens.textSecondary
-                    : tokens.accentPrimary,
+      child: LinerPressScale(
+        tokens: tokens,
+        enabled: enabled,
+        child: IconButton(
+          key: const Key('mini-player-play-toggle'),
+          onPressed: enabled ? onPressed : null,
+          iconSize: 28,
+          color: tokens.accentPrimary,
+          style:
+              IconButton.styleFrom(
+                minimumSize: const Size(_controlSide, _controlSide),
+              ).copyWith(
+                // Désactivé = secondaire lisible (spec retours P4), idem partagé —
+                // résolution complète pour ne jamais écraser l'or déclaré.
+                foregroundColor: WidgetStateProperty.resolveWith(
+                  (states) => states.contains(WidgetState.disabled)
+                      ? tokens.textSecondary
+                      : tokens.accentPrimary,
+                ),
               ),
-            ),
-        icon: AppIcon(playing ? ControlIcons.pause : ControlIcons.play),
+          icon: AppIcon(playing ? ControlIcons.pause : ControlIcons.play),
+        ),
       ),
     );
   }
