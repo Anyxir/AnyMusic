@@ -43,6 +43,7 @@ import 'package:anymusic/shared/icons/app_icon.dart';
 import 'package:anymusic/app/liner_background_source.dart';
 import 'package:anymusic/shared/widgets/app_logo.dart';
 import 'package:anymusic/shared/widgets/liner_page_background.dart';
+import 'package:anymusic/shared/widgets/liner_press_scale.dart';
 import 'package:anymusic/shared/widgets/song_tile.dart';
 import 'package:anymusic/shared/widgets/state_view.dart';
 import 'package:flutter/material.dart';
@@ -95,12 +96,14 @@ class ArtistScreen extends ConsumerWidget {
         appBar: GlassAppBar(
           leading: Material(
             type: MaterialType.transparency,
-            child: IconButton(
-              key: const Key('artist-back'),
-              tooltip: 'Retour',
-              style: _iconButtonTargetStyle,
-              onPressed: () => _back(context),
-              icon: const AppIcon(MingCuteIcons.arrowLeftLine),
+            child: LinerPressScale(
+              child: IconButton(
+                key: const Key('artist-back'),
+                tooltip: 'Retour',
+                style: _iconButtonTargetStyle,
+                onPressed: () => _back(context),
+                icon: const AppIcon(MingCuteIcons.arrowLeftLine),
+              ),
             ),
           ),
           // La barre reste discrète : titre = nom de l'artiste uniquement
@@ -225,7 +228,8 @@ class _Body extends ConsumerWidget {
     final queue = ref.watch(
       downloadsControllerProvider.select((state) => state.queue),
     );
-    final isLiked = ref.watch(likedArtistsControllerProvider)
+    final isLiked = ref
+        .watch(likedArtistsControllerProvider)
         .any((a) => a.id == detail.id);
 
     return CustomScrollView(
@@ -290,7 +294,8 @@ class _Body extends ConsumerWidget {
                       foregroundColor: tokens.btnPrimaryText,
                     ),
                     onPressed: () => unawaited(
-                      ref.read(playerControllerProvider.notifier)
+                      ref
+                          .read(playerControllerProvider.notifier)
                           .setQueue(songs),
                     ),
                     icon: const AppIcon(MingCuteIcons.playFill),
@@ -305,10 +310,13 @@ class _Body extends ConsumerWidget {
                       side: BorderSide(color: tokens.borderPrimary),
                     ),
                     onPressed: () {
-                      final shuffled = List<Song>.from(songs)..shuffle(math.Random());
-                      ref.read(playerControllerProvider.notifier)
+                      final shuffled = List<Song>.from(songs)
+                        ..shuffle(math.Random());
+                      ref
+                          .read(playerControllerProvider.notifier)
                           .setShuffle(true);
-                      ref.read(playerControllerProvider.notifier)
+                      ref
+                          .read(playerControllerProvider.notifier)
                           .setQueue(shuffled);
                     },
                     icon: const AppIcon(MingCuteIcons.shuffleLine),
@@ -322,37 +330,39 @@ class _Body extends ConsumerWidget {
                       foregroundColor: tokens.accentPrimary,
                       side: BorderSide(color: tokens.borderPrimary),
                     ),
-                    onPressed: () => showAddSongsToPlaylistSheet(
-                      context,
-                      songs: songs,
-                    ),
+                    onPressed: () =>
+                        showAddSongsToPlaylistSheet(context, songs: songs),
                     icon: const AppIcon(MingCuteIcons.addLine),
                     label: const Text('Ajouter'),
                   ),
-                  IconButton(
-                    key: const Key('artist-like'),
-                    style: IconButton.styleFrom(
-                      minimumSize: const Size(44, 44),
-                      visualDensity: VisualDensity.standard,
+                  LinerPressScale(
+                    child: IconButton(
+                      key: const Key('artist-like'),
+                      style: IconButton.styleFrom(
+                        minimumSize: const Size(44, 44),
+                        visualDensity: VisualDensity.standard,
+                      ),
+                      onPressed: () => ref
+                          .read(likedArtistsControllerProvider.notifier)
+                          .toggle(
+                            LikedArtist(
+                              id: detail.id,
+                              name: detail.name,
+                              imageUrl: detail.imageUrl,
+                            ),
+                          ),
+                      icon: AppIcon(
+                        isLiked
+                            ? MingCuteIcons.heartFill
+                            : MingCuteIcons.heartLine,
+                        color: isLiked
+                            ? tokens.accentPrimary
+                            : tokens.textSecondary,
+                      ),
+                      tooltip: isLiked
+                          ? 'Retirer des artistes aimés'
+                          : 'Ajouter aux artistes aimés',
                     ),
-                    onPressed: () => ref
-                        .read(likedArtistsControllerProvider.notifier)
-                        .toggle(LikedArtist(
-                          id: detail.id,
-                          name: detail.name,
-                          imageUrl: detail.imageUrl,
-                        )),
-                    icon: AppIcon(
-                      isLiked
-                          ? MingCuteIcons.heartFill
-                          : MingCuteIcons.heartLine,
-                      color: isLiked
-                          ? tokens.accentPrimary
-                          : tokens.textSecondary,
-                    ),
-                    tooltip: isLiked
-                        ? 'Retirer des artistes aimés'
-                        : 'Ajouter aux artistes aimés',
                   ),
                 ],
               ),
@@ -499,15 +509,17 @@ class _QueueIndicator extends ConsumerWidget {
           key: const Key('artist-queue-cancel-semantics'),
           button: true,
           label: 'Annuler la file de téléchargement des morceaux',
-          child: IconButton(
-            key: const Key('artist-queue-cancel'),
-            tooltip: 'Annuler la file de téléchargement',
-            style: _iconButtonTargetStyle,
-            onPressed: () =>
-                ref.read(downloadsControllerProvider.notifier).cancelQueue(),
-            icon: AppIcon(
-              MingCuteIcons.closeCircleLine,
-              color: tokens.accentWarning,
+          child: LinerPressScale(
+            child: IconButton(
+              key: const Key('artist-queue-cancel'),
+              tooltip: 'Annuler la file de téléchargement',
+              style: _iconButtonTargetStyle,
+              onPressed: () =>
+                  ref.read(downloadsControllerProvider.notifier).cancelQueue(),
+              icon: AppIcon(
+                MingCuteIcons.closeCircleLine,
+                color: tokens.accentWarning,
+              ),
             ),
           ),
         ),
