@@ -91,3 +91,10 @@ const double linerTooltipAutoFlipThreshold = 38;
 
 /// Durée de sortie du tooltip (140 ms).
 const Duration linerTooltipExit = Duration(milliseconds: 140);
+
+/// Délai anti-flash du squelette (400 ms, rapport E-16) : le skeleton n'est
+/// monté qu'au-delà, un chargement rapide ne fait jamais clignoter l'écran.
+const Duration linerSkeletonAntiFlash = Duration(milliseconds: 400);
+
+/// Période du `animate-pulse` des squelettes (1500 ms, rapport E-28).
+const Duration linerSkeletonPulse = Duration(milliseconds: 1500);
