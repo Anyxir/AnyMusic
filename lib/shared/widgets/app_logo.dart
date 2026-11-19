@@ -75,7 +75,7 @@ class AppLogo extends StatelessWidget {
         widthFactor: 1,
         heightFactor: 1,
         child: Semantics(
-          label: 'AnyMusic',
+          label: 'Liner',
           child: Image.asset(
             asset ?? assetName,
             width: size,

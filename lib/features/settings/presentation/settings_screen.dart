@@ -823,7 +823,7 @@ class _AboutPanel extends StatelessWidget {
           const AppLogo(size: AppLogo.sizeTile),
           SizedBox(height: tokens.spaceSm),
           Text(
-            'AnyMusic : bibliothèque et lecteur hors-ligne. Vos fichiers, vos '
+            'Liner : bibliothèque et lecteur hors-ligne. Vos fichiers, vos '
             'playlists, votre stockage privé.',
             style: textTheme.bodyMedium?.copyWith(color: tokens.textPrimary),
           ),
