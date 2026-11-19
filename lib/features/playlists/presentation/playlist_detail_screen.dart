@@ -54,6 +54,7 @@ import 'package:anymusic/app/liner_background_source.dart';
 import 'package:anymusic/shared/icons/app_icon.dart';
 import 'package:anymusic/shared/icons/control_icons.dart';
 import 'package:anymusic/shared/widgets/liner_page_background.dart';
+import 'package:anymusic/shared/widgets/liner_press_scale.dart';
 import 'package:anymusic/shared/widgets/song_tile.dart';
 import 'package:anymusic/shared/widgets/state_view.dart';
 import 'package:flutter/material.dart';
@@ -74,10 +75,7 @@ final ButtonStyle _iconButtonTargetStyle = IconButton.styleFrom(
 
 /// Nom de playlist éditable au double-clic : Entrée valide, Échap annule.
 class _EditablePlaylistName extends StatefulWidget {
-  const _EditablePlaylistName({
-    required this.playlist,
-    required this.onRename,
-  });
+  const _EditablePlaylistName({required this.playlist, required this.onRename});
 
   final Playlist playlist;
   final Future<void> Function(String name) onRename;
@@ -211,12 +209,14 @@ class PlaylistDetailScreen extends ConsumerWidget {
           // composant en verre du package dans la barre.
           leading: Material(
             type: MaterialType.transparency,
-            child: IconButton(
-              key: const Key('playlist-detail-back'),
-              tooltip: 'Retour à la liste des playlists',
-              style: _iconButtonTargetStyle,
-              onPressed: () => _back(context),
-              icon: const AppIcon(MingCuteIcons.arrowLeftLine),
+            child: LinerPressScale(
+              child: IconButton(
+                key: const Key('playlist-detail-back'),
+                tooltip: 'Retour à la liste des playlists',
+                style: _iconButtonTargetStyle,
+                onPressed: () => _back(context),
+                icon: const AppIcon(MingCuteIcons.arrowLeftLine),
+              ),
             ),
           ),
           title: Text(playlist?.name ?? 'Playlist'),
@@ -227,14 +227,16 @@ class PlaylistDetailScreen extends ConsumerWidget {
                 label: 'Renommer la playlist ${playlist.name}',
                 child: Material(
                   type: MaterialType.transparency,
-                  child: IconButton(
-                    key: const Key('playlist-detail-rename'),
-                    tooltip: 'Renommer la playlist',
-                    style: _iconButtonTargetStyle,
-                    onPressed: () => _rename(context, ref, playlist),
-                    icon: AppIcon(
-                      MingCuteIcons.pencilLine,
-                      color: tokens.textSecondary,
+                  child: LinerPressScale(
+                    child: IconButton(
+                      key: const Key('playlist-detail-rename'),
+                      tooltip: 'Renommer la playlist',
+                      style: _iconButtonTargetStyle,
+                      onPressed: () => _rename(context, ref, playlist),
+                      icon: AppIcon(
+                        MingCuteIcons.pencilLine,
+                        color: tokens.textSecondary,
+                      ),
                     ),
                   ),
                 ),
@@ -244,14 +246,16 @@ class PlaylistDetailScreen extends ConsumerWidget {
                 label: 'Supprimer la playlist ${playlist.name}',
                 child: Material(
                   type: MaterialType.transparency,
-                  child: IconButton(
-                    key: const Key('playlist-detail-delete'),
-                    tooltip: 'Supprimer la playlist',
-                    style: _iconButtonTargetStyle,
-                    onPressed: () => _delete(context, ref, playlist.name),
-                    icon: AppIcon(
-                      MingCuteIcons.deleteLine,
-                      color: tokens.accentWarning,
+                  child: LinerPressScale(
+                    child: IconButton(
+                      key: const Key('playlist-detail-delete'),
+                      tooltip: 'Supprimer la playlist',
+                      style: _iconButtonTargetStyle,
+                      onPressed: () => _delete(context, ref, playlist.name),
+                      icon: AppIcon(
+                        MingCuteIcons.deleteLine,
+                        color: tokens.accentWarning,
+                      ),
                     ),
                   ),
                 ),
@@ -594,15 +598,17 @@ class _QueueIndicator extends ConsumerWidget {
           key: const Key('playlist-queue-cancel-semantics'),
           button: true,
           label: 'Annuler la file de téléchargement de la playlist',
-          child: IconButton(
-            key: const Key('playlist-queue-cancel'),
-            tooltip: 'Annuler la file de téléchargement',
-            style: _iconButtonTargetStyle,
-            onPressed: () =>
-                ref.read(downloadsControllerProvider.notifier).cancelQueue(),
-            icon: AppIcon(
-              MingCuteIcons.closeCircleLine,
-              color: tokens.accentWarning,
+          child: LinerPressScale(
+            child: IconButton(
+              key: const Key('playlist-queue-cancel'),
+              tooltip: 'Annuler la file de téléchargement',
+              style: _iconButtonTargetStyle,
+              onPressed: () =>
+                  ref.read(downloadsControllerProvider.notifier).cancelQueue(),
+              icon: AppIcon(
+                MingCuteIcons.closeCircleLine,
+                color: tokens.accentWarning,
+              ),
             ),
           ),
         ),
@@ -683,11 +689,13 @@ class PlaylistSongTile extends ConsumerWidget {
       key: const Key('song-remove'),
       button: true,
       label: 'Retirer ${song.title}',
-      child: IconButton(
-        tooltip: 'Retirer de la playlist',
-        style: _iconButtonTargetStyle,
-        onPressed: () => notifier.removeSong(playlistId, song.id),
-        icon: AppIcon(MingCuteIcons.closeLine, color: tokens.accentWarning),
+      child: LinerPressScale(
+        child: IconButton(
+          tooltip: 'Retirer de la playlist',
+          style: _iconButtonTargetStyle,
+          onPressed: () => notifier.removeSong(playlistId, song.id),
+          icon: AppIcon(MingCuteIcons.closeLine, color: tokens.accentWarning),
+        ),
       ),
     );
 
