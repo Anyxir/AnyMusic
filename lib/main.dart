@@ -14,6 +14,7 @@ import 'package:anymusic/shared/widgets/liner_page_background.dart';
 import 'package:anymusic/app/window/liner_window_config.dart';
 import 'package:anymusic/app/window/window_ops.dart';
 import 'package:anymusic/app/window/window_title_bar.dart';
+import 'package:anymusic/core/toast/liner_toast.dart';
 import 'package:anymusic/core/theme/anymusic_theme.dart';
 import 'package:anymusic/data/audio/media_kit_playback_engine.dart';
 import 'package:anymusic/data/local/app_database.dart';
@@ -271,11 +272,9 @@ Future<void> main() async {
     child: UncontrolledProviderScope(
       container: container,
       child: AutoDownloadListener(
-        // Toasts de téléchargement (refonte T8) : le listener vit au-dessus
-        // du MaterialApp et sert ses toasts par l'Overlay du Navigator
-        // racine — une seule clé, créée une fois pour toute la vie de l'app.
+        // Toasts de téléchargement (refonte T8) : le listener émet sur le
+        // bus Liner, le portail rend dans le builder du MaterialApp.
         child: DownloadToastListener(
-          navigatorKey: navigatorKey,
           child: SyncInitializer(
             child: MediaSessionListener(
               child: TaskbarListener(
@@ -414,9 +413,8 @@ class AnymusicApp extends StatefulWidget {
   /// Splash in-app au premier démarrage — production seulement.
   final bool showSplash;
 
-  /// Clé du `Navigator` racine, partagée avec ses serveurs racine (toasts
-  /// de téléchargement). Nulle en test — alors aucune toast racine n'est
-  /// affichée, et le `Navigator` reste le sien.
+  /// Clé du `Navigator` racine, servie au routeur (deep links, pile).
+  /// Nulle en test — alors le `Navigator` reste le sien.
   final GlobalKey<NavigatorState>? navigatorKey;
 
   /// Barre de titre Windows au-dessus du routeur (retour 2026-10-25, P6).
@@ -469,21 +467,29 @@ class _AnymusicAppState extends State<AnymusicApp> {
                 type: MaterialType.transparency,
                 child: widget.showSplash ? SplashGate(child: child!) : child,
               );
-        return Stack(
-          children: [
-            Positioned.fill(child: _RootLinerBackground(router: _router)),
-            Positioned.fill(child: routedTree),
-            // Chrome de fenêtre Liner en superposition : les contrôles
-            // (réduire / agrandir ↔ restaurer / fermer) font partie de la
-            // fenêtre, pas de la coquille — ils doivent survivre aux routes
-            // de haut niveau qui démontent `LinerDesktopShell` (la barre
-            // disparaissait en ouvrant un détail, bug 2026-11-18).
-            const Positioned(
-              top: linerWindowPillTop,
-              right: linerWindowPillRight,
-              child: LinerFloatingWindowControls(),
+        return Consumer(
+          // Portail des toasts Liner (E-19..E-21) : viewport `top-44`,
+          // max 3, remplacement par id stable — au-dessus du contenu routé
+          // et du chrome de fenêtre.
+          builder: (context, ref, _) => LinerToastPortal(
+            bus: ref.watch(linerToastBusProvider),
+            child: Stack(
+              children: [
+                Positioned.fill(child: _RootLinerBackground(router: _router)),
+                Positioned.fill(child: routedTree),
+                // Chrome de fenêtre Liner en superposition : les contrôles
+                // (réduire / agrandir ↔ restaurer / fermer) font partie de la
+                // fenêtre, pas de la coquille — ils doivent survivre aux routes
+                // de haut niveau qui démontent `LinerDesktopShell` (la barre
+                // disparaissait en ouvrant un détail, bug 2026-11-18).
+                const Positioned(
+                  top: linerWindowPillTop,
+                  right: linerWindowPillRight,
+                  child: LinerFloatingWindowControls(),
+                ),
+              ],
             ),
-          ],
+          ),
         );
       },
     );
@@ -535,27 +541,36 @@ class _RootLinerBackground extends ConsumerWidget {
 
 /// Provider qui expose la localisation courante du router sans déclencher
 /// de rebuild pendant la phase de build.
-final _goRouterLocationProvider = Provider.family<String, GoRouter>((ref, router) {
+final _goRouterLocationProvider = Provider.family<String, GoRouter>((
+  ref,
+  router,
+) {
   // On écoute les changements de route via le stream du router
   final asyncLocation = ref.watch(_goRouterLocationStreamProvider(router));
-  return asyncLocation.value ?? router.routerDelegate.currentConfiguration.uri.toString();
+  return asyncLocation.value ??
+      router.routerDelegate.currentConfiguration.uri.toString();
 });
 
 /// Stream provider qui émet la localisation à chaque changement de route.
-final _goRouterLocationStreamProvider = StreamProvider.family<String, GoRouter>((ref, router) {
-  final controller = StreamController<String>.broadcast();
-  // GoRouterDelegate extends ChangeNotifier, on peut l'écouter directement
-  void listener() {
-    if (!controller.isClosed) {
-      controller.add(router.routerDelegate.currentConfiguration.uri.toString());
+final _goRouterLocationStreamProvider = StreamProvider.family<String, GoRouter>(
+  (ref, router) {
+    final controller = StreamController<String>.broadcast();
+    // GoRouterDelegate extends ChangeNotifier, on peut l'écouter directement
+    void listener() {
+      if (!controller.isClosed) {
+        controller.add(
+          router.routerDelegate.currentConfiguration.uri.toString(),
+        );
+      }
     }
-  }
-  router.routerDelegate.addListener(listener);
-  ref.onDispose(() {
-    router.routerDelegate.removeListener(listener);
-    controller.close();
-  });
-  // Émission initiale
-  controller.add(router.routerDelegate.currentConfiguration.uri.toString());
-  return controller.stream;
-});
+
+    router.routerDelegate.addListener(listener);
+    ref.onDispose(() {
+      router.routerDelegate.removeListener(listener);
+      controller.close();
+    });
+    // Émission initiale
+    controller.add(router.routerDelegate.currentConfiguration.uri.toString());
+    return controller.stream;
+  },
+);
