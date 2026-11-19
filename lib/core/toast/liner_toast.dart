@@ -1,6 +1,19 @@
-﻿import 'dart:async';
+import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+/// Bus des toasts Liner : une instance pour toute la vie de l'app — le
+/// [LinerToastPortal] l'écoute, les émetteurs (écouteur de téléchargement,
+/// patterns offline/undo du rapport §6.3) publient dessus. Découplage
+/// identique aux CustomEvents `liner:toast` de Liner (E-19).
+final Provider<LinerToastBus> linerToastBusProvider = Provider<LinerToastBus>((
+  ref,
+) {
+  final bus = LinerToastBus();
+  ref.onDispose(bus.close);
+  return bus;
+});
 
 enum LinerToastVariant { success, checkmark, loader, loading, error, info }
 
