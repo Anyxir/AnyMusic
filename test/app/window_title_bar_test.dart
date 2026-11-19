@@ -141,6 +141,15 @@ void main() {
           contains(entry.value),
           reason: 'libellé explicite pour ${entry.key}, jamais une icône nue',
         );
+        // E-13 : `active:scale-95` sur les contrôles de fenêtre.
+        final scale = t.widget<AnimatedScale>(
+          find.descendant(of: target, matching: find.byType(AnimatedScale)),
+        );
+        expect(
+          scale.scale,
+          1,
+          reason: 'repos : aucune compression pour ${entry.key}',
+        );
       }
       expect(
         find.byKey(const Key('window-restore')),

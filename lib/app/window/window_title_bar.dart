@@ -33,6 +33,7 @@ import 'dart:async';
 import 'package:anymusic/app/window/window_ops.dart';
 import 'package:anymusic/core/theme/app_tokens.dart';
 import 'package:anymusic/shared/icons/control_icons.dart';
+import 'package:anymusic/shared/widgets/liner_press_scale.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -172,44 +173,48 @@ Widget _windowButton({
     button: true,
     label: label,
     sortKey: OrdinalSortKey(sortIndex),
-    child: IconButton(
-      // `styleFrom` prend des couleurs simples : les états (survol) se
-      // déclinent en `copyWith` de propriétés — même couple que le T3.
-      style:
-          IconButton.styleFrom(
-            // Cible 44 EXACTE : Material 3 impose `fixedSize` 48×48 et le
-            // tap target « padded » (_InputPadding) re-gonfle à 48 — sans
-            // `shrinkWrap`, la barre ferait 48 de haut au lieu du jeton
-            // `size44` (mesure du dépôt : il faut les trois).
-            fixedSize: const Size(44, 44),
-            minimumSize: const Size(44, 44),
-            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-            visualDensity: VisualDensity.standard,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(tokens.radiusSm),
+    child: LinerPressScale(
+      // E-13 : contrôles de fenêtre `active:scale-95`.
+      scale: 0.95,
+      child: IconButton(
+        // `styleFrom` prend des couleurs simples : les états (survol) se
+        // déclinent en `copyWith` de propriétés — même couple que le T3.
+        style:
+            IconButton.styleFrom(
+              // Cible 44 EXACTE : Material 3 impose `fixedSize` 48×48 et le
+              // tap target « padded » (_InputPadding) re-gonfle à 48 — sans
+              // `shrinkWrap`, la barre ferait 48 de haut au lieu du jeton
+              // `size44` (mesure du dépôt : il faut les trois).
+              fixedSize: const Size(44, 44),
+              minimumSize: const Size(44, 44),
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              visualDensity: VisualDensity.standard,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(tokens.radiusSm),
+              ),
+            ).copyWith(
+              foregroundColor: WidgetStateProperty.resolveWith<Color?>(
+                (states) => !states.contains(WidgetState.hovered)
+                    ? tokens.textSecondary
+                    : danger
+                    ? tokens.textPrimary
+                    : tokens.backgroundDeep,
+              ),
+              backgroundColor: WidgetStateProperty.resolveWith<Color?>(
+                (states) => !states.contains(WidgetState.hovered)
+                    ? null
+                    : danger
+                    ? tokens.errorColor
+                    : tokens.goldAccent,
+              ),
             ),
-          ).copyWith(
-            foregroundColor: WidgetStateProperty.resolveWith<Color?>(
-              (states) => !states.contains(WidgetState.hovered)
-                  ? tokens.textSecondary
-                  : danger
-                  ? tokens.textPrimary
-                  : tokens.backgroundDeep,
-            ),
-            backgroundColor: WidgetStateProperty.resolveWith<Color?>(
-              (states) => !states.contains(WidgetState.hovered)
-                  ? null
-                  : danger
-                  ? tokens.errorColor
-                  : tokens.goldAccent,
-            ),
-          ),
-      onPressed: onPressed,
-      // Pas de `color:` explicite : la couleur suit le style du bouton
-      // (survol inclus) par l'IconTheme, là où `SFIcon` la lit. Taille =
-      // jeton `iconAction` (20 px), pas la valeur par défaut 24 (trop
-      // grosse dans une barre de 44, retour 2026-10-26).
-      icon: SFIcon(icon, fontSize: tokens.iconAction),
+        onPressed: onPressed,
+        // Pas de `color:` explicite : la couleur suit le style du bouton
+        // (survol inclus) par l'IconTheme, là où `SFIcon` la lit. Taille =
+        // jeton `iconAction` (20 px), pas la valeur par défaut 24 (trop
+        // grosse dans une barre de 44, retour 2026-10-26).
+        icon: SFIcon(icon, fontSize: tokens.iconAction),
+      ),
     ),
   );
 }
