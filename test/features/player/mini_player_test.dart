@@ -17,6 +17,7 @@ import 'package:anymusic/features/player/player_controller.dart';
 import 'package:anymusic/features/player/presentation/mini_player.dart';
 import 'package:anymusic/features/player/presentation/player_screen.dart';
 import 'package:anymusic/shared/icons/control_icons.dart';
+import 'package:anymusic/shared/widgets/icon_control_button.dart';
 import 'package:flutter/foundation.dart';
 // `hide RepeatMode` : le domaine porte le seul `RepeatMode` utile ici (celui
 // de Flutter concerne `RepeatingAnimationBuilder`, jamais monté dans ces
@@ -903,6 +904,52 @@ void main() {
         iconButton.style?.foregroundColor?.resolve(disabled),
         tokens.textSecondary,
         reason: '$key desactive = secondaire lisible',
+      );
+    }
+    expect(t.takeException(), isNull);
+  });
+
+  uiTest('lecture en pastille blanche, etats actifs blancs pas accent', (
+    t,
+  ) async {
+    final engine = FakePlaybackEngine();
+    final resolver = FakeStreamResolver.resolving(kFakeStream);
+    await t.pumpWidget(_harness(engine, resolver));
+    final container = ProviderScope.containerOf(
+      t.element(find.byType(MiniPlayer)),
+    );
+    await container.read(playerControllerProvider.notifier).playSong(_song);
+    await t.pump();
+
+    final tokens = LinerTokens.dark;
+    const enabled = <WidgetState>{};
+    // Lecture/pause : variante `primary` Liner — pastille claire, icône
+    // sombre, jamais l'accent sur une commande de lecture (E-17).
+    final play = t.widget<IconButton>(
+      find.byKey(const Key('mini-player-play-toggle')),
+    );
+    expect(
+      play.style?.backgroundColor?.resolve(enabled),
+      tokens.btnPrimaryBg,
+      reason: 'lecture = bouton primary Liner',
+    );
+    expect(
+      play.style?.foregroundColor?.resolve(enabled),
+      tokens.btnPrimaryText,
+    );
+
+    // Etats actifs (mélange, répétition, muet) : blanc — l'accent reste
+    // réservé aux états d'alerte, jamais aux toggles du transport.
+    for (final key in const [
+      'mini-player-shuffle',
+      'mini-player-repeat',
+      'mini-player-mute',
+    ]) {
+      final control = t.widget<IconControlButton>(find.byKey(Key(key)));
+      expect(
+        control.activeColor,
+        tokens.textPrimary,
+        reason: '$key actif = blanc (Liner), pas accent',
       );
     }
     expect(t.takeException(), isNull);

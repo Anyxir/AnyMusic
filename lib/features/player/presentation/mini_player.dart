@@ -539,7 +539,7 @@ class _TransportControls extends StatelessWidget {
           icon: ControlIcons.shuffle,
           active: state.shuffle,
           toggle: true,
-          activeColor: tokens.accentPrimary,
+          activeColor: tokens.textPrimary,
           inactiveColor: tokens.textSecondary,
           onPressed: enabled ? onShuffleToggle : null,
           semanticsLabel: state.shuffle
@@ -586,7 +586,7 @@ class _TransportControls extends StatelessWidget {
               : ControlIcons.repeatAll,
           active: repeatMode != RepeatMode.off,
           toggle: true,
-          activeColor: tokens.accentPrimary,
+          activeColor: tokens.textPrimary,
           inactiveColor: tokens.textSecondary,
           onPressed: enabled ? onRepeatToggle : null,
           semanticsLabel: switch (repeatMode) {
@@ -625,7 +625,7 @@ class _MuteButton extends StatelessWidget {
       icon: muted ? ControlIcons.volumeOff : ControlIcons.volumeOn,
       active: muted,
       toggle: true,
-      activeColor: tokens.accentPrimary,
+      activeColor: tokens.textPrimary,
       inactiveColor: tokens.textSecondary,
       onPressed: enabled ? onPressed : null,
       semanticsLabel: muted ? 'Rétablir le son' : 'Couper le son',
@@ -663,17 +663,20 @@ class _PlayPauseButton extends StatelessWidget {
           key: const Key('mini-player-play-toggle'),
           onPressed: enabled ? onPressed : null,
           iconSize: 28,
-          color: tokens.accentPrimary,
+          // Pastille `primary` Liner : fond clair, icône sombre — la
+          // commande de lecture n'est jamais peinte en accent (E-17).
+          color: tokens.btnPrimaryText,
           style:
               IconButton.styleFrom(
                 minimumSize: const Size(_controlSide, _controlSide),
+                backgroundColor: tokens.btnPrimaryBg,
               ).copyWith(
                 // Désactivé = secondaire lisible (spec retours P4), idem partagé —
-                // résolution complète pour ne jamais écraser l'or déclaré.
+                // résolution complète pour ne jamais écraser la pastille.
                 foregroundColor: WidgetStateProperty.resolveWith(
                   (states) => states.contains(WidgetState.disabled)
                       ? tokens.textSecondary
-                      : tokens.accentPrimary,
+                      : tokens.btnPrimaryText,
                 ),
               ),
           icon: AppIcon(playing ? ControlIcons.pause : ControlIcons.play),
