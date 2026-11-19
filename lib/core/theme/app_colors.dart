@@ -12,24 +12,25 @@ import 'dart:ui' show Color;
 
 /// Pool de primitifs partagé par tous les jetons sémantiques.
 abstract final class AppColors {
-  /// `#101114` — charbon profond (L OKLab 0.18). Fond de l'apparence
-  /// `standard` : non nul, assez profond pour faire vibrer l'or.
-  static const neutral18 = Color(0xFF101114);
+  /// `#0A0A0A` — noir de surface (E-02 `bg-surface` Liner). Fond de
+  /// l'apparence `standard` : nom historique conservé, mesure revoir plus haut.
+  static const neutral18 = Color(0xFF0A0A0A);
 
-  /// `#000000` — noir pur (L 0). Fond de l'apparence `oled`, pixels éteints.
+  /// `#000000` — noir pur (L 0). Fond de l'apparence `oled` = `bg-canvas`
+  /// Liner (E-02), pixels éteints.
   static const neutral00 = Color(0xFF000000);
 
-  /// `#F4F5F7` — blanc cassé (L 0.97). Texte principal : ~17:1 sur le charbon.
-  static const neutral97 = Color(0xFFF4F5F7);
+  /// `#FFFFFF` — blanc pur. Texte principal (E-02 `text-primary`), ~20:1.
+  static const neutral97 = Color(0xFFFFFFFF);
 
-  /// `#B9BDC6` — gris clair (L 0.80). Texte secondaire, ~9:1 sur le charbon.
-  static const neutral80 = Color(0xFFB9BDC6);
+  /// `#FFFFFF` à 70 % — texte secondaire (E-02 `text-secondary` #ffffffb3).
+  static const neutral80 = Color(0xB3FFFFFF);
 
-  /// `#D9B36C` — or doux (L 0.79, C 0.10, h 83°). Accent principal.
-  static const accent79 = Color(0xFFD9B36C);
+  /// `#FF4D4D` — rouge Liner (E-02 `accent-primary` sombre). Accent unique.
+  static const accent79 = Color(0xFFFF4D4D);
 
-  /// `#EAD9B0` — champagne (L 0.89, C 0.06, h 92°). Accent secondaire.
-  static const accent89 = Color(0xFFEAD9B0);
+  /// `#FF8A8A` — rouge éclairci (E-02 `accent-secondary`). Accent secondaire.
+  static const accent89 = Color(0xFFFF8A8A);
 
   /// `#FF5252` — rouge d'erreur (L 0.68, C 0.21, h 26°), explicitement
   /// distinct de l'or par la teinte : 5.9:1 sur le charbon, 6.6:1 sur l'OLED.
