@@ -47,6 +47,7 @@ import 'package:anymusic/features/playlists/presentation/playlist_messages.dart'
 import 'package:anymusic/features/playlists/presentation/playlist_name_dialog.dart';
 import 'package:anymusic/shared/icons/app_icon.dart';
 import 'package:anymusic/shared/widgets/app_logo.dart';
+import 'package:anymusic/shared/widgets/liner_press_scale.dart';
 import 'package:anymusic/shared/widgets/song_cover.dart';
 import 'package:anymusic/shared/widgets/state_view.dart';
 import 'package:flutter/material.dart';
@@ -198,10 +199,7 @@ class _PlaylistsScreenState extends ConsumerState<PlaylistsScreen> {
 
     // Desktop : grille de cartes ; Mobile : liste existante
     if (isDesktop) {
-      return PlaylistsGrid(
-        playlists: state.playlists,
-        failure: failure,
-      );
+      return PlaylistsGrid(playlists: state.playlists, failure: failure);
     }
 
     return CustomScrollView(
@@ -215,7 +213,8 @@ class _PlaylistsScreenState extends ConsumerState<PlaylistsScreen> {
               if (failure != null && index == 0) {
                 return PlaylistFailureBanner(failure: failure);
               }
-              final playlist = state.playlists[index - (failure == null ? 0 : 1)];
+              final playlist =
+                  state.playlists[index - (failure == null ? 0 : 1)];
               return PlaylistTile(
                 playlist: playlist,
                 onRename: playlist.isLikedSongs
@@ -328,6 +327,8 @@ class PlaylistTile extends StatelessWidget {
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: () => _open(context, playlist.id),
+        // Survoll E-16 : `hover:bg-border-alpha-14`.
+        hoverColor: tokens.borderWhiteAlpha14,
         child: Padding(
           padding: EdgeInsets.all(tokens.spaceMd),
           child: Row(
@@ -361,13 +362,15 @@ class PlaylistTile extends StatelessWidget {
                   key: const Key('playlist-rename'),
                   button: true,
                   label: 'Renommer la playlist ${playlist.name}',
-                  child: IconButton(
-                    tooltip: 'Renommer la playlist',
-                    style: _iconButtonTargetStyle,
-                    onPressed: onRename,
-                    icon: AppIcon(
-                      MingCuteIcons.pencilLine,
-                      color: tokens.textSecondary,
+                  child: LinerPressScale(
+                    child: IconButton(
+                      tooltip: 'Renommer la playlist',
+                      style: _iconButtonTargetStyle,
+                      onPressed: onRename,
+                      icon: AppIcon(
+                        MingCuteIcons.pencilLine,
+                        color: tokens.textSecondary,
+                      ),
                     ),
                   ),
                 ),
@@ -377,13 +380,15 @@ class PlaylistTile extends StatelessWidget {
                   key: const Key('playlist-delete'),
                   button: true,
                   label: 'Supprimer la playlist ${playlist.name}',
-                  child: IconButton(
-                    tooltip: 'Supprimer la playlist',
-                    style: _iconButtonTargetStyle,
-                    onPressed: onDelete,
-                    icon: AppIcon(
-                      MingCuteIcons.deleteLine,
-                      color: tokens.accentWarning,
+                  child: LinerPressScale(
+                    child: IconButton(
+                      tooltip: 'Supprimer la playlist',
+                      style: _iconButtonTargetStyle,
+                      onPressed: onDelete,
+                      icon: AppIcon(
+                        MingCuteIcons.deleteLine,
+                        color: tokens.accentWarning,
+                      ),
                     ),
                   ),
                 ),
