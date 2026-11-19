@@ -95,12 +95,17 @@ class AddToPlaylistSheet extends ConsumerWidget {
             ),
             SizedBox(height: tokens.spaceMd),
             if (state.playlists.isEmpty)
-              const StateView.empty(
-                key: Key('add-to-playlist-empty'),
-                title: 'Aucune playlist',
-                message:
-                    'Creez d\'abord une playlist, puis ajoutez-y vos '
-                    'morceaux.',
+              // Flexible : la feuille est bornée (~230 px) mais son Column
+              // lâche `maxHeight=infini` à ses enfants — sans cette borne,
+              // le min-h-300 de l'état vide déborderait la feuille.
+              Flexible(
+                child: const StateView.empty(
+                  key: Key('add-to-playlist-empty'),
+                  title: 'Aucune playlist',
+                  message:
+                      'Creez d\'abord une playlist, puis ajoutez-y vos '
+                      'morceaux.',
+                ),
               )
             else
               Flexible(
@@ -176,12 +181,14 @@ class AddFromPlayerSheet extends ConsumerWidget {
             ),
             SizedBox(height: tokens.spaceMd),
             if (candidates.isEmpty)
-              const StateView.empty(
-                key: Key('add-to-playlist-empty'),
-                title: 'Rien a ajouter',
-                message:
-                    'Le lecteur ne contient que des morceaux deja '
-                    'presents dans cette playlist.',
+              Flexible(
+                child: const StateView.empty(
+                  key: Key('add-to-playlist-empty'),
+                  title: 'Rien a ajouter',
+                  message:
+                      'Le lecteur ne contient que des morceaux deja '
+                      'presents dans cette playlist.',
+                ),
               )
             else
               Flexible(
@@ -352,11 +359,14 @@ class _AddSongsToPlaylistSheet extends ConsumerWidget {
             ),
             SizedBox(height: tokens.spaceMd),
             if (state.playlists.isEmpty)
-              const StateView.empty(
-                key: Key('add-to-playlist-empty'),
-                title: 'Aucune playlist',
-                message:
-                    'Creez d\'abord une playlist, puis ajoutez-y vos morceaux.',
+              // Même borne que la feuille de choix : le Column lâche
+              // `maxHeight=infini`, Flexible restitue le budget de la feuille.
+              Flexible(
+                child: const StateView.empty(
+                  key: Key('add-to-playlist-empty'),
+                  title: 'Aucune playlist',
+                  message: 'Creez d\'abord une playlist, puis ajoutez-y vos morceaux.',
+                ),
               )
             else
               Flexible(
@@ -405,7 +415,9 @@ class _MultiPlaylistChoiceTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final tokens = AnymusicTokens.of(context);
     final textTheme = Theme.of(context).textTheme;
-    final alreadyCount = songs.where((s) => playlist.songs.any((p) => p.id == s.id)).length;
+    final alreadyCount = songs
+        .where((s) => playlist.songs.any((p) => p.id == s.id))
+        .length;
     final newCount = songs.length - alreadyCount;
 
     return Semantics(
