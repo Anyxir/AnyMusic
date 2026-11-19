@@ -41,28 +41,78 @@ Color _over(Color fg, Color bg) {
 }
 
 void main() {
-  test("l'erreur est distincte de l'or et contraste >= 4.5:1 sur le fond", () {
-    final t = buildAnymusicTheme(AnymusicAppearance.standard);
-    final tok = t.extension<AnymusicTokens>()!;
-    expect(tok.errorColor, isNot(tok.goldAccent));
-    expect(
-      _contrast(tok.errorColor, tok.backgroundDeep),
-      greaterThanOrEqualTo(4.5),
-    );
-    expect(
-      _contrast(tok.textPrimary, tok.backgroundDeep),
-      greaterThanOrEqualTo(4.5),
-    );
-    // Fond RÉEL du bandeau d'échec : errorColor × surfaceGlass (8 % de blanc)
-    // composité sur backgroundDeep — le ratio du bandeau, pas celui du vide
-    // (assertion de preuve : le ratio existait, il n'était pas mesuré là où
-    // le texte est peint — fix-round T6).
-    expect(
-      _contrast(tok.errorColor, _over(tok.surfaceGlass, tok.backgroundDeep)),
-      greaterThanOrEqualTo(4.5),
-      reason: 'contraste du message d’erreur sur le fond composité du bandeau',
-    );
+  group('palette Liner (E-01/E-02) — plus de style AnyMusic', () {
+    test('accent = rouge Liner, jamais un hue brand supplémentaire (F-21)', () {
+      final t = buildAnymusicTheme(AnymusicAppearance.standard);
+      final tok = t.extension<AnymusicTokens>()!;
+      expect(tok.goldAccent, const Color(0xFFFF4D4D), reason: 'E-02 accent');
+      expect(
+        tok.champagneAccent,
+        const Color(0xFFFF8A8A),
+        reason: 'E-02 accent-secondary',
+      );
+      expect(t.colorScheme.primary, const Color(0xFFFF4D4D));
+    });
+
+    test('fonds = canvas/surface Liner (#0a0a0a standard, #000 oled)', () {
+      final tok = buildAnymusicTheme(AnymusicAppearance.standard)
+          .extension<AnymusicTokens>()!;
+      expect(tok.backgroundDeep, const Color(0xFF0A0A0A), reason: 'E-02');
+      expect(
+        buildAnymusicTheme(AnymusicAppearance.oled)
+            .extension<AnymusicTokens>()!
+            .backgroundDeep,
+        const Color(0xFF000000),
+        reason: 'E-02 bg-canvas',
+      );
+    });
+
+    test('texte = jetons Liner dark (#fff / #ffffffb3)', () {
+      final tok = buildAnymusicTheme(AnymusicAppearance.standard)
+          .extension<AnymusicTokens>()!;
+      expect(tok.textPrimary, const Color(0xFFFFFFFF), reason: 'E-02');
+      expect(tok.textSecondary, const Color(0xB3FFFFFF), reason: 'E-02');
+      expect(
+        tok.errorColor,
+        isNot(tok.goldAccent),
+        reason: 'erreur distincte de l accent',
+      );
+    });
+
+    test('police = Inter (défaut Liner E-05), plus de Fredoka', () {
+      final t = buildAnymusicTheme(AnymusicAppearance.standard);
+      expect(t.textTheme.bodyMedium?.fontFamily, 'Inter');
+      expect(t.textTheme.titleLarge?.fontFamily, 'Inter');
+      expect(t.textTheme.displaySmall?.fontFamily, 'Inter');
+    });
   });
+
+  test(
+    "l'erreur est distincte de l'accent et contraste >= 4.5:1 sur le fond",
+    () {
+      final t = buildAnymusicTheme(AnymusicAppearance.standard);
+      final tok = t.extension<AnymusicTokens>()!;
+      expect(tok.errorColor, isNot(tok.goldAccent));
+      expect(
+        _contrast(tok.errorColor, tok.backgroundDeep),
+        greaterThanOrEqualTo(4.5),
+      );
+      expect(
+        _contrast(tok.textPrimary, tok.backgroundDeep),
+        greaterThanOrEqualTo(4.5),
+      );
+      // Fond RÉEL du bandeau d'échec : errorColor × surfaceGlass (8 % de blanc)
+      // composité sur backgroundDeep — le ratio du bandeau, pas celui du vide
+      // (assertion de preuve : le ratio existait, il n'était pas mesuré là où
+      // le texte est peint — fix-round T6).
+      expect(
+        _contrast(tok.errorColor, _over(tok.surfaceGlass, tok.backgroundDeep)),
+        greaterThanOrEqualTo(4.5),
+        reason:
+            'contraste du message d’erreur sur le fond composité du bandeau',
+      );
+    },
+  );
 
   test('mode oled: fond noir pur, standard: charbon', () {
     expect(
@@ -200,11 +250,11 @@ void main() {
     }
   });
 
-  test('toute la typographie du thème porte la famille Fredoka', () {
-    // Item (f) de la vague 2026-10-24 (décision commanditaire : « une police
-    // plus belle ») : la famille embarquée Fredoka (OFL, fichier dans le
-    // dépôt — aucun `google_fonts`, aucune requête réseau) remplace Quicksand.
-    // Chaque style du textTheme doit la porter, sans exception.
+  test('toute la typographie du thème porte la famille Inter', () {
+    // Défaut de police Liner (E-05) : la famille embarquée Inter (OFL,
+    // fichier dans le dépôt — aucun `google_fonts`, aucune requête réseau)
+    // remplace Fredoka. Chaque style du textTheme doit la porter, sans
+    // exception.
     final t = buildAnymusicTheme(AnymusicAppearance.standard);
     final styles = <String, TextStyle?>{
       'displayLarge': t.textTheme.displayLarge,
@@ -226,17 +276,17 @@ void main() {
     for (final entry in styles.entries) {
       expect(
         entry.value?.fontFamily,
-        'Fredoka',
-        reason: '${entry.key} ne porte pas la famille Fredoka',
+        'Inter',
+        reason: '${entry.key} ne porte pas la famille Inter',
       );
     }
   });
 
   testWidgets(
-    'assets/fonts/Fredoka-Variable.ttf est présent dans le bundle et signé TTF',
+    'assets/fonts/Inter-Variable.ttf est présent dans le bundle et signé TTF',
     (tester) async {
       final Uint8List bytes = (await rootBundle.load(
-        'assets/fonts/Fredoka-Variable.ttf',
+        'assets/fonts/Inter-Variable.ttf',
       )).buffer.asUint8List();
       expect(bytes.lengthInBytes, greaterThan(0));
       // Signature TTF : 00 01 00 00 — un asset mal déclaré (chemin déplacé,
