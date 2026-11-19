@@ -22,8 +22,9 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
 /// Hiérarchie de rendu des liens : `secondary` dans les listes (corps),
-/// `title` dans le lecteur (hiérarchie de titre). L'or distingue un
-/// élément cliquable du texte secondaire environnant.
+/// `title` dans le lecteur (hiérarchie de titre). Texte secondaire /
+/// principal : l'accent est réservé aux actions, jamais au texte courant
+/// (Liner E-02).
 enum ArtistLinkStyle { title, secondary }
 
 /// Le lien à cible de chaque artiste crédité sur [song].
@@ -48,10 +49,10 @@ class ArtistLinks extends StatelessWidget {
     final textTheme = Theme.of(context).textTheme;
     final linkStyle = switch (style) {
       ArtistLinkStyle.title => textTheme.titleMedium?.copyWith(
-        color: tokens.goldAccent,
+        color: tokens.textPrimary,
       ),
       ArtistLinkStyle.secondary => textTheme.bodyMedium?.copyWith(
-        color: tokens.goldAccent,
+        color: tokens.textSecondary,
       ),
     };
 

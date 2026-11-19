@@ -29,6 +29,7 @@ class AnymusicTokens extends ThemeExtension<AnymusicTokens> {
     required this.spaceMd,
     required this.spaceLg,
     required this.spaceXl,
+    required this.size40,
     required this.size44,
     required this.size56,
     required this.progressBarHeight,
@@ -60,6 +61,7 @@ class AnymusicTokens extends ThemeExtension<AnymusicTokens> {
     spaceMd: 16,
     spaceLg: 24,
     spaceXl: 32,
+    size40: 40,
     size44: 44,
     size56: 56,
     progressBarHeight: 6,
@@ -135,6 +137,9 @@ class AnymusicTokens extends ThemeExtension<AnymusicTokens> {
   /// Espacement de page / respiration externe.
   final double spaceXl;
 
+  /// 40 px logiques — vignette d'une rangée dense (rangée Liner E-16).
+  final double size40;
+
   /// 44 px logiques — cible interactive minimale (spec §10 : cibles ≥ 44 px).
   final double size44;
 
@@ -177,6 +182,7 @@ class AnymusicTokens extends ThemeExtension<AnymusicTokens> {
     double? spaceMd,
     double? spaceLg,
     double? spaceXl,
+    double? size40,
     double? size44,
     double? size56,
     double? progressBarHeight,
@@ -203,6 +209,7 @@ class AnymusicTokens extends ThemeExtension<AnymusicTokens> {
       spaceMd: spaceMd ?? this.spaceMd,
       spaceLg: spaceLg ?? this.spaceLg,
       spaceXl: spaceXl ?? this.spaceXl,
+      size40: size40 ?? this.size40,
       size44: size44 ?? this.size44,
       size56: size56 ?? this.size56,
       progressBarHeight: progressBarHeight ?? this.progressBarHeight,
@@ -238,6 +245,7 @@ class AnymusicTokens extends ThemeExtension<AnymusicTokens> {
       spaceMd: lerpDouble(spaceMd, other.spaceMd, t)!,
       spaceLg: lerpDouble(spaceLg, other.spaceLg, t)!,
       spaceXl: lerpDouble(spaceXl, other.spaceXl, t)!,
+      size40: lerpDouble(size40, other.size40, t)!,
       size44: lerpDouble(size44, other.size44, t)!,
       size56: lerpDouble(size56, other.size56, t)!,
       progressBarHeight: lerpDouble(
@@ -275,6 +283,7 @@ class AnymusicTokens extends ThemeExtension<AnymusicTokens> {
           spaceMd == other.spaceMd &&
           spaceLg == other.spaceLg &&
           spaceXl == other.spaceXl &&
+          size40 == other.size40 &&
           size44 == other.size44 &&
           size56 == other.size56 &&
           progressBarHeight == other.progressBarHeight &&
@@ -302,6 +311,7 @@ class AnymusicTokens extends ThemeExtension<AnymusicTokens> {
     spaceMd,
     spaceLg,
     spaceXl,
+    size40,
     size44,
     size56,
     progressBarHeight,

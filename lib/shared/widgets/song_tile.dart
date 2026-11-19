@@ -24,6 +24,7 @@ import 'package:anymusic/core/theme/app_tokens.dart';
 import 'package:anymusic/core/theme/liner_tokens.dart';
 import 'package:anymusic/domain/models/song.dart';
 import 'package:anymusic/features/downloads/presentation/download_button.dart';
+import 'package:anymusic/shared/widgets/artist_links.dart';
 import 'package:anymusic/shared/widgets/song_cover.dart';
 import 'package:anymusic/shared/widgets/song_metadata_line.dart';
 import 'package:flutter/material.dart';
@@ -84,7 +85,7 @@ class SongTile extends StatelessWidget {
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.center,
                 children: [
-                  SongCover(url: song.coverUrl),
+                  SongCover(url: song.coverUrl, size: tokens.size40),
                   SizedBox(width: tokens.spaceSm),
                   Expanded(
                     child: Column(
@@ -101,7 +102,9 @@ class SongTile extends StatelessWidget {
                             color: tokens.textPrimary,
                           ),
                         ),
-                        SongMetadataLine(song: song, showDuration: false),
+                        // Rangée dense Liner : les artistes seuls, jamais
+                        // l'accent — une seule ligne sous le titre.
+                        ArtistLinks(song: song),
                       ],
                     ),
                   ),
