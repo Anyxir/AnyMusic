@@ -24,8 +24,10 @@ void main() {
       expect(dark.glowColors?.danger, AppColors.danger68);
       // Qualité standard en production (spec §4).
       expect(dark.quality, GlassQuality.standard);
-      // Flou 14 / épaisseur 28, verre = voile translucide du design system.
-      expect(dark.settings?.blur, 14);
+      // Flou 20 / saturate 160 (E-34 : backdrop-blur-[20px] saturate(160%)),
+      // épaisseur 28, verre = voile translucide du design system.
+      expect(dark.settings?.blur, 20);
+      expect(dark.settings?.saturation, 1.6);
       expect(dark.settings?.thickness, 28);
       expect(dark.settings?.glassColor, AppColors.white08);
       // L'app est sombre par design : la variante claire reprend la matière.
