@@ -1,4 +1,5 @@
 import 'package:anymusic/core/theme/app_tokens.dart';
+import 'package:anymusic/core/theme/liner_tokens.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_mingcute/flutter_mingcute.dart';
 import 'package:anymusic/shared/icons/app_icon.dart';
@@ -133,6 +134,8 @@ class _RailDestination extends StatelessWidget {
       child: InkWell(
         key: destination.key,
         borderRadius: BorderRadius.circular(tokens.radiusSm),
+        // Survoll E-16 : `hover:bg-border-alpha-14`.
+        hoverColor: context.linerTokens.borderWhiteAlpha14,
         onTap: onTap,
         child: SizedBox(
           // La cellule grandit avec le textScale (jamais d'ellipsis ni de

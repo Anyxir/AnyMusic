@@ -16,6 +16,7 @@
 library;
 
 import 'package:anymusic/core/theme/app_tokens.dart';
+import 'package:anymusic/core/theme/liner_tokens.dart';
 import 'package:anymusic/domain/models/song.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
@@ -112,6 +113,8 @@ class _ArtistLinkTarget extends StatelessWidget {
           child: InkWell(
             onTap: () =>
                 context.pushNamed('artist', pathParameters: {'id': artistId}),
+            // Survoll E-16 : `hover:bg-border-alpha-14` (jeton Liner).
+            hoverColor: context.linerTokens.borderWhiteAlpha14,
             child: Align(
               alignment: Alignment.centerLeft,
               child: Padding(
