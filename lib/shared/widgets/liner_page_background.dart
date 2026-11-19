@@ -43,8 +43,9 @@ class LinerPageBackground extends ConsumerWidget {
     final Color tint = colorAsync.value ??
         Color.lerp(tokens.bgCanvas, tokens.accentPrimary, 0.4)!;
 
-    final Color secondStop = Color.lerp(tokens.bgCanvas, tint, 0.55)!;
-
+    // Halo Liner : la teinte dérivée de la couverture est AU SOMMET (derrière
+    // l'en-tête), fondu vers canvas pur en bas — trois stops, jamais de bande
+    // vive au milieu.
     return IgnorePointer(
       child: ExcludeSemantics(
         child: AnimatedContainer(
@@ -54,7 +55,12 @@ class LinerPageBackground extends ConsumerWidget {
             gradient: LinearGradient(
               begin: Alignment.topCenter,
               end: Alignment.bottomCenter,
-              colors: [tokens.bgCanvas, secondStop],
+              stops: const [0.0, 0.45, 1.0],
+              colors: [
+                Color.lerp(tokens.bgCanvas, tint, 0.70)!,
+                Color.lerp(tokens.bgCanvas, tint, 0.20)!,
+                tokens.bgCanvas,
+              ],
             ),
           ),
         ),

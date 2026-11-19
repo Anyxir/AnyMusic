@@ -69,14 +69,14 @@ void main() {
       final decoration = container.decoration! as BoxDecoration;
       final gradient = decoration.gradient! as LinearGradient;
       final tokens = LinerTokens.dark;
-      // Deuxième couleur = lerp(bgCanvas, accentPrimary, 0.4) puis lerp(bgCanvas, tint, 0.55)
+      // Halo en haut : lerp(bgCanvas, repli accent 0.4, 0.70) en premier stop.
       final tint = Color.lerp(tokens.bgCanvas, tokens.accentPrimary, 0.4)!;
-      final expected = Color.lerp(tokens.bgCanvas, tint, 0.55)!;
-      final second = gradient.colors.last;
-      expect(second.toARGB32(), expected.toARGB32());
+      final expected = Color.lerp(tokens.bgCanvas, tint, 0.70)!;
+      final first = gradient.colors.first;
+      expect(first.toARGB32(), expected.toARGB32());
     });
 
-    testWidgets('extraction coloree → deuxieme couleur = teinte extraite', (
+    testWidgets('extraction coloree → halo haut = teinte extraite, bas noir', (
       tester,
     ) async {
       const custom = Color.fromARGB(255, 170, 68, 0);
@@ -92,11 +92,17 @@ void main() {
       );
       final decoration = container.decoration! as BoxDecoration;
       final gradient = decoration.gradient! as LinearGradient;
-      final second = gradient.colors.last;
-      // La teinte extraite est utilisée telle quelle (avec lerp 0.55 sur bgCanvas)
       final tokens = LinerTokens.dark;
-      final expected = Color.lerp(tokens.bgCanvas, custom, 0.55)!;
-      expect(second.toARGB32(), expected.toARGB32());
+      // Halo dérivé de la couverture AU SOMMET (derrière l'en-tête Liner),
+      // fondu vers bgCanvas en bas — jamais l'inverse.
+      final expected = Color.lerp(tokens.bgCanvas, custom, 0.70)!;
+      expect(gradient.colors.first.toARGB32(), expected.toARGB32());
+      expect(
+        gradient.colors.last.toARGB32(),
+        tokens.bgCanvas.toARGB32(),
+        reason: 'le bas de page reste canvas pur (fondu Liner)',
+      );
+      expect(gradient.stops!.first, 0.0);
     });
 
     testWidgets('disableAnimations true → duration == Duration.zero', (
