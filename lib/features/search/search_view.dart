@@ -37,6 +37,7 @@ import 'package:anymusic/features/player/player_controller.dart';
 import 'package:anymusic/features/search/search_controller.dart';
 import 'package:anymusic/shared/icons/app_icon.dart';
 import 'package:anymusic/shared/widgets/app_logo.dart';
+import 'package:anymusic/shared/widgets/liner_press_scale.dart';
 import 'package:anymusic/shared/widgets/song_tile.dart';
 import 'package:anymusic/shared/widgets/state_view.dart';
 import 'package:flutter/material.dart';
@@ -176,14 +177,16 @@ class _SearchResultRow extends StatelessWidget {
         key: const Key('search-add-to-playlist'),
         button: true,
         label: 'Ajouter ${song.title} à une playlist',
-        child: IconButton(
-          tooltip: 'Ajouter ${song.title} à une playlist',
-          style: _iconButtonTargetStyle,
-          visualDensity: VisualDensity.standard,
-          onPressed: () => showAddToPlaylistSheet(context, song: song),
-          icon: AppIcon(
-            MingCuteIcons.addCircleLine,
-            color: tokens.textSecondary,
+        child: LinerPressScale(
+          child: IconButton(
+            tooltip: 'Ajouter ${song.title} à une playlist',
+            style: _iconButtonTargetStyle,
+            visualDensity: VisualDensity.standard,
+            onPressed: () => showAddToPlaylistSheet(context, song: song),
+            icon: AppIcon(
+              MingCuteIcons.addCircleLine,
+              color: tokens.textSecondary,
+            ),
           ),
         ),
       ),

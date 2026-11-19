@@ -8,6 +8,7 @@
 library;
 
 import 'package:anymusic/core/theme/liner_tokens.dart';
+import 'package:anymusic/shared/widgets/liner_press_scale.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_mingcute/flutter_mingcute.dart';
@@ -117,16 +118,18 @@ class _LinerSearchFieldState extends State<LinerSearchField> {
                 ),
                 suffixIcon: _controller.text.isEmpty
                     ? null
-                    : IconButton(
-                        key: const Key('liner-search-clear'),
-                        icon: Icon(
-                          MingCuteIcons.closeLine,
-                          size: 16,
-                          color: tokens.textSecondary,
+                    : LinerPressScale(
+                        child: IconButton(
+                          key: const Key('liner-search-clear'),
+                          icon: Icon(
+                            MingCuteIcons.closeLine,
+                            size: 16,
+                            color: tokens.textSecondary,
+                          ),
+                          tooltip: 'Effacer la recherche',
+                          onPressed: _clear,
+                          splashRadius: 14,
                         ),
-                        tooltip: 'Effacer la recherche',
-                        onPressed: _clear,
-                        splashRadius: 14,
                       ),
                 suffixIconConstraints: const BoxConstraints(
                   minWidth: 28,
