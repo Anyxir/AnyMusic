@@ -162,6 +162,8 @@ class _LinerSettingsBodyState extends ConsumerState<_LinerSettingsBody> {
                   child: InkWell(
                     key: Key('liner-settings-group-${entry.title}'),
                     onTap: () => setState(() => _selected = index),
+                    // Survoll E-16 : `hover:bg-border-alpha-14`.
+                    hoverColor: tokens.borderWhiteAlpha14,
                     borderRadius: BorderRadius.circular(tokens.radiusSm),
                     child: Container(
                       padding: EdgeInsets.symmetric(

@@ -41,6 +41,7 @@ import 'package:anymusic/features/player/player_controller.dart';
 import 'package:anymusic/shared/icons/app_icon.dart';
 import 'package:anymusic/shared/widgets/app_logo.dart';
 import 'package:anymusic/shared/widgets/failure_banner.dart';
+import 'package:anymusic/shared/widgets/liner_press_scale.dart';
 import 'package:anymusic/shared/widgets/song_tile.dart';
 import 'package:anymusic/shared/widgets/state_view.dart';
 import 'package:anymusic/widgets/liner_search_field.dart';
@@ -484,6 +485,8 @@ class _LinerViewToggle extends StatelessWidget {
       child: InkWell(
         key: key,
         onTap: onTap,
+        // Survoll E-16 : `hover:bg-border-alpha-14`.
+        hoverColor: tokens.borderWhiteAlpha14,
         borderRadius: BorderRadius.circular(tokens.radiusSm),
         child: Container(
           width: 32,
@@ -639,42 +642,46 @@ class _LibraryTile extends ConsumerWidget {
                     Semantics(
                       button: true,
                       label: addLabel,
-                      child: IconButton(
-                        key: const Key('library-add-to-playlist'),
-                        tooltip: 'Ajouter à une playlist',
-                        style: actionButtonStyle,
-                        onPressed: () => unawaited(
-                          showAddToPlaylistSheet(context, song: song),
+                      child: LinerPressScale(
+                        child: IconButton(
+                          key: const Key('library-add-to-playlist'),
+                          tooltip: 'Ajouter à une playlist',
+                          style: actionButtonStyle,
+                          onPressed: () => unawaited(
+                            showAddToPlaylistSheet(context, song: song),
+                          ),
+                          icon: const AppIcon(MingCuteIcons.addCircleLine),
                         ),
-                        icon: const AppIcon(MingCuteIcons.addCircleLine),
                       ),
                     ),
                   Semantics(
                     button: true,
                     label: removeLabel,
-                    child: IconButton(
-                      key: Key(
-                        likedSection
-                            ? 'library-liked-remove'
-                            : 'library-downloaded-remove',
+                    child: LinerPressScale(
+                      child: IconButton(
+                        key: Key(
+                          likedSection
+                              ? 'library-liked-remove'
+                              : 'library-downloaded-remove',
+                        ),
+                        tooltip: likedSection
+                            ? 'Retirer des titres aimés'
+                            : 'Supprimer le téléchargement',
+                        style: actionButtonStyle,
+                        onPressed: () => likedSection
+                            ? _removeLiked(ref, song)
+                            : unawaited(
+                                ref
+                                    .read(downloadsControllerProvider.notifier)
+                                    .removeDownload(song.id),
+                              ),
+                        icon: likedSection
+                            ? AppIcon(
+                                MingCuteIcons.heartFill,
+                                color: tokens.accentPrimary,
+                              )
+                            : const AppIcon(MingCuteIcons.deleteLine),
                       ),
-                      tooltip: likedSection
-                          ? 'Retirer des titres aimés'
-                          : 'Supprimer le téléchargement',
-                      style: actionButtonStyle,
-                      onPressed: () => likedSection
-                          ? _removeLiked(ref, song)
-                          : unawaited(
-                              ref
-                                  .read(downloadsControllerProvider.notifier)
-                                  .removeDownload(song.id),
-                            ),
-                      icon: likedSection
-                          ? AppIcon(
-                              MingCuteIcons.heartFill,
-                              color: tokens.accentPrimary,
-                            )
-                          : const AppIcon(MingCuteIcons.deleteLine),
                     ),
                   ),
                 ],
