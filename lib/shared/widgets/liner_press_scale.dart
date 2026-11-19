@@ -23,19 +23,24 @@ const double linerButtonPressScale = 0.96;
 class LinerPressScale extends StatefulWidget {
   const LinerPressScale({
     super.key,
-    required this.tokens,
     required this.child,
+    this.tokens,
     this.enabled = true,
+    this.scale = linerButtonPressScale,
   });
 
-  /// Jetons du thème (durée de l'animation).
-  final LinerTokens tokens;
+  /// Jetons du thème (durée de l'animation). Nuls → jetons du contexte.
+  final LinerTokens? tokens;
 
   /// Enfant bouton (`IconButton`…).
   final Widget child;
 
   /// Appui autorisé — un bouton désactivé ne s'écrase jamais.
   final bool enabled;
+
+  /// Facteur de compression (0.96 = boutons §6.1 ; 0.95 = contrôles de
+  /// fenêtre E-13).
+  final double scale;
 
   @override
   State<LinerPressScale> createState() => _LinerPressScaleState();
@@ -52,6 +57,7 @@ class _LinerPressScaleState extends State<LinerPressScale> {
   @override
   Widget build(BuildContext context) {
     final reduce = MediaQuery.disableAnimationsOf(context);
+    final tokens = widget.tokens ?? context.linerTokens;
     return Listener(
       onPointerDown: (_) {
         if (widget.enabled) _setPressed(true);
@@ -59,8 +65,8 @@ class _LinerPressScaleState extends State<LinerPressScale> {
       onPointerUp: (_) => _setPressed(false),
       onPointerCancel: (_) => _setPressed(false),
       child: AnimatedScale(
-        scale: _pressed ? linerButtonPressScale : 1,
-        duration: reduce ? Duration.zero : widget.tokens.durationFast,
+        scale: _pressed ? widget.scale : 1,
+        duration: reduce ? Duration.zero : tokens.durationFast,
         curve: Curves.easeOut,
         child: widget.child,
       ),
