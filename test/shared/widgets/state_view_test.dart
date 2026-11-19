@@ -103,6 +103,29 @@ void main() {
       final gap = column.children.whereType<SizedBox>().last;
       expect(gap.height, 14);
     });
+    testWidgets('contrainte bornée < 300 : pas de débordement (feuille)', (
+      t,
+    ) async {
+      // Une bottom sheet ne fait que ~230 px : `enforce` doit clamp le
+      // min-h-300 à la place disponible — jamais de RenderFlex qui déborde.
+      await t.pumpWidget(
+        wrap(
+          const Center(
+            child: SizedBox(
+              height: 230,
+              child: StateView.empty(
+                title: 'Rien ici',
+                message: 'Ajoute des morceaux pour commencer.',
+              ),
+            ),
+          ),
+        ),
+      );
+
+      final height = t.getSize(find.byType(StateView)).height;
+      expect(height, lessThanOrEqualTo(230), reason: 'jamais de débordement');
+      expect(t.takeException(), isNull);
+    });
   });
 
   testWidgets(
