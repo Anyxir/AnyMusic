@@ -27,6 +27,7 @@ class LinerTokens extends ThemeExtension<LinerTokens> {
     required this.borderTertiary,
     required this.borderWhiteAlpha14,
     required this.borderWhiteAlpha33,
+    required this.scrimBlack15,
     required this.textPrimary,
     required this.textSecondary,
     required this.textTertiary,
@@ -141,6 +142,7 @@ class LinerTokens extends ThemeExtension<LinerTokens> {
     borderTertiary: Color(0xFFA1A1AA),
     borderWhiteAlpha14: Color(0x0F000000),
     borderWhiteAlpha33: Color(0x24000000),
+    scrimBlack15: Color(0x26000000),
     textPrimary: Color(0xFF18181B),
     textSecondary: Color(0xA6000000),
     textTertiary: Color(0x73000000),
@@ -253,6 +255,7 @@ class LinerTokens extends ThemeExtension<LinerTokens> {
     borderTertiary: Color(0xFF1E2024),
     borderWhiteAlpha14: Color(0x14FFFFFF),
     borderWhiteAlpha33: Color(0x33FFFFFF),
+    scrimBlack15: Color(0x26000000),
     textPrimary: Color(0xFFFFFFFF),
     textSecondary: Color(0xB3FFFFFF),
     textTertiary: Color(0x73FFFFFF),
@@ -365,6 +368,9 @@ class LinerTokens extends ThemeExtension<LinerTokens> {
   final Color borderTertiary;
   final Color borderWhiteAlpha14;
   final Color borderWhiteAlpha33;
+
+  /// Voile de backdrop des dialogues (E-18 : `bg-black/15`).
+  final Color scrimBlack15;
   final Color textPrimary;
   final Color textSecondary;
   final Color textTertiary;
@@ -479,6 +485,7 @@ class LinerTokens extends ThemeExtension<LinerTokens> {
     Color? borderTertiary,
     Color? borderWhiteAlpha14,
     Color? borderWhiteAlpha33,
+    Color? scrimBlack15,
     Color? textPrimary,
     Color? textSecondary,
     Color? textTertiary,
@@ -564,6 +571,7 @@ class LinerTokens extends ThemeExtension<LinerTokens> {
       borderTertiary: borderTertiary ?? this.borderTertiary,
       borderWhiteAlpha14: borderWhiteAlpha14 ?? this.borderWhiteAlpha14,
       borderWhiteAlpha33: borderWhiteAlpha33 ?? this.borderWhiteAlpha33,
+      scrimBlack15: scrimBlack15 ?? this.scrimBlack15,
       textPrimary: textPrimary ?? this.textPrimary,
       textSecondary: textSecondary ?? this.textSecondary,
       textTertiary: textTertiary ?? this.textTertiary,
@@ -667,6 +675,7 @@ class LinerTokens extends ThemeExtension<LinerTokens> {
         other.borderWhiteAlpha33,
         t,
       )!,
+      scrimBlack15: Color.lerp(scrimBlack15, other.scrimBlack15, t)!,
       textPrimary: Color.lerp(textPrimary, other.textPrimary, t)!,
       textSecondary: Color.lerp(textSecondary, other.textSecondary, t)!,
       textTertiary: Color.lerp(textTertiary, other.textTertiary, t)!,
@@ -795,6 +804,7 @@ class LinerTokens extends ThemeExtension<LinerTokens> {
           borderTertiary == other.borderTertiary &&
           borderWhiteAlpha14 == other.borderWhiteAlpha14 &&
           borderWhiteAlpha33 == other.borderWhiteAlpha33 &&
+          scrimBlack15 == other.scrimBlack15 &&
           textPrimary == other.textPrimary &&
           textSecondary == other.textSecondary &&
           textTertiary == other.textTertiary &&
@@ -881,6 +891,7 @@ class LinerTokens extends ThemeExtension<LinerTokens> {
     borderTertiary,
     borderWhiteAlpha14,
     borderWhiteAlpha33,
+    scrimBlack15,
     textPrimary,
     textSecondary,
     textTertiary,
