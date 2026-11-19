@@ -71,8 +71,9 @@ GlassThemeData buildAnymusicGlassTheme({
 GlassThemeVariant _anymusicGlassVariant(GlassQuality quality) {
   return GlassThemeVariant(
     settings: const GlassThemeSettings(
-      // Flou 14 / épaisseur 28 : valeurs du brief (spec §4).
-      blur: 14,
+      // E-34 : `backdrop-filter: blur(20px) saturate(160%)` — la signature
+      // `apple-glass-*` du rapport remplace le flou 14 du brief initial.
+      blur: 20,
       thickness: 28,
       // Voile de verre translucide du design system (jeton tier 1).
       glassColor: AppColors.white08,
@@ -83,7 +84,8 @@ GlassThemeVariant _anymusicGlassVariant(GlassQuality quality) {
       ambientStrength: 0,
       // Doit rester faible : pas d'effet prisme criard sur du texte.
       refractiveIndex: 1.2,
-      saturation: 1.2,
+      // saturate(160%) du rapport E-34.
+      saturation: 1.6,
       chromaticAberration: 0.01,
     ),
     quality: quality,
