@@ -21,6 +21,7 @@
 library;
 
 import 'package:anymusic/core/theme/app_tokens.dart';
+import 'package:anymusic/core/theme/liner_tokens.dart';
 import 'package:anymusic/domain/models/song.dart';
 import 'package:anymusic/features/downloads/presentation/download_button.dart';
 import 'package:anymusic/shared/widgets/song_cover.dart';
@@ -75,6 +76,9 @@ class SongTile extends StatelessWidget {
           child: InkWell(
             key: const Key('song-tile'),
             onTap: onPlay,
+            // Survoll (E-16 : rangées `hover:bg-border-alpha-14`) : alpha-14
+            // du jeton Liner, transition portée par l'ink Material.
+            hoverColor: context.linerTokens.borderWhiteAlpha14,
             child: Padding(
               padding: EdgeInsets.symmetric(vertical: tokens.spaceXs),
               child: Row(

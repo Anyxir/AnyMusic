@@ -8,6 +8,7 @@
 // passthrough, trailing optionnel. Aucun débordement à 360 / 800 / 1440 px.
 import 'package:anymusic/core/theme/anymusic_theme.dart';
 import 'package:anymusic/core/theme/app_tokens.dart';
+import 'package:anymusic/core/theme/liner_tokens.dart';
 import 'package:anymusic/domain/models/song.dart';
 import 'package:anymusic/features/downloads/downloads_controller.dart';
 import 'package:anymusic/features/downloads/presentation/download_button.dart';
@@ -46,6 +47,14 @@ Widget harness(Widget child, {FakeDownloadRepository? repository}) =>
 AnymusicTokens tokensOfStandardTheme() =>
     buildAnymusicTheme(AnymusicAppearance.standard)
         .extension<AnymusicTokens>()!;
+
+/// Jeton Liner `borderWhiteAlpha14` lu dans le thème du harnais (§6.5
+/// `bg-border-alpha-14` : état de survol des rangées, jamais une couleur
+/// libre hors jeton).
+Color contextLinerAlpha14(WidgetTester t) =>
+    Theme.of(t.element(find.byType(SongTile)))
+        .extension<LinerTokens>()!
+        .borderWhiteAlpha14;
 
 void main() {
   group('lecture', () {
@@ -137,7 +146,11 @@ void main() {
       final title = t.getTopLeft(find.text('Skyfall')).dy;
       final artists = find.byType(ArtistLinks);
       final album = t.getTopLeft(find.text('21')).dy;
-      expect(title, lessThan(t.getTopLeft(artists).dy), reason: 'titre d’abord');
+      expect(
+        title,
+        lessThan(t.getTopLeft(artists).dy),
+        reason: 'titre d’abord',
+      );
       expect(
         album,
         greaterThanOrEqualTo(t.getBottomLeft(artists).dy),
@@ -175,6 +188,21 @@ void main() {
       );
 
       expect(find.byIcon(Icons.favorite_border), findsOneWidget);
+    });
+  });
+
+  group('survol (E-16 : rangée `hover:bg-border-alpha-14`)', () {
+    testWidgets('la ligne porte hoverColor = jeton borderWhiteAlpha14', (
+      t,
+    ) async {
+      await t.pumpWidget(harness(SongTile(song: kSong, onPlay: () {})));
+
+      final ink = t.widget<InkWell>(find.byKey(const Key('song-tile')));
+      expect(
+        ink.hoverColor,
+        contextLinerAlpha14(t),
+        reason: 'survol = alpha-14 du jeton Liner, jamais une couleur libre',
+      );
     });
   });
 
