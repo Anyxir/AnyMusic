@@ -17,6 +17,9 @@ final Provider<LinerToastBus> linerToastBusProvider = Provider<LinerToastBus>((
 
 enum LinerToastVariant { success, checkmark, loader, loading, error, info }
 
+/// Durée de sortie d'une toast (E-21 : `exit y:-48 scale:.92`, 180 ms).
+const Duration kLinerToastExit = Duration(milliseconds: 180);
+
 class LinerToastAction {
   const LinerToastAction({required this.label, required this.onTap, this.icon});
 
@@ -381,6 +384,7 @@ class _LinerToastPortalState extends State<LinerToastPortal> {
 
     for (final entry in _toasts) {
       entry.timer?.cancel();
+      entry.exitTimer?.cancel();
     }
 
     super.dispose();
@@ -395,6 +399,7 @@ class _LinerToastPortalState extends State<LinerToastPortal> {
       if (index != -1) {
         final oldEntry = _toasts.removeAt(index);
         oldEntry.timer?.cancel();
+        oldEntry.exitTimer?.cancel();
       }
 
       final entry = _ToastEntry(e: event);
@@ -410,6 +415,7 @@ class _LinerToastPortalState extends State<LinerToastPortal> {
       while (_toasts.length > 3) {
         final removed = _toasts.removeLast();
         removed.timer?.cancel();
+        removed.exitTimer?.cancel();
       }
     });
   }
@@ -421,17 +427,36 @@ class _LinerToastPortalState extends State<LinerToastPortal> {
   void _dismissById(String id, {_ToastEntry? expectedEntry}) {
     if (!mounted) return;
 
+    final index = _toasts.indexWhere(
+      (entry) =>
+          entry.e.id == id &&
+          (expectedEntry == null || identical(entry, expectedEntry)),
+    );
+    if (index == -1) return;
+
+    final entry = _toasts[index];
+    if (entry.exiting) return;
+    entry.timer?.cancel();
+
+    // Reduced motion : sortie immédiate, aucune animation.
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _removeEntry(entry);
+      return;
+    }
+
+    // E-21 : la carte joue `y:-48 scale:.92` en 180 ms avant retrait —
+    // le portail la garde montée pendant l'animation.
+    entry.exiting = true;
+    setState(() {});
+    entry.exitTimer = Timer(kLinerToastExit, () => _removeEntry(entry));
+  }
+
+  void _removeEntry(_ToastEntry entry) {
+    entry.exitTimer?.cancel();
+    entry.exitTimer = null;
+    if (!mounted || !_toasts.contains(entry)) return;
     setState(() {
-      final index = _toasts.indexWhere(
-        (entry) =>
-            entry.e.id == id &&
-            (expectedEntry == null || identical(entry, expectedEntry)),
-      );
-
-      if (index == -1) return;
-
-      final entry = _toasts.removeAt(index);
-      entry.timer?.cancel();
+      _toasts.remove(entry);
     });
   }
 
@@ -463,7 +488,7 @@ class _LinerToastPortalState extends State<LinerToastPortal> {
   }
 }
 
-class _ToastAnimatedEntry extends StatelessWidget {
+class _ToastAnimatedEntry extends StatefulWidget {
   const _ToastAnimatedEntry({
     super.key,
     required this.entry,
@@ -474,8 +499,56 @@ class _ToastAnimatedEntry extends StatelessWidget {
   final VoidCallback onDismiss;
 
   @override
+  State<_ToastAnimatedEntry> createState() => _ToastAnimatedEntryState();
+}
+
+class _ToastAnimatedEntryState extends State<_ToastAnimatedEntry>
+    with SingleTickerProviderStateMixin {
+  /// Progression de la sortie E-21 (`y:-48 scale:.92`, 180 ms).
+  late final AnimationController _exit = AnimationController(
+    vsync: this,
+    duration: kLinerToastExit,
+  );
+
+  /// Dernière valeur connue de `entry.exiting` — l'entrée est MUTÉE sur
+  /// place (même objet), comparer widget/oldWidget ne la verrait pas.
+  bool _exiting = false;
+
+  void _syncExit() {
+    if (widget.entry.exiting && !_exiting) {
+      _exiting = true;
+      _exit.forward();
+    } else if (!widget.entry.exiting && _exiting) {
+      // Remplacement au même id pendant une sortie : la nouvelle carte
+      // reprend la position d'entrée.
+      _exiting = false;
+      _exit.reverse();
+    }
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _exiting = widget.entry.exiting;
+    if (_exiting) _exit.value = 1;
+  }
+
+  @override
+  void didUpdateWidget(covariant _ToastAnimatedEntry oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _syncExit();
+  }
+
+  @override
+  void dispose() {
+    _exit.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
-    return TweenAnimationBuilder<double>(
+    _syncExit();
+    final enter = TweenAnimationBuilder<double>(
       tween: Tween<double>(begin: 0, end: 1),
       duration: const Duration(milliseconds: 250),
       curve: Curves.easeOut,
@@ -493,8 +566,23 @@ class _ToastAnimatedEntry extends StatelessWidget {
       },
       child: Padding(
         padding: const EdgeInsets.only(bottom: 8),
-        child: LinerToastCard(event: entry.e, onDismiss: onDismiss),
+        child: LinerToastCard(
+          event: widget.entry.e,
+          onDismiss: widget.onDismiss,
+        ),
       ),
+    );
+
+    return AnimatedBuilder(
+      animation: _exit,
+      builder: (context, child) {
+        final t = _exit.value;
+        return Transform.translate(
+          offset: Offset(0, -48 * t),
+          child: Transform.scale(scale: 1 - 0.08 * t, child: child),
+        );
+      },
+      child: enter,
     );
   }
 }
@@ -504,4 +592,8 @@ class _ToastEntry {
 
   final LinerToastEvent e;
   Timer? timer;
+
+  /// Sortie E-21 en cours (la carte anime encore avant retrait).
+  bool exiting = false;
+  Timer? exitTimer;
 }
