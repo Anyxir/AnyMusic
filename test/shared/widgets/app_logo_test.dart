@@ -121,7 +121,7 @@ void main() {
       await pumpGlass(tester, const AppLogo(size: 48));
 
       final semantics = tester.getSemantics(find.byType(Image));
-      expect(semantics.label, 'AnyMusic');
+      expect(semantics.label, 'Liner');
     });
 
     testWidgets('clip arrondi issu des jetons (pas d\'un rayon en dur)', (
@@ -149,7 +149,7 @@ void main() {
       expect(findIcon(MingCuteIcons.musicLine), findsOneWidget);
       // La sémantique du repli porte toujours la marque.
       final semantics = tester.getSemantics(findIcon(MingCuteIcons.musicLine));
-      expect(semantics.label, contains('AnyMusic'));
+      expect(semantics.label, contains('Liner'));
     });
   });
 }

@@ -53,7 +53,7 @@ void main() {
         AppLogo.sizeSplash,
         reason: 'splash : logo à la taille d’identité agrandie',
       );
-      expect(find.text('AnyMusic'), findsOneWidget);
+      expect(find.text('Liner'), findsOneWidget);
       // Le titre est l'UNIQUE autre Text de l'arbre (ni libellé semantique
       // dupliqué en widget, ni texte fantôme).
       expect(find.byType(Text), findsNWidgets(2));
@@ -67,7 +67,7 @@ void main() {
       );
 
       final tokens = tokensOfStandardTheme();
-      final title = tester.widget<Text>(find.text('AnyMusic'));
+      final title = tester.widget<Text>(find.text('Liner'));
       expect(title.style?.color, tokens.textPrimary);
     });
 
@@ -83,7 +83,7 @@ void main() {
       await tester.pump(SplashGate.gateDuration);
 
       // Fondu de sortie amorcé : le splash est encore en arbre…
-      expect(find.text('AnyMusic'), findsOneWidget);
+      expect(find.text('Liner'), findsOneWidget);
       // …et le fondu dure tokens.durationBase, à opacité 0.
       final opacity = tester.widget<AnimatedOpacity>(
         find.byType(AnimatedOpacity),
@@ -92,7 +92,7 @@ void main() {
       expect(opacity.duration, tokensOfStandardTheme().durationBase);
       // puis le splash est retiré de l'arbre, l'app reste en place.
       await tester.pumpAndSettle();
-      expect(find.text('AnyMusic'), findsNothing);
+      expect(find.text('Liner'), findsNothing);
       expect(find.text('contenu app'), findsOneWidget);
     });
   });
@@ -110,12 +110,12 @@ void main() {
 
       // Avant le délai : splash statique, pas d'animation montée.
       expect(find.byType(AnimatedOpacity), findsNothing);
-      expect(find.text('AnyMusic'), findsOneWidget);
+      expect(find.text('Liner'), findsOneWidget);
 
       // À l'expiration : retrait immédiat, même frame, aucune transition
       // à terminer (pumpAndSettle ne changerait plus rien).
       await tester.pump(SplashGate.gateDuration);
-      expect(find.text('AnyMusic'), findsNothing);
+      expect(find.text('Liner'), findsNothing);
       expect(find.byType(AnimatedOpacity), findsNothing);
       expect(find.text('contenu app'), findsOneWidget);
     });

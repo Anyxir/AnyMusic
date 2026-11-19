@@ -18,7 +18,7 @@ void main() {
 
     expect(
       source,
-      contains("PlayerConfiguration(title: 'AnyMusic')"),
+      contains("PlayerConfiguration(title: 'Liner')"),
       reason:
           'le Player doit recevoir PlayerConfiguration(title: AnyMusic) : '
           "c'est ce titre que le mélangeur Windows et le pont média exposent",
