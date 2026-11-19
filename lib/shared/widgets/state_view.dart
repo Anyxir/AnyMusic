@@ -146,6 +146,11 @@ class StateView extends StatelessWidget {
     // Géométrie du rapport §6.7 : min-h-300 seul, min-h-320 avec CTA
     // (gap-14 avant le bouton), titre 17/500 — 18/500 avec CTA — et
     // sous-titre 13 bridé à 320 px de large.
+    //
+    // Le minimum reste une contrainte : sous un parent déjà plus court
+    // (feuille bornée), `enforce` le clamp à la place disponible — jamais
+    // de débordement, et aucun LayoutBuilder (intrinsèques interdits sous
+    // SliverFillRemaining).
     final hasAction = action != null;
     return ConstrainedBox(
       key: const ValueKey<_StateViewKind>(_StateViewKind.empty),
