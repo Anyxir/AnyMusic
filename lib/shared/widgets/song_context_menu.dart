@@ -86,13 +86,17 @@ class _SongContextMenuItemState extends State<SongContextMenuItem>
                 children: [
                   AppIcon(widget.icon, fontSize: 16, color: tokens.textPrimary),
                   const SizedBox(width: 8),
-                  Text(
-                    widget.label,
-                    style: TextStyle(
-                      fontSize: 13,
-                      fontFamily: tokens.fontDefault,
-                      fontWeight: FontWeight.w400,
-                      color: tokens.textPrimary,
+                  Expanded(
+                    child: Text(
+                      widget.label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontFamily: tokens.fontDefault,
+                        fontWeight: FontWeight.w400,
+                        color: tokens.textPrimary,
+                      ),
                     ),
                   ),
                 ],
@@ -239,13 +243,17 @@ class _MenuItemState extends State<_MenuItem>
                 children: [
                   AppIcon(widget.icon, fontSize: 16, color: tokens.textPrimary),
                   const SizedBox(width: 8),
-                  Text(
-                    widget.label,
-                    style: TextStyle(
-                      fontSize: 13,
-                      fontFamily: tokens.fontDefault,
-                      fontWeight: FontWeight.w400,
-                      color: tokens.textPrimary,
+                  Expanded(
+                    child: Text(
+                      widget.label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontFamily: tokens.fontDefault,
+                        fontWeight: FontWeight.w400,
+                        color: tokens.textPrimary,
+                      ),
                     ),
                   ),
                 ],
