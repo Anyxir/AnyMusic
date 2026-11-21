@@ -30,6 +30,7 @@ import 'package:anymusic/domain/models/player_state.dart';
 import 'package:anymusic/domain/models/song.dart';
 import 'package:anymusic/features/downloads/presentation/download_button.dart';
 import 'package:anymusic/features/player/player_controller.dart';
+import 'package:anymusic/features/player/presentation/player_queue_panel.dart';
 import 'package:anymusic/features/playlists/playlists_controller.dart';
 import 'package:anymusic/shared/formats/clock_format.dart';
 import 'package:anymusic/shared/icons/app_icon.dart';
@@ -165,27 +166,25 @@ class _PlayerBody extends ConsumerWidget {
 
     return Padding(
       padding: EdgeInsets.all(tokens.spaceLg),
-      child: Column(
-        children: [
+      child: SingleChildScrollView(
+        child: Column(
+          children: [
           // Pochette : le composant du kit ([SongCover]) — l'URL du morceau
           // est chargée à la taille réellement affichée (`cacheWidth`
           // interne) ; sans URL (ou en erreur), repli honnête « note
-          // dorée ». Élément flexible unique de la colonne : elle rétrécit
-          // d'abord quand un état (chargement, échec) ajoute du contenu —
-          // jamais de débordement sur une fenêtre compacte (360×640).
-          Flexible(
+          // dorée ». Hauteur max bornée pour laisser place au panneau queue
+          // sur petit écran (360×640).
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 320, maxHeight: 320),
             child: Center(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 320),
-                child: AspectRatio(
-                  aspectRatio: 1,
-                  child: LayoutBuilder(
-                    builder: (context, constraints) => SongCover(
-                      key: const Key('player-cover'),
-                      url: song.coverUrl,
-                      title: song.title,
-                      size: constraints.maxWidth,
-                    ),
+              child: AspectRatio(
+                aspectRatio: 1,
+                child: LayoutBuilder(
+                  builder: (context, constraints) => SongCover(
+                    key: const Key('player-cover'),
+                    url: song.coverUrl,
+                    title: song.title,
+                    size: constraints.maxWidth,
                   ),
                 ),
               ),
@@ -267,8 +266,24 @@ class _PlayerBody extends ConsumerWidget {
             tokens: tokens,
           ),
           SizedBox(height: tokens.spaceMd),
+          // Panneau file d'attente (E-29) : lignes 68px, réordonnancement, retrait.
+          // Contraint maxHeight pour éviter débordement sur petit écran (360px).
+          if (state.queue.isNotEmpty)
+            ConstrainedBox(
+              constraints: BoxConstraints(maxHeight: 200),
+              child: PlayerQueuePanel(
+                key: const Key('player-queue-panel'),
+                queue: state.queue,
+                currentIndex: state.currentIndex ?? 0,
+                onRemove: (index) => playerNotifier.removeFromQueue(index),
+                onReorder: (oldIndex, newIndex) => playerNotifier.reorderQueue(oldIndex, newIndex),
+                onPlayAt: (index) => playerNotifier.playAt(index),
+              ),
+            ),
+          SizedBox(height: tokens.spaceMd),
         ],
       ),
+    ),
     );
   }
 }

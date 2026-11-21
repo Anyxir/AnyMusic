@@ -19,6 +19,8 @@ import 'package:flutter_mingcute/flutter_mingcute.dart';
 const double kQueueRowHeight = 68;
 
 /// Panneau file d'attente — liste réordonnable de [PlayerQueueRow].
+///
+/// N'affiche pas le morceau courant (déjà visible en haut du lecteur).
 class PlayerQueuePanel extends StatelessWidget {
   const PlayerQueuePanel({
     super.key,
@@ -37,23 +39,39 @@ class PlayerQueuePanel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // Filtrer le morceau courant : déjà affiché en haut du lecteur.
+    final otherSongs = <Song>[];
+    for (var i = 0; i < queue.length; i++) {
+      if (i != currentIndex) otherSongs.add(queue[i]);
+    }
+
+    if (otherSongs.isEmpty) return const SizedBox.shrink();
+
     return ReorderableListView(
       onReorderItem: (oldIndex, newIndex) {
         if (oldIndex < newIndex) newIndex--;
-        onReorder(oldIndex, newIndex);
+        // Convertir les index filtrés vers les index réels de la queue
+        final realOldIndex = _mapFilteredIndex(oldIndex, otherSongs);
+        final realNewIndex = _mapFilteredIndex(newIndex, otherSongs);
+        onReorder(realOldIndex, realNewIndex);
       },
       children: [
-        for (var index = 0; index < queue.length; index++)
+        for (var index = 0; index < otherSongs.length; index++)
           PlayerQueueRow(
-            key: ValueKey('queue-row-${queue[index].id}'),
-            song: queue[index],
-            index: index,
-            isCurrent: index == currentIndex,
-            onRemove: () => onRemove(index),
-            onPlay: () => onPlayAt(index),
+            key: ValueKey('queue-row-${otherSongs[index].id}'),
+            song: otherSongs[index],
+            index: queue.indexOf(otherSongs[index]),
+            isCurrent: false,
+            onRemove: () => onRemove(queue.indexOf(otherSongs[index])),
+            onPlay: () => onPlayAt(queue.indexOf(otherSongs[index])),
           ),
       ],
     );
+  }
+
+  int _mapFilteredIndex(int filteredIndex, List<Song> filteredSongs) {
+    // Trouver l'index réel dans la queue complète
+    return queue.indexOf(filteredSongs[filteredIndex]);
   }
 }
 

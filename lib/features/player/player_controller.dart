@@ -551,6 +551,35 @@ class PlayerNotifier extends Notifier<PlayerState> {
     _shuffleRemove(index);
   }
 
+  /// Réordonne la file : déplace l'élément [oldIndex] vers [newIndex].
+  /// Met à jour `currentIndex` si la piste courante est déplacée.
+  Future<void> reorderQueue(int oldIndex, int newIndex) async {
+    if (oldIndex < 0 || oldIndex >= state.queue.length) return;
+    if (newIndex < 0 || newIndex >= state.queue.length) return;
+    if (oldIndex == newIndex) return;
+
+    final queue = List<Song>.of(state.queue);
+    final item = queue.removeAt(oldIndex);
+    queue.insert(newIndex, item);
+
+    int? newCurrentIndex = state.currentIndex;
+    if (state.currentIndex != null) {
+      if (oldIndex == state.currentIndex) {
+        newCurrentIndex = newIndex;
+      } else if (oldIndex < state.currentIndex! && newIndex >= state.currentIndex!) {
+        newCurrentIndex = state.currentIndex! - 1;
+      } else if (oldIndex > state.currentIndex! && newIndex <= state.currentIndex!) {
+        newCurrentIndex = state.currentIndex! + 1;
+      }
+    }
+
+    state = state.copyWith(
+      queue: List.unmodifiable(queue),
+      currentIndex: newCurrentIndex,
+    );
+    _shuffleReorder(oldIndex, newIndex);
+  }
+
   /// Arrêt volontaire de la lecture (file vidée, dernière piste retirée) :
   /// le moteur est mis en silence, l'état revient à `idle` sans morceau —
   /// les événements tardifs de la piste supprimée n'ont plus aucun droit
@@ -726,6 +755,19 @@ class PlayerNotifier extends Notifier<PlayerState> {
       for (final i in order)
         if (i != index) i > index ? i - 1 : i,
     ]);
+    _shuffleOrderQueue = List<Song>.unmodifiable(state.queue);
+  }
+
+  /// Réordonne l'ordre mélangé : déplace l'index [oldIndex] vers [newIndex].
+  void _shuffleReorder(int oldIndex, int newIndex) {
+    final order = _shuffleOrder;
+    if (order == null) return;
+    final idx = order.indexOf(oldIndex);
+    if (idx < 0) return;
+    final shifted = List<int>.from(order);
+    shifted.removeAt(idx);
+    shifted.insert(newIndex, oldIndex);
+    _shuffleOrder = List<int>.unmodifiable(shifted);
     _shuffleOrderQueue = List<Song>.unmodifiable(state.queue);
   }
 
