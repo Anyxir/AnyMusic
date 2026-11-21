@@ -34,6 +34,13 @@ import 'package:anymusic/shared/icons/control_icons.dart';
 
 import 'package:flutter_mingcute/flutter_mingcute.dart';
 
+/// Assure que le widget est visible (scroll si nécessaire) avant l'action.
+/// Nécessaire avec le layout scrollable du lecteur.
+Future<void> _ensureVisibleAndTap(WidgetTester t, Finder finder) async {
+  await t.ensureVisible(finder);
+  await t.tap(finder);
+}
+
 /// Wrapper de test Drift-compatible (pattern T5, playlists_ui_test) :
 /// après le corps du test, on démonte l'arbre (pump SizedBox.shrink) puis
 /// on laisse 10 ms pour que les timers Drift (Duration.zero) se résolvent.
@@ -217,7 +224,7 @@ void main() {
       reason: 'en lecture : pause affichée',
     );
 
-    await t.tap(find.byKey(const Key('player-play-toggle')));
+    await _ensureVisibleAndTap(t, find.byKey(const Key('player-play-toggle')));
     await t.pump();
     expect(f.engine.pauseCalls, 1, reason: 'le tap met en pause');
 
@@ -307,7 +314,7 @@ void main() {
       expect(button.onPressed, isNull, reason: 'lecture désactivée en échec');
 
       // Réessai : la résolution est relancée (une seconde tentative réelle).
-      await t.tap(find.text('Réessayer'));
+      await _ensureVisibleAndTap(t, find.text('Réessayer'));
       await t.pump();
       expect(f.resolver.resolved, hasLength(2));
       expect(t.takeException(), isNull);
@@ -330,7 +337,7 @@ void main() {
       await t.pumpAndSettle();
       expect(find.byKey(const Key('player-error')), findsOneWidget);
 
-      await t.tap(find.text('Réessayer'));
+      await _ensureVisibleAndTap(t, find.text('Réessayer'));
       // Écran de chargement : animation en boucle → pumpAndSettle ne se
       // stabilise jamais ; quelques frames suffisent à parcourir la séquence
       // (résolution → ouverture → seek → lecture), tout est synchrone.
@@ -677,7 +684,7 @@ void main() {
 
       // Télécharger : le dépôt reçoit le morceau, l état passe à downloaded
       // et la sanction de retrait (showRemove) s affiche.
-      await t.tap(find.byKey(const Key('download-button')));
+      await _ensureVisibleAndTap(t, find.byKey(const Key('download-button')));
       await t.pumpAndSettle();
       expect(repository.downloads.map((s) => s.id), ['WQhKX4KX']);
       expect(find.byKey(const Key('downloaded-badge')), findsOneWidget);
@@ -700,7 +707,7 @@ void main() {
       );
       await _startPlaying(t);
 
-      await t.tap(find.byKey(const Key('download-button')));
+      await _ensureVisibleAndTap(t, find.byKey(const Key('download-button')));
       await t.pumpAndSettle();
       expect(
         find.byKey(const Key('download-error-message')),
