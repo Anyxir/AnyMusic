@@ -139,7 +139,10 @@ class SongTile extends StatelessWidget {
                     Builder(
                       builder: (context) => IconButton(
                         key: const Key('song-tile-menu'),
-                        visualDensity: VisualDensity.compact,
+                        // Densité standard : sous Windows la densité compacte
+                        // (−8 px) réduit la cible à 40 px mesurés — plancher
+                        // 44 px (pattern du fix-round T5).
+                        visualDensity: VisualDensity.standard,
                         iconSize: tokens.iconAction,
                         padding: EdgeInsets.zero,
                         constraints: BoxConstraints(
