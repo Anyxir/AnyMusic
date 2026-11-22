@@ -34,22 +34,18 @@ Future<void> _pumpMenuItem(
 
 void main() {
   group('SongContextMenu — items du menu clic droit', () {
-    testWidgets('6 items avec libellés Liner exacts', (t) async {
+    testWidgets('4 items avec libellés Liner exacts', (t) async {
       final labels = [
-        'Lancer une station',
         'Lire ensuite',
         'Ajouter à la file d\'attente',
         "J'aime",
         'Ajouter à la playlist',
-        'Partager',
       ];
       final icons = [
-        MingCuteIcons.radioLine,
         MingCuteIcons.playLine,
         MingCuteIcons.addLine,
         MingCuteIcons.heartLine,
         MingCuteIcons.addCircleLine,
-        MingCuteIcons.linkLine,
       ];
 
       for (var i = 0; i < labels.length; i++) {

@@ -37,22 +37,18 @@ Future<void> _pumpDropdownItem(WidgetTester t, {
 
 void main() {
   group('SongDropdownMenu — items du menu ⋮', () {
-    testWidgets('6 items avec libellés Liner exacts', (t) async {
+    testWidgets('4 items avec libellés Liner exacts', (t) async {
       final labels = [
-        'Lancer une station',
         'Lire ensuite',
         'Ajouter à la file d\'attente',
         "J'aime",
         'Ajouter à la playlist',
-        'Partager',
       ];
       final icons = [
-        MingCuteIcons.radioLine,
         MingCuteIcons.playLine,
         MingCuteIcons.addLine,
         MingCuteIcons.heartLine,
         MingCuteIcons.addCircleLine,
-        MingCuteIcons.linkLine,
       ];
 
       for (var i = 0; i < labels.length; i++) {
@@ -100,7 +96,7 @@ void main() {
   });
 
   group('showSongDropdownMenu — ouverture via bouton', () {
-    testWidgets('ouvre le menu aux 6 actions', (t) async {
+    testWidgets('ouvre le menu aux 4 actions', (t) async {
       final actions = <String>[];
 
       await t.pumpWidget(app(
@@ -111,13 +107,11 @@ void main() {
               context: context,
               song: kSong,
               position: const Offset(200, 200),
-              onStartStation: () => actions.add('station'),
               onPlayNext: () => actions.add('play_next'),
               onAddToQueue: () => actions.add('add_queue'),
               onToggleLike: () => actions.add('like'),
               onAddToPlaylist: () => actions.add('add_playlist'),
-              onShare: () => actions.add('share'),
-            ),
+              ),
             child: const Text('Ouvrir menu'),
           ),
         ),
@@ -126,12 +120,11 @@ void main() {
       await t.tap(find.byKey(const Key('trigger-btn')));
       await t.pumpAndSettle();
 
-      expect(find.text('Lancer une station'), findsOneWidget);
+      expect(find.text('Lire ensuite'), findsOneWidget);
       expect(find.text('Lire ensuite'), findsOneWidget);
       expect(find.text('Ajouter à la file d\'attente'), findsOneWidget);
       expect(find.text("J'aime"), findsOneWidget);
       expect(find.text('Ajouter à la playlist'), findsOneWidget);
-      expect(find.text('Partager'), findsOneWidget);
     });
 
     testWidgets('clic sur "J\'aime" appelle onToggleLike et ferme', (t) async {
@@ -145,12 +138,10 @@ void main() {
               context: context,
               song: kSong,
               position: const Offset(200, 200),
-              onStartStation: () {},
               onPlayNext: () {},
               onAddToQueue: () {},
               onToggleLike: () => likeCalled = true,
               onAddToPlaylist: () {},
-              onShare: () {},
             ),
             child: const Text('Ouvrir menu'),
           ),
@@ -176,12 +167,10 @@ void main() {
               context: context,
               song: kSong,
               position: const Offset(200, 200),
-              onStartStation: () {},
               onPlayNext: () {},
               onAddToQueue: () {},
               onToggleLike: () {},
               onAddToPlaylist: () {},
-              onShare: () {},
             ),
             child: const Text('Ouvrir menu'),
           ),
@@ -191,12 +180,12 @@ void main() {
       await t.tap(find.byKey(const Key('trigger-btn')));
       await t.pumpAndSettle();
 
-      expect(find.text('Lancer une station'), findsOneWidget);
+      expect(find.text('Lire ensuite'), findsOneWidget);
 
       await t.tapAt(const Offset(0, 0));
       await t.pumpAndSettle();
 
-      expect(find.text('Lancer une station'), findsNothing);
+      expect(find.text('Lire ensuite'), findsNothing);
     });
 
     testWidgets('Échap ferme le menu', (t) async {
@@ -208,12 +197,10 @@ void main() {
               context: context,
               song: kSong,
               position: const Offset(200, 200),
-              onStartStation: () {},
               onPlayNext: () {},
               onAddToQueue: () {},
               onToggleLike: () {},
               onAddToPlaylist: () {},
-              onShare: () {},
             ),
             child: const Text('Ouvrir menu'),
           ),
@@ -223,12 +210,12 @@ void main() {
       await t.tap(find.byKey(const Key('trigger-btn')));
       await t.pumpAndSettle();
 
-      expect(find.text('Lancer une station'), findsOneWidget);
+      expect(find.text('Lire ensuite'), findsOneWidget);
 
       await t.sendKeyEvent(LogicalKeyboardKey.escape);
       await t.pumpAndSettle();
 
-      expect(find.text('Lancer une station'), findsNothing);
+      expect(find.text('Lire ensuite'), findsNothing);
     });
   });
 }
