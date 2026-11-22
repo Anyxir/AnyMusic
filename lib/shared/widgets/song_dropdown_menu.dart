@@ -2,7 +2,7 @@
 ///
 /// Glass menu : `rounded-[11px] p-[4px] min-w-[160px] bg-black/5 dark:bg-white/7
 /// backdrop-blur-2xl backdrop-saturate-150`, items `h-[30px] rounded-[8px] px-[9px] text-[13px]`,
-/// entrée `scale .96→1 100 ms`. 6 actions : station, play-next, add-queue, like, add-playlist, share.
+/// entrée `scale .96→1 100 ms`. 4 actions : play-next, add-queue, like, add-playlist.
 /// Positionnement top/bottom via `preferBelow` (défaut true = en dessous).
 library;
 
@@ -17,17 +17,19 @@ import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 /// Affiche le menu dropdown à [position] (coordonnées globales).
 /// [preferBelow] = true → menu sous le bouton (bottom), false = au-dessus (top).
 /// Retourne `true` si une action a été déclenchée.
+///
+/// 4 actions réelles d'AnyMusic : « Lancer une station » et « Partager »
+/// sont absentes — ces fonctions n'existent pas dans l'app (jamais un
+/// bouton qui ne fait rien).
 Future<bool> showSongDropdownMenu({
   required BuildContext context,
   required Song song,
   required Offset position,
   bool preferBelow = true,
-  required VoidCallback onStartStation,
   required VoidCallback onPlayNext,
   required VoidCallback onAddToQueue,
   required VoidCallback onToggleLike,
   required VoidCallback onAddToPlaylist,
-  required VoidCallback onShare,
 }) {
   song.hashCode; // requis par API, pas utilisé directement
   return showMenu<bool>(
@@ -39,11 +41,6 @@ Future<bool> showSongDropdownMenu({
       position.dy,
     ),
     items: [
-      SongDropdownMenuItem(
-        label: 'Lancer une station',
-        icon: MingCuteIcons.radioLine,
-        onTap: onStartStation,
-      ),
       SongDropdownMenuItem(
         label: 'Lire ensuite',
         icon: MingCuteIcons.playLine,
@@ -63,11 +60,6 @@ Future<bool> showSongDropdownMenu({
         label: 'Ajouter à la playlist',
         icon: MingCuteIcons.addCircleLine,
         onTap: onAddToPlaylist,
-      ),
-      SongDropdownMenuItem(
-        label: 'Partager',
-        icon: MingCuteIcons.linkLine,
-        onTap: onShare,
       ),
     ],
     elevation: 0,
