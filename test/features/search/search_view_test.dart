@@ -369,8 +369,8 @@ void main() {
     expect(t.takeException(), isNull);
   });
 
-  uiTest('affordance d ajout à la playlist : cible ≥ 44 px, sémantique '
-      '« action + morceau », feuille en verre ouverte', (t) async {
+  uiTest('menu de rangée : cible ≥ 44 px, rôle button, ouvre les 4 actions '
+      'puis la feuille « Ajouter à la playlist »', (t) async {
     final fake = _FakeCatalogRepository();
     final downloads = FakeDownloadRepository();
     await t.pumpWidget(
@@ -382,32 +382,38 @@ void main() {
     fake.completeLast(Ok(_page([_skyfall])));
     await t.pumpAndSettle();
 
-    final add = find.byKey(const Key('search-add-to-playlist'));
+    final menu = find.byKey(const Key('song-tile-menu'));
     expect(
-      add,
+      menu,
       findsOneWidget,
-      reason: 'tâche 7 : l affordance d ajout est montée sur la rangée',
+      reason: 'E-24 : chaque rangée porte le bouton ⋮',
     );
     expect(
-      t.getSize(add).shortestSide,
+      t.getSize(menu).shortestSide,
       greaterThanOrEqualTo(44),
       reason: 'cible tactile ≥ 44 px',
     );
-    final semantics = t.getSemantics(add);
+    final semantics = t.getSemantics(menu);
     expect(semantics.flagsCollection.isButton, isTrue, reason: 'rôle button');
-    expect(
-      semantics.label,
-      contains('Skyfall'),
-      reason: 'libellé = action + morceau',
-    );
 
-    await t.tap(find.byKey(const Key('search-add-to-playlist')));
+    await t.tap(menu);
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 300));
+    expect(find.text('Lire ensuite'), findsOneWidget);
+    expect(find.text('Ajouter à la playlist'), findsOneWidget);
+
+    await t.tap(find.text('Ajouter à la playlist'));
     // `pumpAndSettle` ne s'applique pas ici : la feuille en verre minimal
     // garde un pulse résiduel, on pousse des cadres explicites.
-    await t.pump(); // lance l'animation de la route
+    await t.pump(); // ferme le menu, lance l'animation de la route
     await t.pump(const Duration(milliseconds: 300));
     await t.pump(const Duration(milliseconds: 300));
     await t.pump(const Duration(milliseconds: 300));
+    expect(
+      find.byKey(const Key('add-to-playlist-sheet')),
+      findsOneWidget,
+      reason: 'le menu ouvre la vraie feuille d ajout',
+    );
     expect(t.takeException(), isNull);
   });
 
