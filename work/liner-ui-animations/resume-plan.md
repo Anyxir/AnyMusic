@@ -3,28 +3,35 @@
 Constat (2026-11-22) : les widgets existent mais 3/4 ne sont jamais montres.
 Seul le panneau file d'attente est visible dans le lecteur.
 
-## Lot I — Menus 4 actions, branches
+## Lot I — Menus 4 actions, branches [LIVRE]
 
-1. Retirer « Lancer une station » et « Partager » des deux menus (API a 4 callbacks).
-   - lib/shared/widgets/song_context_menu.dart
-   - lib/shared/widgets/song_dropdown_menu.dart
-   - tests existants : song_context_menu_test, song_dropdown_menu_test,
-     context_menu_integration_test (6 -> 4 items).
-2. Helper `openSongRowMenu` : branche les 4 actions reelles
-   (playNext, addToQueue, toggleLike, showAddToPlaylistSheet) via
-   ProviderScope.containerOf — aucun ref a threader.
-3. SongTile : param `onOpenMenu(position, preferBelow)` ->
-   clic droit (GestureDetector onSecondaryTap) + bouton ⋮ en trailing.
-4. Ecrans : search, library, playlist detail, downloads, artist passent
-   `onOpenMenu`.
+1. Menus reduits a 4 actions reelles (station/partager retires). OK.
+2. Helper `openSongRowMenu` (lib/shared/widgets/song_row_menu.dart) :
+   playNext, addToQueue, toggleLike, showAddToPlaylistSheet via
+   ProviderScope.containerOf. OK.
+3. SongTile : `onOpenMenu(position, preferBelow)` -> clic droit
+   (InkWell.onSecondaryTapDown) + bouton ⋮ trailing (44 px, densite
+   standard). Duree omise sous 360 px de contenu pour eviter le
+   debordement avec le bouton. OK.
+4. Ecrans branches : search, library, playlist detail, downloads, artist.
+   Fix bonus : les items de menu ferment le menu AVANT l'action (sinon
+   la feuille playlist etait poppee immediatement).
+   Recherche : l'ancien bouton « + » est remplace par le menu ⋮.
 
-## Lot J — Paroles via LRCLIB
+## Lot J — Paroles via LRCLIB [LIVRE]
 
-1. `LrclibClient` GET https://lrclib.net/api/get?track_name&artist_name
-   (syncedLyrics LRC ou plainLyrics), Result typé, MockClient en test.
-2. Provider lyrics : parse LRC -> lignes + timestamps, currentLine derive
-   de la position du lecteur.
-3. Bouton « Paroles » dans le lecteur -> PlayerLyricsPanel (compose existant).
+1. `LrclibClient` GET https://lrclib.net/api/get (syncedLyrics /
+   plainLyrics), Result type, MockClient en test. OK.
+2. `lyrics_controller.dart` : parseLrc, currentLyricLine,
+   currentSongLyricsProvider (suit le morceau courant, echec -> null).
+3. `PlayerLyricsSection` dans le lecteur : bascule `player-lyrics-toggle`,
+   panneau synchronise (position reelle), brut, chargement ou
+   « Paroles indisponibles pour ce morceau ».
+
+## Connu (hors perimetre)
+
+- test `boutons du lecteur : compression au press style Liner` echoue
+  aussi sur HEAD avant ces lots (0.96 vs 1.0) — pre-existant.
 
 ## Regles
 
