@@ -25,6 +25,7 @@ import 'package:anymusic/features/downloads/downloads_controller.dart';
 import 'package:anymusic/features/downloads/presentation/download_messages.dart';
 import 'package:anymusic/shared/widgets/failure_banner.dart';
 import 'package:anymusic/shared/widgets/liner_press_scale.dart';
+import 'package:anymusic/shared/widgets/song_row_menu.dart';
 import 'package:anymusic/shared/widgets/song_tile.dart';
 import 'package:anymusic/shared/widgets/state_view.dart';
 import 'package:flutter/material.dart';
@@ -218,7 +219,16 @@ class _DownloadedTrackTile extends ConsumerWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              SongTile(song: track.toSong()),
+              SongTile(
+                song: track.toSong(),
+                // E-24 : clic droit + bouton ⋮, 4 actions reelles.
+                onOpenMenu: (position, preferBelow) => openSongRowMenu(
+                  context,
+                  song: track.toSong(),
+                  position: position,
+                  preferBelow: preferBelow,
+                ),
+              ),
               Row(
                 children: [
                   Expanded(
