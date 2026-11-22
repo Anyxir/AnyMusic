@@ -42,6 +42,7 @@ import 'package:anymusic/shared/icons/app_icon.dart';
 import 'package:anymusic/shared/widgets/app_logo.dart';
 import 'package:anymusic/shared/widgets/failure_banner.dart';
 import 'package:anymusic/shared/widgets/liner_press_scale.dart';
+import 'package:anymusic/shared/widgets/song_row_menu.dart';
 import 'package:anymusic/shared/widgets/song_tile.dart';
 import 'package:anymusic/shared/widgets/state_view.dart';
 import 'package:anymusic/widgets/liner_search_field.dart';
@@ -634,7 +635,18 @@ class _LibraryTile extends ConsumerWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              SongTile(song: song, onPlay: onPlay, showDownload: true),
+              SongTile(
+                song: song,
+                onPlay: onPlay,
+                showDownload: true,
+                // E-24 : clic droit + bouton ⋮, 4 actions reelles.
+                onOpenMenu: (position, preferBelow) => openSongRowMenu(
+                  context,
+                  song: song,
+                  position: position,
+                  preferBelow: preferBelow,
+                ),
+              ),
               Row(
                 mainAxisAlignment: MainAxisAlignment.end,
                 children: [
