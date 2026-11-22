@@ -30,13 +30,10 @@ Future<bool> openSongRowMenu(
   final player = container.read(playerControllerProvider.notifier);
   final playlists = container.read(playlistsControllerProvider.notifier);
 
-  final onPlayNext = () => player.playNext(song);
-  final onAddToQueue = () => player.addToQueue(song);
-  final onToggleLike = () => playlists.toggleLike(song);
-  final onAddToPlaylist = () => showAddToPlaylistSheet(
-    context,
-    song: song,
-  );
+  void onPlayNext() => player.playNext(song);
+  void onAddToQueue() => player.addToQueue(song);
+  void onToggleLike() => playlists.toggleLike(song);
+  void onAddToPlaylist() => showAddToPlaylistSheet(context, song: song);
 
   return preferBelow
       ? showSongDropdownMenu(

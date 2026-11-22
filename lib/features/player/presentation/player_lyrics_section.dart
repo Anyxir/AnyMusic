@@ -81,7 +81,6 @@ class _LyricsContent extends ConsumerWidget {
             ? _SyncedView(lyrics: lyrics)
             : PlayerLyricsPanel(lyrics: lyrics.text, currentLine: -1),
       AsyncError() => _unavailable(context),
-      _ => _unavailable(context),
     };
   }
 
