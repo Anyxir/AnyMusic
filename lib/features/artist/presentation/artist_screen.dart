@@ -44,6 +44,7 @@ import 'package:anymusic/app/liner_background_source.dart';
 import 'package:anymusic/shared/widgets/app_logo.dart';
 import 'package:anymusic/shared/widgets/liner_page_background.dart';
 import 'package:anymusic/shared/widgets/liner_press_scale.dart';
+import 'package:anymusic/shared/widgets/song_row_menu.dart';
 import 'package:anymusic/shared/widgets/song_tile.dart';
 import 'package:anymusic/shared/widgets/state_view.dart';
 import 'package:flutter/material.dart';
@@ -471,6 +472,13 @@ class _ArtistSongTile extends StatelessWidget {
               context.pushNamed('player');
             }
           },
+          // E-24 : clic droit + bouton ⋮, 4 actions reelles.
+          onOpenMenu: (position, preferBelow) => openSongRowMenu(
+            context,
+            song: song,
+            position: position,
+            preferBelow: preferBelow,
+          ),
         );
       },
     );
