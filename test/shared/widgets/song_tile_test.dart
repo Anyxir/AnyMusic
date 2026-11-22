@@ -16,6 +16,7 @@ import 'package:anymusic/shared/widgets/artist_links.dart';
 import 'package:anymusic/shared/widgets/song_cover.dart';
 import 'package:anymusic/shared/widgets/song_tile.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -238,6 +239,66 @@ void main() {
       );
 
       expect(find.byType(DownloadButton), findsNothing);
+    });
+  });
+
+  group('menu de rangée (E-24 : clic droit + bouton ⋮)', () {
+    testWidgets('sans onOpenMenu : aucun bouton ⋮, la rangée reste nue', (
+      t,
+    ) async {
+      await t.pumpWidget(harness(SongTile(song: kSong, onPlay: () {})));
+
+      expect(find.byKey(const Key('song-tile-menu')), findsNothing);
+    });
+
+    testWidgets('avec onOpenMenu : bouton ⋮ en trailing qui ouvre le menu', (
+      t,
+    ) async {
+      Offset? opened;
+      await t.pumpWidget(
+        harness(
+          SongTile(
+            song: kSong,
+            onPlay: () {},
+            onOpenMenu: (position, preferBelow) {
+              opened = position;
+              expect(preferBelow, isTrue);
+            },
+          ),
+        ),
+      );
+
+      final button = find.byKey(const Key('song-tile-menu'));
+      expect(button, findsOneWidget);
+      await t.tap(button);
+      expect(opened, isNotNull, reason: 'bouton ⋮ → ouverture du menu');
+      expect(opened!.dx.isFinite && opened!.dy.isFinite, isTrue);
+    });
+
+    testWidgets('clic droit sur la ligne ouvre le menu (preferBelow: false)', (
+      t,
+    ) async {
+      var opens = 0;
+      bool? below;
+      await t.pumpWidget(
+        harness(
+          SongTile(
+            song: kSong,
+            onPlay: () {},
+            onOpenMenu: (position, preferBelow) {
+              opens++;
+              below = preferBelow;
+            },
+          ),
+        ),
+      );
+
+      await t.tap(
+        find.byKey(const Key('song-tile')),
+        buttons: kSecondaryMouseButton,
+      );
+      expect(opens, 1, reason: 'un seul clic droit → une ouverture');
+      expect(below, isFalse, reason: 'menu contextuel au-dessus du pointeur');
     });
   });
 
