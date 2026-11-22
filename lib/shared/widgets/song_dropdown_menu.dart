@@ -131,8 +131,11 @@ class _SongDropdownMenuItemState extends State<SongDropdownMenuItem> with Single
           type: MaterialType.transparency,
           child: InkWell(
             onTap: () {
-              widget.onTap();
+              // Fermer le menu AVANT l'action : « Ajouter a la playlist »
+              // pousse une feuille modale — si elle s'ouvre pendant que le
+              // menu est encore au sommet, le pop la fermerait aussitot.
               Navigator.pop(context, true);
+              widget.onTap();
             },
             borderRadius: BorderRadius.circular(8),
             child: SizedBox(
