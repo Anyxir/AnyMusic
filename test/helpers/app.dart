@@ -177,6 +177,17 @@ Widget app([Widget? child]) {
   return _withPlayerComposition(const AnymusicApp());
 }
 
+/// Composant simple dans la composition PLAYER complète (mêmes surcharges
+/// hors-ligne qu'[appAt] : moteur factice, dépôts mémoire) — pour tester un
+/// widget qui lit les providers réels (`ProviderScope.containerOf`) sans
+/// monter l'application routée.
+Widget appWithPlayer(Widget child) => _withPlayerComposition(
+  MaterialApp(
+    theme: buildAnymusicTheme(AnymusicAppearance.standard),
+    home: Directionality(textDirection: TextDirection.ltr, child: child),
+  ),
+);
+
 /// Monte [widget] dans le harnais de composants en verre :
 /// `MaterialApp` thémé AnyMusic (le VRAI thème Material — la luminosité du
 /// verre est ainsi résolue `dark` par `Theme.maybeBrightnessOf`, la cascade
