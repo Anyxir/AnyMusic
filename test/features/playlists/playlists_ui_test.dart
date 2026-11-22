@@ -717,6 +717,29 @@ void main() {
       expect(t.takeException(), isNull, reason: 'aucun débordement');
     });
 
+    uiTest('menu de rangée E-24 : bouton ⋮ par entrée, 4 actions réelles', (
+      t,
+    ) async {
+      await t.pumpWidget(_harness(const PlaylistsScreen()));
+      await _flush(t);
+      await _seed(t, 'Route', const [kSongA, kSongB]);
+
+      await t.tap(find.text('Route'));
+      await t.pumpAndSettle();
+
+      final menus = find.byKey(const Key('song-tile-menu'));
+      expect(menus, findsNWidgets(2), reason: 'un ⋮ par entrée de playlist');
+
+      await t.tap(menus.first);
+      await t.pump();
+      await t.pump(const Duration(milliseconds: 300));
+      expect(find.text('Lire ensuite'), findsOneWidget);
+      expect(find.text('Ajouter à la file d\'attente'), findsOneWidget);
+      expect(find.text("J'aime"), findsOneWidget);
+      expect(find.text('Ajouter à la playlist'), findsOneWidget);
+      expect(t.takeException(), isNull);
+    });
+
     uiTest('entrées : rangées SongTile, lecture par tuile et par bandeau, '
         'réordonnancement et retrait (≥ 44 px, sémantique)', (t) async {
       // Le mini-lecteur chargé dès la lecture par tuile réduit la hauteur du

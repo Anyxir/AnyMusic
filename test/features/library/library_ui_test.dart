@@ -217,6 +217,41 @@ void main() {
     expect(t.takeException(), isNull);
   });
 
+  uiTest('menu de rangée E-24 : bouton ⋮ sur les tuiles aimées et '
+      'téléchargées, 4 actions réelles', (t) async {
+    final downloads = FakeDownloadRepository()..tracks = const [kDownloaded];
+    await t.pumpWidget(_harness(const LibraryScreen(), downloads: downloads));
+    await _seedLiked(t, kLikedA);
+    await _container(
+      t,
+      find.byType(LibraryScreen),
+    ).read(libraryControllerProvider.notifier).load();
+    await _flush(t);
+
+    final likedMenu = find.descendant(
+      of: find.byKey(const Key('library-liked-item')),
+      matching: find.byKey(const Key('song-tile-menu')),
+    );
+    expect(likedMenu, findsOneWidget, reason: 'tuile aimée : bouton ⋮');
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('library-downloaded-item')),
+        matching: find.byKey(const Key('song-tile-menu')),
+      ),
+      findsOneWidget,
+      reason: 'tuile téléchargée : bouton ⋮',
+    );
+
+    await t.tap(likedMenu);
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 300));
+    expect(find.text('Lire ensuite'), findsOneWidget);
+    expect(find.text('Ajouter à la file d\'attente'), findsOneWidget);
+    expect(find.text("J'aime"), findsOneWidget);
+    expect(find.text('Ajouter à la playlist'), findsOneWidget);
+    expect(t.takeException(), isNull);
+  });
+
   uiTest('lecture : file de section (départ à l index touché)', (t) async {
     final downloads = FakeDownloadRepository()..tracks = const [kDownloaded];
     await t.pumpWidget(_harness(const LibraryScreen(), downloads: downloads));

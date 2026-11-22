@@ -274,6 +274,27 @@ void main() {
     },
   );
 
+  artistUiTest('menu de rangée E-24 : bouton ⋮ par tuile, 4 actions réelles', (
+    t,
+  ) async {
+    final repo = _FakeCatalogRepository()
+      ..artistResults['a1'] = const Ok<ArtistDetail, Failure>(_kDetail);
+    await t.pumpWidget(_harness(repo));
+    await _flush(t);
+
+    final menus = find.byKey(const Key('song-tile-menu'));
+    expect(menus, findsNWidgets(2), reason: 'un ⋮ par tuile morceau');
+
+    await t.tap(menus.first);
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 300));
+    expect(find.text('Lire ensuite'), findsOneWidget);
+    expect(find.text('Ajouter à la file d\'attente'), findsOneWidget);
+    expect(find.text("J'aime"), findsOneWidget);
+    expect(find.text('Ajouter à la playlist'), findsOneWidget);
+    expect(t.takeException(), isNull);
+  });
+
   artistUiTest(
     'mini-lecteur : absent sans morceau, présent avec un morceau en lecture',
     (t) async {

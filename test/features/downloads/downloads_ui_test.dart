@@ -503,6 +503,30 @@ void main() {
       expect(t.takeException(), isNull);
     });
 
+    testWidgets('menu de rangée E-24 : bouton ⋮, 4 actions réelles', (
+      t,
+    ) async {
+      final repository = FakeDownloadRepository()..tracks = const [kTrack];
+      await t.pumpWidget(_harness(repository, const DownloadsScreen()));
+      final container = ProviderScope.containerOf(
+        t.element(find.byType(DownloadsScreen)),
+      );
+      await container.read(downloadsControllerProvider.notifier).load();
+      await t.pump();
+
+      final menu = find.byKey(const Key('song-tile-menu'));
+      expect(menu, findsOneWidget, reason: 'un ⋮ par téléchargement');
+
+      await t.tap(menu);
+      await t.pump();
+      await t.pump(const Duration(milliseconds: 300));
+      expect(find.text('Lire ensuite'), findsOneWidget);
+      expect(find.text('Ajouter à la file d\'attente'), findsOneWidget);
+      expect(find.text("J'aime"), findsOneWidget);
+      expect(find.text('Ajouter à la playlist'), findsOneWidget);
+      expect(t.takeException(), isNull);
+    });
+
     testWidgets('sous Windows : suppression de la liste ≥ 44 px', (t) async {
       debugDefaultTargetPlatformOverride = TargetPlatform.windows;
       try {
