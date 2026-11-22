@@ -16,7 +16,10 @@ import 'package:anymusic/domain/models/song.dart';
 import 'package:anymusic/domain/repositories/download_repository.dart';
 import 'package:anymusic/domain/repositories/stream_resolver.dart';
 import 'package:anymusic/features/downloads/downloads_controller.dart';
+import 'package:anymusic/data/remote/lrclib_client.dart';
+import 'package:anymusic/features/player/lyrics_controller.dart';
 import 'package:anymusic/features/player/player_controller.dart';
+import 'package:anymusic/features/player/presentation/player_lyrics_panel.dart';
 import 'package:anymusic/features/player/presentation/player_screen.dart';
 import 'package:anymusic/shared/widgets/song_cover.dart';
 import 'package:flutter/foundation.dart';
@@ -78,7 +81,11 @@ const Song _song = Song(
   return (engine: engine, resolver: resolver);
 }
 
-Widget _harness(FakePlaybackEngine engine, StreamResolver resolver) {
+Widget _harness(
+  FakePlaybackEngine engine,
+  StreamResolver resolver, {
+  LrclibClient? lyricsClient,
+}) {
   final database = AppDatabase(memoryConnection());
   addTearDown(database.close);
   return ProviderScope(
@@ -89,6 +96,8 @@ Widget _harness(FakePlaybackEngine engine, StreamResolver resolver) {
       // Le lecteur enrichi (tâche 9) monte un bouton de téléchargement : le
       // dépôt faux, aucun réseau.
       downloadsRepositoryProvider.overrideWithValue(FakeDownloadRepository()),
+      if (lyricsClient != null)
+        lrclibClientProvider.overrideWithValue(lyricsClient),
     ],
     child: app(const PlayerScreen()),
   );
@@ -162,7 +171,80 @@ AnimatedScale _pressScaleOf(WidgetTester t, Finder button, String key) {
   return t.widget<AnimatedScale>(outside);
 }
 
+/// Client LRCLIB factice : reponse preprogrammee, aucun reseau.
+class _FakeLrclibClient extends LrclibClient {
+  _FakeLrclibClient(this.result);
+
+  final Result<LrclibLyrics, Failure> result;
+
+  @override
+  Future<Result<LrclibLyrics, Failure>> fetchLyrics({
+    required String trackName,
+    required String artistName,
+  }) async => result;
+}
+
 void main() {
+  uiTest('paroles : le bouton affiche le panneau avec les lignes LRCLIB', (
+    t,
+  ) async {
+    final f = _fakes();
+    await t.pumpWidget(
+      _harness(
+        f.engine,
+        f.resolver,
+        lyricsClient: _FakeLrclibClient(
+          const Ok(
+            LrclibLyrics(
+              syncedLyrics: '[00:00.15] Is this the real life?\n'
+                  '[00:07.13] Caught in a landslide',
+            ),
+          ),
+        ),
+      ),
+    );
+    await _startPlaying(t);
+
+    await _ensureVisibleAndTap(
+      t,
+      find.byKey(const Key('player-lyrics-toggle')),
+    );
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 300));
+
+    expect(find.byType(PlayerLyricsPanel), findsOneWidget);
+    expect(find.text('Is this the real life?'), findsOneWidget);
+    expect(t.takeException(), isNull);
+  });
+
+  uiTest('paroles indisponibles : etat honnete, jamais de contenu invente', (
+    t,
+  ) async {
+    final f = _fakes();
+    await t.pumpWidget(
+      _harness(
+        f.engine,
+        f.resolver,
+        lyricsClient: _FakeLrclibClient(const Err(NotFoundFailure('Skyfall'))),
+      ),
+    );
+    await _startPlaying(t);
+
+    await _ensureVisibleAndTap(
+      t,
+      find.byKey(const Key('player-lyrics-toggle')),
+    );
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 300));
+
+    expect(find.byType(PlayerLyricsPanel), findsNothing);
+    expect(
+      find.text('Paroles indisponibles pour ce morceau'),
+      findsOneWidget,
+    );
+    expect(t.takeException(), isNull);
+  });
+
   uiTest('aucun morceau : invite honnête, aucun contrôle fantôme', (t) async {
     final f = _fakes();
     await t.pumpWidget(_harness(f.engine, f.resolver));
