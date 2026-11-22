@@ -87,86 +87,91 @@ class SongTile extends StatelessWidget {
             // Clic droit (E-24) : menu contextuel au pointeur.
             onSecondaryTapDown: onOpenMenu == null
                 ? null
-                : (details) =>
-                      onOpenMenu!(details.globalPosition, false),
+                : (details) => onOpenMenu!(details.globalPosition, false),
             // Survoll (E-16 : rangées `hover:bg-border-alpha-14`) : alpha-14
             // du jeton Liner, transition portée par l'ink Material.
             hoverColor: context.linerTokens.borderWhiteAlpha14,
             child: Padding(
               padding: EdgeInsets.symmetric(vertical: tokens.spaceXs),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.center,
-                children: [
-                  SongCover(url: song.coverUrl, size: tokens.size40),
-                  SizedBox(width: tokens.spaceSm),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(
-                          song.title,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          // Seule ellipsis autorisée du kit : le titre, à
-                          // lui seul, au moins une ligne au complet.
-                          style: textTheme.titleMedium?.copyWith(
-                            color: tokens.textPrimary,
+              child: LayoutBuilder(
+                builder: (context, constraints) => Row(
+                  crossAxisAlignment: CrossAxisAlignment.center,
+                  children: [
+                    SongCover(url: song.coverUrl, size: tokens.size40),
+                    SizedBox(width: tokens.spaceSm),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            song.title,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            // Seule ellipsis autorisée du kit : le titre, à
+                            // lui seul, au moins une ligne au complet.
+                            style: textTheme.titleMedium?.copyWith(
+                              color: tokens.textPrimary,
+                            ),
                           ),
-                        ),
-                        // Rangée dense Liner : les artistes seuls, jamais
-                        // l'accent — une seule ligne sous le titre.
-                        ArtistLinks(song: song),
-                      ],
-                    ),
-                  ),
-                  if (song.durationSeconds != null) ...[
-                    SizedBox(width: tokens.spaceXs),
-                    Text(
-                      formatSongDuration(song.durationSeconds!),
-                      style: textTheme.bodyMedium?.copyWith(
-                        color: tokens.textSecondary,
+                          // Rangée dense Liner : les artistes seuls, jamais
+                          // l'accent — une seule ligne sous le titre.
+                          ArtistLinks(song: song),
+                        ],
                       ),
                     ),
-                  ],
-                  if (showDownload) ...[
-                    SizedBox(width: tokens.spaceXs),
-                    DownloadButton(song: song, compact: true),
-                  ],
-                  // Bouton ⋮ (E-24) : menu au centre du bouton.
-                  if (onOpenMenu != null) ...[
-                    SizedBox(width: tokens.spaceXs),
-                    Builder(
-                      builder: (context) => IconButton(
-                        key: const Key('song-tile-menu'),
-                        // Densité standard : sous Windows la densité compacte
-                        // (−8 px) réduit la cible à 40 px mesurés — plancher
-                        // 44 px (pattern du fix-round T5).
-                        visualDensity: VisualDensity.standard,
-                        iconSize: tokens.iconAction,
-                        padding: EdgeInsets.zero,
-                        constraints: BoxConstraints(
-                          minWidth: tokens.size44,
-                          minHeight: tokens.size44,
+                    // Durée omise sous 360 px de contenu : pochette + actions
+                    // (téléchargement, ⋮) y dépassent la largeur — borne de
+                    // mise en page par contrainte, jamais par plateforme.
+                    if (song.durationSeconds != null &&
+                        constraints.maxWidth >= 360) ...[
+                      SizedBox(width: tokens.spaceXs),
+                      Text(
+                        formatSongDuration(song.durationSeconds!),
+                        style: textTheme.bodyMedium?.copyWith(
+                          color: tokens.textSecondary,
                         ),
-                        icon: const Icon(Icons.more_vert),
-                        tooltip: 'Plus d\'actions',
-                        onPressed: () {
-                          final box =
-                              context.findRenderObject()! as RenderBox;
-                          final offset = box.localToGlobal(
-                            Offset.zero,
-                          ) + box.size.center(Offset.zero);
-                          onOpenMenu!(offset, true);
-                        },
                       ),
-                    ),
+                    ],
+                    if (showDownload) ...[
+                      SizedBox(width: tokens.spaceXs),
+                      DownloadButton(song: song, compact: true),
+                    ],
+                    // Bouton ⋮ (E-24) : menu au centre du bouton.
+                    if (onOpenMenu != null) ...[
+                      SizedBox(width: tokens.spaceXs),
+                      Builder(
+                        builder: (context) => IconButton(
+                          key: const Key('song-tile-menu'),
+                          // Densité standard : sous Windows la densité compacte
+                          // (−8 px) réduit la cible à 40 px mesurés — plancher
+                          // 44 px (pattern du fix-round T5).
+                          visualDensity: VisualDensity.standard,
+                          iconSize: tokens.iconAction,
+                          padding: EdgeInsets.zero,
+                          constraints: BoxConstraints(
+                            minWidth: tokens.size44,
+                            minHeight: tokens.size44,
+                          ),
+                          icon: const Icon(Icons.more_vert),
+                          tooltip: 'Plus d\'actions',
+                          onPressed: () {
+                            final box =
+                                context.findRenderObject()! as RenderBox;
+                            final offset =
+                                box.localToGlobal(Offset.zero) +
+                                box.size.center(Offset.zero);
+                            onOpenMenu!(offset, true);
+                          },
+                        ),
+                      ),
+                    ],
+                    if (trailing != null) ...[
+                      SizedBox(width: tokens.spaceXs),
+                      trailing!,
+                    ],
                   ],
-                  if (trailing != null) ...[
-                    SizedBox(width: tokens.spaceXs),
-                    trailing!,
-                  ],
-                ],
+                ),
               ),
             ),
           ),
