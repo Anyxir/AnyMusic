@@ -30,6 +30,7 @@ import 'package:anymusic/domain/models/player_state.dart';
 import 'package:anymusic/domain/models/song.dart';
 import 'package:anymusic/features/downloads/presentation/download_button.dart';
 import 'package:anymusic/features/player/player_controller.dart';
+import 'package:anymusic/features/player/presentation/player_lyrics_section.dart';
 import 'package:anymusic/features/player/presentation/player_queue_panel.dart';
 import 'package:anymusic/features/playlists/playlists_controller.dart';
 import 'package:anymusic/shared/formats/clock_format.dart';
@@ -265,6 +266,9 @@ class _PlayerBody extends ConsumerWidget {
             onShuffleToggle: () => playerNotifier.setShuffle(!state.shuffle),
             tokens: tokens,
           ),
+          SizedBox(height: tokens.spaceMd),
+          // Paroles (Lot J / E-36) : bascule + panneau synchronise LRCLIB.
+          const PlayerLyricsSection(),
           SizedBox(height: tokens.spaceMd),
           // Panneau file d'attente (E-29) : lignes 68px, réordonnancement, retrait.
           // Contraint maxHeight pour éviter débordement sur petit écran (360px).
