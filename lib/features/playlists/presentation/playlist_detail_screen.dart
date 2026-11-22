@@ -56,6 +56,7 @@ import 'package:anymusic/shared/icons/control_icons.dart';
 import 'package:anymusic/shared/widgets/liner_page_background.dart';
 import 'package:anymusic/shared/widgets/liner_press_scale.dart';
 import 'package:anymusic/shared/widgets/song_metadata_line.dart';
+import 'package:anymusic/shared/widgets/song_row_menu.dart';
 import 'package:anymusic/shared/widgets/song_tile.dart';
 import 'package:anymusic/shared/widgets/state_view.dart';
 import 'package:flutter/material.dart';
@@ -712,6 +713,13 @@ class PlaylistSongTile extends ConsumerWidget {
       song: song,
       showDownload: true,
       onPlay: () => notifier.playPlaylist(playlistId, startIndex: position),
+      // E-24 : clic droit + bouton ⋮, 4 actions reelles.
+      onOpenMenu: (position, preferBelow) => openSongRowMenu(
+        context,
+        song: song,
+        position: position,
+        preferBelow: preferBelow,
+      ),
     );
     final remove = Semantics(
       key: const Key('song-remove'),
