@@ -14,11 +14,10 @@
 ///
 /// Tâche 7 : chaque résultat est la **SongTile du kit partagé** — pochette,
 /// artistes cliquables (lien `SongMetadataLine` : album/année omis si la
-/// source ne les fournit), durée, bouton de téléchargement compact — et une
-/// affordance d'**ajout à une playlist** (feuille en verre de la feature
-/// playlists, rôle `button` avec libellé « action + morceau », cible ≥ 44
-/// px). Aucune donnée n'est affichée si la source ne la fournit : le
-/// morceau est présenté tel que le dépôt le décrit.
+/// source ne les fournit), durée, bouton de téléchargement compact — et le
+/// **menu de rangée E-24** (clic droit + bouton ⋮, 4 actions réelles dont
+/// l'ajout à une playlist). Aucune donnée n'est affichée si la source ne la
+/// fournit : le morceau est présenté tel que le dépôt le décrit.
 ///
 /// Sémantique et cibles : le champ est un vrai `TextField` (rôle natif),
 /// chaque rangée est une [SongTile] (≥ 44 px) et le bouton « Réessayer »
@@ -32,26 +31,17 @@ import 'dart:async';
 import 'package:anymusic/core/errors/failures.dart';
 import 'package:anymusic/core/theme/app_tokens.dart';
 import 'package:anymusic/domain/models/song.dart';
-import 'package:anymusic/features/playlists/presentation/add_to_playlist_sheet.dart';
 import 'package:anymusic/features/player/player_controller.dart';
 import 'package:anymusic/features/search/search_controller.dart';
 import 'package:anymusic/shared/icons/app_icon.dart';
 import 'package:anymusic/shared/widgets/app_logo.dart';
-import 'package:anymusic/shared/widgets/liner_press_scale.dart';
+import 'package:anymusic/shared/widgets/song_row_menu.dart';
 import 'package:anymusic/shared/widgets/song_tile.dart';
 import 'package:anymusic/shared/widgets/state_view.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_mingcute/flutter_mingcute.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-
-/// Plancher de cible ≥ 44 px pour l'affordance d'ajout : sous Windows la
-/// densité compacte (−8 px) réduit une icône nue à 40 px mesurés —
-/// `minimumSize` + densité standard (pattern du fix-round T5).
-final ButtonStyle _iconButtonTargetStyle = IconButton.styleFrom(
-  minimumSize: const Size(44, 44),
-  visualDensity: VisualDensity.standard,
-);
 
 /// Écran de recherche, consommateur du [searchControllerProvider].
 class SearchView extends ConsumerWidget {
@@ -156,8 +146,8 @@ class SearchView extends ConsumerWidget {
 
 /// Une rangée de résultat = la [SongTile] du kit (pochette, artistes
 /// cliquables, album/année, durée, bouton de téléchargement compact) plus
-/// l'affordance d'ajout à une playlist — séparée de la tuile pour ne jamais
-/// intercepter le tap de lecture.
+/// le menu de rangée E-24 : clic droit et bouton ⋮ ouvrent les 4 actions
+/// réelles (lire ensuite, file, j'aime, ajout à une playlist).
 class _SearchResultRow extends StatelessWidget {
   const _SearchResultRow({required this.song, required this.onPlay});
 
@@ -168,27 +158,15 @@ class _SearchResultRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final tokens = AnymusicTokens.of(context);
     return SongTile(
       song: song,
       onPlay: onPlay,
       showDownload: true,
-      trailing: Semantics(
-        key: const Key('search-add-to-playlist'),
-        button: true,
-        label: 'Ajouter ${song.title} à une playlist',
-        child: LinerPressScale(
-          child: IconButton(
-            tooltip: 'Ajouter ${song.title} à une playlist',
-            style: _iconButtonTargetStyle,
-            visualDensity: VisualDensity.standard,
-            onPressed: () => showAddToPlaylistSheet(context, song: song),
-            icon: AppIcon(
-              MingCuteIcons.addCircleLine,
-              color: tokens.textSecondary,
-            ),
-          ),
-        ),
+      onOpenMenu: (position, preferBelow) => openSongRowMenu(
+        context,
+        song: song,
+        position: position,
+        preferBelow: preferBelow,
       ),
     );
   }
