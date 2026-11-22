@@ -35,6 +35,7 @@ class SongTile extends StatelessWidget {
     super.key,
     required this.song,
     this.onPlay,
+    this.onOpenMenu,
     this.trailing,
     this.showDownload = false,
   });
@@ -46,6 +47,12 @@ class SongTile extends StatelessWidget {
   /// (depuis un dépôt vide par ex.) — et la sémantique reste véridique :
   /// pas de rôle `button`, pas de libellé « Lire » (voir le doc-comment).
   final VoidCallback? onPlay;
+
+  /// Ouvre le menu de la rangée (E-24) : clic droit sur la ligne →
+  /// [position] = pointeur, `preferBelow: false` (au-dessus) ; bouton ⋮
+  /// en trailing → centre du bouton, `preferBelow: true`. `null` → ni
+  /// clic droit ni bouton ⋮ (la rangée reste nue).
+  final void Function(Offset position, bool preferBelow)? onOpenMenu;
 
   /// Zone d'actions optionnelle, rendue après le bouton de téléchargement.
   final Widget? trailing;
@@ -77,6 +84,11 @@ class SongTile extends StatelessWidget {
           child: InkWell(
             key: const Key('song-tile'),
             onTap: onPlay,
+            // Clic droit (E-24) : menu contextuel au pointeur.
+            onSecondaryTapDown: onOpenMenu == null
+                ? null
+                : (details) =>
+                      onOpenMenu!(details.globalPosition, false),
             // Survoll (E-16 : rangées `hover:bg-border-alpha-14`) : alpha-14
             // du jeton Liner, transition portée par l'ink Material.
             hoverColor: context.linerTokens.borderWhiteAlpha14,
@@ -120,6 +132,32 @@ class SongTile extends StatelessWidget {
                   if (showDownload) ...[
                     SizedBox(width: tokens.spaceXs),
                     DownloadButton(song: song, compact: true),
+                  ],
+                  // Bouton ⋮ (E-24) : menu au centre du bouton.
+                  if (onOpenMenu != null) ...[
+                    SizedBox(width: tokens.spaceXs),
+                    Builder(
+                      builder: (context) => IconButton(
+                        key: const Key('song-tile-menu'),
+                        visualDensity: VisualDensity.compact,
+                        iconSize: tokens.iconAction,
+                        padding: EdgeInsets.zero,
+                        constraints: BoxConstraints(
+                          minWidth: tokens.size44,
+                          minHeight: tokens.size44,
+                        ),
+                        icon: const Icon(Icons.more_vert),
+                        tooltip: 'Plus d\'actions',
+                        onPressed: () {
+                          final box =
+                              context.findRenderObject()! as RenderBox;
+                          final offset = box.localToGlobal(
+                            Offset.zero,
+                          ) + box.size.center(Offset.zero);
+                          onOpenMenu!(offset, true);
+                        },
+                      ),
+                    ),
                   ],
                   if (trailing != null) ...[
                     SizedBox(width: tokens.spaceXs),
