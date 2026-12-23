@@ -35,9 +35,10 @@ library;
 
 import 'dart:async';
 
+import 'package:anymusic/core/theme/typography.dart';
 import 'package:anymusic/core/errors/failures.dart';
 import 'package:anymusic/core/errors/result.dart';
-import 'package:anymusic/core/theme/liner_tokens.dart';
+import 'package:anymusic/core/theme/am_tokens.dart';
 import 'package:anymusic/domain/models/song.dart';
 import 'package:anymusic/features/downloads/downloads_controller.dart';
 import 'package:anymusic/features/player/player_controller.dart';
@@ -50,11 +51,11 @@ import 'package:anymusic/features/playlists/presentation/playlist_delete_confirm
 import 'package:anymusic/features/playlists/presentation/playlist_failure_banner.dart';
 import 'package:anymusic/features/playlists/presentation/playlist_messages.dart';
 import 'package:anymusic/features/playlists/presentation/playlist_name_dialog.dart';
-import 'package:anymusic/app/liner_background_source.dart';
+import 'package:anymusic/app/am_background_source.dart';
 import 'package:anymusic/shared/icons/app_icon.dart';
 import 'package:anymusic/shared/icons/control_icons.dart';
-import 'package:anymusic/shared/widgets/liner_page_background.dart';
-import 'package:anymusic/shared/widgets/liner_press_scale.dart';
+import 'package:anymusic/shared/widgets/am_page_background.dart';
+import 'package:anymusic/shared/widgets/am_press_scale.dart';
 import 'package:anymusic/shared/widgets/song_metadata_line.dart';
 import 'package:anymusic/shared/widgets/song_row_menu.dart';
 import 'package:anymusic/shared/widgets/song_tile.dart';
@@ -141,7 +142,7 @@ class _EditablePlaylistNameState extends State<_EditablePlaylistName> {
           key: const Key('playlist-detail-name'),
           maxLines: 2,
           style: Theme.of(context).textTheme.titleLarge
-              ?.copyWith(color: context.linerTokens.textPrimary),
+              ?.copyWith(color: context.amTokens.textPrimary),
         ),
       );
     }
@@ -166,7 +167,7 @@ class _EditablePlaylistNameState extends State<_EditablePlaylistName> {
         autofocus: true,
         focusNode: _focusNode,
         style: Theme.of(context).textTheme.titleLarge
-            ?.copyWith(color: context.linerTokens.textPrimary),
+            ?.copyWith(color: context.amTokens.textPrimary),
         maxLines: 2,
         decoration: const InputDecoration(
           isDense: true,
@@ -188,7 +189,7 @@ class PlaylistDetailScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final tokens = context.linerTokens;
+    final tokens = context.amTokens;
     final state = ref.watch(playlistsControllerProvider);
     // Présence du mini-lecteur : suivi de l'état lecture (spec mini-lecteur
     // 2026-10-25 — partout sauf /player ; sans morceau, pas de barre).
@@ -208,9 +209,9 @@ class PlaylistDetailScreen extends ConsumerWidget {
         // (z-order du Stack), et les actions de la barre (renommer/
         // supprimer) interceptent le tap du bouton « Ajouter » du corps.
         extendBody: false,
-        background: LinerPageBackground(
+        background: AmPageBackground(
           coverUrl: ref.watch(
-            linerRouteCoverUrlProvider(
+            amRouteCoverUrlProvider(
               GoRouter.maybeOf(context)?.routerDelegate.currentConfiguration.uri
                       .toString() ??
                   '',
@@ -224,7 +225,7 @@ class PlaylistDetailScreen extends ConsumerWidget {
           // composant en verre du package dans la barre.
           leading: Material(
             type: MaterialType.transparency,
-            child: LinerPressScale(
+            child: AmPressScale(
               child: IconButton(
                 key: const Key('playlist-detail-back'),
                 tooltip: 'Retour à la liste des playlists',
@@ -234,7 +235,7 @@ class PlaylistDetailScreen extends ConsumerWidget {
               ),
             ),
           ),
-          title: Text(playlist?.name ?? 'Playlist'),
+          title: Text(playlist?.name ?? 'Playlist', style: AppText.h3),
           actions: [
             if (playlist != null && !playlist.isLikedSongs) ...[
               Semantics(
@@ -242,7 +243,7 @@ class PlaylistDetailScreen extends ConsumerWidget {
                 label: 'Renommer la playlist ${playlist.name}',
                 child: Material(
                   type: MaterialType.transparency,
-                  child: LinerPressScale(
+                  child: AmPressScale(
                     child: IconButton(
                       key: const Key('playlist-detail-rename'),
                       tooltip: 'Renommer la playlist',
@@ -261,7 +262,7 @@ class PlaylistDetailScreen extends ConsumerWidget {
                 label: 'Supprimer la playlist ${playlist.name}',
                 child: Material(
                   type: MaterialType.transparency,
-                  child: LinerPressScale(
+                  child: AmPressScale(
                     child: IconButton(
                       key: const Key('playlist-detail-delete'),
                       tooltip: 'Supprimer la playlist',
@@ -334,7 +335,7 @@ class PlaylistDetailScreen extends ConsumerWidget {
   /// file de téléchargement, actions + entrées, ou **état vide** sans bouton
   /// de lecture.
   Widget _body(BuildContext context, WidgetRef ref) {
-    final tokens = context.linerTokens;
+    final tokens = context.amTokens;
     final state = ref.watch(playlistsControllerProvider);
     final notifier = ref.read(playlistsControllerProvider.notifier);
     final playlist = state.byId(playlistId);
@@ -391,7 +392,7 @@ class PlaylistDetailScreen extends ConsumerWidget {
                               notifier.rename(playlist.id, newName),
                         ),
                         SizedBox(height: tokens.spaceXs),
-                        // Chip métadonnée Liner : compte + durée totale
+                        // Chip métadonnée AnyMusic : compte + durée totale
                         // (somme des durées réelles ; aucun segment sans
                         // source — sans durée, le compte seul).
                         Container(
@@ -440,7 +441,7 @@ class PlaylistDetailScreen extends ConsumerWidget {
                           // plateforme Windows).
                           minimumSize: const Size(44, 44),
                           visualDensity: VisualDensity.standard,
-                          // Variante `primary` Liner : fond clair, texte
+                          // Variante `primary` AnyMusic : fond clair, texte
                           // noir — l'accent reste aux états, pas aux
                           // actions de lecture (E-17).
                           backgroundColor: tokens.btnPrimaryBg,
@@ -600,7 +601,7 @@ class _QueueIndicator extends ConsumerWidget {
   /// État de la file publie par le contrôleur downloads.
   final DownloadQueueState queue;
 
-  final LinerTokens tokens;
+  final AmTokens tokens;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -627,7 +628,7 @@ class _QueueIndicator extends ConsumerWidget {
           key: const Key('playlist-queue-cancel-semantics'),
           button: true,
           label: 'Annuler la file de téléchargement de la playlist',
-          child: LinerPressScale(
+          child: AmPressScale(
             child: IconButton(
               key: const Key('playlist-queue-cancel'),
               tooltip: 'Annuler la file de téléchargement',
@@ -685,7 +686,7 @@ class PlaylistSongTile extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final tokens = context.linerTokens;
+    final tokens = context.amTokens;
     final notifier = ref.read(playlistsControllerProvider.notifier);
 
     // Poignée de déplacement : source de glisser immédiate (souris et
@@ -725,7 +726,7 @@ class PlaylistSongTile extends ConsumerWidget {
       key: const Key('song-remove'),
       button: true,
       label: 'Retirer ${song.title}',
-      child: LinerPressScale(
+      child: AmPressScale(
         child: IconButton(
           tooltip: 'Retirer de la playlist',
           style: _iconButtonTargetStyle,

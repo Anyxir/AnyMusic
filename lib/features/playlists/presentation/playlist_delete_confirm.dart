@@ -1,6 +1,6 @@
 /// Confirmation de suppression d'une playlist (tâche 7, refonte Liquid
-/// Glass 2026-10-20, spec §4 ; refonte Liner E-18) : les dialogues de
-/// confirmation sortent en [showLinerDialog] — route Liner (backdrop voilé,
+/// Glass 2026-10-20, spec §4 ; refonte AnyMusic E-18) : les dialogues de
+/// confirmation sortent en [showAmDialog] — route AnyMusic (backdrop voilé,
 /// entrée 200 ms, Échap, drag-guard 6 px) autour du panneau `GlassDialog`
 /// du package — jamais un `AlertDialog` nu.
 ///
@@ -10,7 +10,7 @@
 /// playlist exactement : jamais de confirmation générique.
 library;
 
-import 'package:anymusic/core/dialog/liner_dialog.dart';
+import 'package:anymusic/core/dialog/am_dialog.dart';
 import 'package:flutter/widgets.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 
@@ -22,7 +22,7 @@ Future<bool> confirmPlaylistDeletion(
   BuildContext context, {
   required String name,
 }) async {
-  final confirmed = await showLinerDialog<bool>(
+  final confirmed = await showAmDialog<bool>(
     context: context,
     title: 'Supprimer la playlist ?',
     message:

@@ -7,7 +7,7 @@
 import 'dart:async';
 
 import 'package:anymusic/app/composition.dart';
-import 'package:anymusic/core/theme/liner_tokens.dart';
+import 'package:anymusic/core/theme/am_tokens.dart';
 import 'package:anymusic/data/local/app_database.dart';
 import 'package:anymusic/data/local/connection.dart';
 import 'package:anymusic/main.dart';
@@ -623,7 +623,7 @@ void main() {
     await t.pumpWidget(_harness(engine, resolver, anchored: true));
     await _startPlaying(t);
 
-    final tokens = LinerTokens.dark;
+    final tokens = AmTokens.dark;
     final width = t.view.physicalSize.width / t.view.devicePixelRatio;
     expect(
       t.getSize(find.byKey(const Key('mini-player'))).height,
@@ -781,7 +781,7 @@ void main() {
     await t.pumpWidget(_harness(engine, resolver));
     await _startPlaying(t);
 
-    final tokens = LinerTokens.dark;
+    final tokens = AmTokens.dark;
     final bar = t.getRect(find.byKey(const Key('mini-player')));
     final pos = t.getRect(find.byKey(const Key('mini-player-position')));
     final dur = t.getRect(find.byKey(const Key('mini-player-duration')));
@@ -878,7 +878,7 @@ void main() {
     await container.read(playerControllerProvider.notifier).playSong(_song);
     await t.pump();
 
-    final tokens = LinerTokens.dark;
+    final tokens = AmTokens.dark;
     const disabled = {WidgetState.disabled};
     // Le bouton lecture/pause EST l'IconButton porteur de la clé.
     final play = t.widget<IconButton>(
@@ -921,9 +921,9 @@ void main() {
     await container.read(playerControllerProvider.notifier).playSong(_song);
     await t.pump();
 
-    final tokens = LinerTokens.dark;
+    final tokens = AmTokens.dark;
     const enabled = <WidgetState>{};
-    // Lecture/pause : variante `primary` Liner — pastille claire, icône
+    // Lecture/pause : variante `primary` AnyMusic — pastille claire, icône
     // sombre, jamais l'accent sur une commande de lecture (E-17).
     final play = t.widget<IconButton>(
       find.byKey(const Key('mini-player-play-toggle')),
@@ -931,7 +931,7 @@ void main() {
     expect(
       play.style?.backgroundColor?.resolve(enabled),
       tokens.btnPrimaryBg,
-      reason: 'lecture = bouton primary Liner',
+      reason: 'lecture = bouton primary AnyMusic',
     );
     expect(
       play.style?.foregroundColor?.resolve(enabled),
@@ -949,7 +949,7 @@ void main() {
       expect(
         control.activeColor,
         tokens.textPrimary,
-        reason: '$key actif = blanc (Liner), pas accent',
+        reason: '$key actif = blanc (AnyMusic), pas accent',
       );
     }
     expect(t.takeException(), isNull);
@@ -966,7 +966,7 @@ void main() {
     await t.pumpWidget(_harness(engine, resolver, anchored: true));
     await _startPlaying(t);
 
-    final tokens = LinerTokens.dark;
+    final tokens = AmTokens.dark;
     final wide = MiniPlayer.barHeight(tokens, 800);
     expect(
       t.getSize(find.byKey(const Key('mini-player'))).height,

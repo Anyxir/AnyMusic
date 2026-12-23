@@ -1,7 +1,7 @@
 // Tests de l'écouteur racine des notifications de téléchargement (refonte
-// 2026-10-20, plan T8 étape F ; refonte Liner E-19..E-21) :
+// 2026-10-20, plan T8 étape F ; refonte AnyMusic E-19..E-21) :
 // [DownloadToastListener] observe le contrôleur de téléchargements et
-// EMET sur le [linerToastBusProvider] — c'est le [LinerToastPortal]
+// EMET sur le [amToastBusProvider] — c'est le [AmToastPortal]
 // (viewport `top-44`, max 3, remplacement par id stable) qui rend les fins
 // et échecs. Plus de `GlassToast.show` ni d'entrée d'Overlay.
 //
@@ -15,12 +15,12 @@
 //   (ou d'un téléchargement) ne toast JAMAIS ;
 // - JAMAIS de toast sur progression ou mise en file.
 // L'id de toast est stable : une nouvelle émission REMPLACE la précédente
-// (politique « une seule à la fois », portail Liner).
+// (politique « une seule à la fois », portail AnyMusic).
 import 'dart:async';
 
 import 'package:anymusic/core/errors/failures.dart';
 import 'package:anymusic/core/errors/result.dart';
-import 'package:anymusic/core/toast/liner_toast.dart';
+import 'package:anymusic/core/toast/am_toast.dart';
 import 'package:anymusic/domain/models/song.dart';
 import 'package:anymusic/domain/repositories/download_repository.dart';
 import 'package:anymusic/features/downloads/downloads_controller.dart';
@@ -138,13 +138,13 @@ void main() {
   }
 
   /// Montage : wrap verre (même harnais que les écrans) + MaterialApp ; le
-  /// listener émet sur le bus et le [LinerToastPortal] — monté comme dans
+  /// listener émet sur le bus et le [AmToastPortal] — monté comme dans
   /// le `builder` de l'app — rend les toasts.
   Future<void> mount(
     WidgetTester tester, {
     required ProviderContainer container,
   }) async {
-    final bus = container.read(linerToastBusProvider);
+    final bus = container.read(amToastBusProvider);
     await tester.pumpWidget(
       LiquidGlassWidgets.wrap(
         theme: buildAnymusicGlassTheme(quality: GlassQuality.minimal),
@@ -155,7 +155,7 @@ void main() {
             child: MaterialApp(
               // Portail monté comme dans le `builder` de l'app (contexte
               // sous Directionality/MediaQuery du MaterialApp).
-              builder: (context, child) => LinerToastPortal(
+              builder: (context, child) => AmToastPortal(
                 bus: bus,
                 child: child ?? const SizedBox.shrink(),
               ),
@@ -193,11 +193,11 @@ void main() {
     repository.completeSong(kSongA.id);
     await tester.pumpAndSettle();
     expect(find.text('Téléchargement terminé.'), findsOneWidget);
-    // Portail Liner (E-21) : la carte sort du viewport `top-44`, pas du
+    // Portail AnyMusic (E-21) : la carte sort du viewport `top-44`, pas du
     // bas de l'écran comme l'ancienne toast du package.
-    expect(find.byType(LinerToastCard), findsOneWidget);
+    expect(find.byType(AmToastCard), findsOneWidget);
     expect(
-      tester.getTopLeft(find.byType(LinerToastCard)).dy,
+      tester.getTopLeft(find.byType(AmToastCard)).dy,
       44,
       reason: 'viewport E-21 : top-44',
     );

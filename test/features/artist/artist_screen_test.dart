@@ -266,7 +266,7 @@ void main() {
       expect(find.byType(SongTile), findsNWidgets(2));
       expect(find.byType(DownloadButton), findsNWidgets(2));
       // « Skyfall » est porté une seule fois par la tuile du kit : le titre
-      // seul (rangée Liner, sans ligne album) ; « Rolling in the Deep »
+      // seul (rangée AnyMusic, sans ligne album) ; « Rolling in the Deep »
       // (sans album) une seule fois aussi.
       expect(find.text('Skyfall'), findsOneWidget);
       expect(find.text('Rolling in the Deep'), findsOneWidget);
@@ -587,7 +587,7 @@ void main() {
         await t.pump(_debounce);
         await t.pumpAndSettle();
         // « Skyfall » est porté une seule fois par la tuile du kit : le
-        // titre seul (rangée Liner, sans ligne album).
+        // titre seul (rangée AnyMusic, sans ligne album).
         expect(find.text('Skyfall'), findsOneWidget);
 
         // Le lien artiste pousse la VRAIE route (aucun stub).

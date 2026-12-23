@@ -109,7 +109,7 @@ void main() {
       addTearDown(ops.dispose);
       await _pumpBar(t, ops);
 
-      expect(find.text('Liner'), findsOneWidget);
+      expect(find.text('AnyMusic'), findsOneWidget);
       expect(
         t.getSize(find.byType(WindowTitleBar)).height,
         44,
@@ -263,9 +263,9 @@ void main() {
 
       // Pas de `doubleTap` sur `tester.tap` (API inexistante, voir ruling) :
       // le protocole du SDK — appui, délai minimum entre les deux, appui.
-      await t.tap(find.text('Liner'));
+      await t.tap(find.text('AnyMusic'));
       await t.pump(kDoubleTapMinTime);
-      await t.tap(find.text('Liner'));
+      await t.tap(find.text('AnyMusic'));
       // Le `DoubleTapGestureRecognizer` laisse un timer de décompte armé
       // (ruling T5) : `pumpAndSettle` vide l'horloge avant le contrôle.
       await t.pumpAndSettle();
@@ -278,7 +278,7 @@ void main() {
       addTearDown(ops.dispose);
       await _pumpBar(t, ops);
 
-      await t.drag(find.text('Liner'), const Offset(0, 40));
+      await t.drag(find.text('AnyMusic'), const Offset(0, 40));
       // Le `DoubleTapGestureRecognizer` de la zone de titre laisse un
       // timer de décompte armé (ruling T5) : `pumpAndSettle` vide
       // l'horloge avant le contrôle.

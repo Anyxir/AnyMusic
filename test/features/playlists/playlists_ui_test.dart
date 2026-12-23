@@ -18,7 +18,7 @@ import 'dart:async';
 import 'package:anymusic/core/errors/failures.dart';
 import 'package:anymusic/core/errors/result.dart';
 import 'package:anymusic/core/theme/anymusic_theme.dart';
-import 'package:anymusic/core/theme/liner_tokens.dart';
+import 'package:anymusic/core/theme/am_tokens.dart';
 import 'package:anymusic/data/local/app_database.dart';
 import 'package:anymusic/data/local/connection.dart';
 import 'package:anymusic/data/local/drift_playlist_repository.dart';
@@ -609,7 +609,7 @@ void main() {
       expect(find.text('2 morceaux'), findsOneWidget);
       expect(find.text('0 morceau'), findsOneWidget, reason: 'Liked Songs');
 
-      final tokens = LinerTokens.dark;
+      final tokens = AmTokens.dark;
       final card = t.widget<Card>(
         find
             .descendant(
@@ -1076,7 +1076,7 @@ void main() {
       await t.tap(find.text('Voyage'));
       await t.pumpAndSettle();
 
-      // Chip métadonnée Liner : compte + durée totale dérivée des sources.
+      // Chip métadonnée AnyMusic : compte + durée totale dérivée des sources.
       final count = t
           .widget<Text>(find.byKey(const Key('playlist-detail-count')))
           .data;
@@ -1087,9 +1087,9 @@ void main() {
         reason: 'durée totale = somme des durées réelles, jamais inventée',
       );
 
-      // Bouton de lecture : variante `primary` Liner (fond clair, texte
+      // Bouton de lecture : variante `primary` AnyMusic (fond clair, texte
       // noir), jamais l'accent rouge sur une action de lecture.
-      final liner = LinerTokens.dark;
+      final am = AmTokens.dark;
       final play = t.widget<FilledButton>(
         find.descendant(
           of: find.byKey(const Key('playlist-play')),
@@ -1098,12 +1098,12 @@ void main() {
       );
       expect(
         play.style?.backgroundColor?.resolve(const <WidgetState>{}),
-        liner.btnPrimaryBg,
+        am.btnPrimaryBg,
         reason: 'lecture = bouton primary (E-17), pas accent',
       );
       expect(
         play.style?.foregroundColor?.resolve(const <WidgetState>{}),
-        liner.btnPrimaryText,
+        am.btnPrimaryText,
       );
 
       // Actions secondaires : texte secondary, jamais l'accent.
@@ -1115,8 +1115,8 @@ void main() {
       );
       expect(
         add.style?.foregroundColor?.resolve(const <WidgetState>{}),
-        liner.textSecondary,
-        reason: 'action secondaire en texte secondary (Liner)',
+        am.textSecondary,
+        reason: 'action secondaire en texte secondary (AnyMusic)',
       );
       expect(t.takeException(), isNull);
     });

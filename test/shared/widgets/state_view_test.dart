@@ -34,7 +34,7 @@ void main() {
   group('États vides — géométrie du rapport §6.7', () {
     Widget wrap(Widget child) => app(child);
 
-    testWidgets('empty sans action : min-height 300, titre 17/500, p 13', (
+    testWidgets('empty sans action : min-height 300, titre h3, texte 14', (
       t,
     ) async {
       await t.pumpWidget(
@@ -54,13 +54,14 @@ void main() {
       );
 
       final title = t.widget<Text>(find.text('Rien ici'));
-      expect(title.style?.fontSize, 17);
-      expect(title.style?.fontWeight, FontWeight.w500);
+      // Échelle AnyAnime : titre h3 (19/700), explication en secondaire 14.
+      expect(title.style?.fontSize, 19);
+      expect(title.style?.fontWeight, FontWeight.w700);
 
       final subtitle = t.widget<Text>(
         find.text('Ajoute des morceaux pour commencer.'),
       );
-      expect(subtitle.style?.fontSize, 13);
+      expect(subtitle.style?.fontSize, 14);
       // Sous-titre centré, jamais d'une ligne infinie : max-w-320.
       final box = t.widget<ConstrainedBox>(
         find
@@ -73,7 +74,9 @@ void main() {
       expect(box.constraints.maxWidth, 320);
     });
 
-    testWidgets('empty avec action : min-height 320 et gap 14', (t) async {
+    testWidgets('empty avec action : min-height 320 et respiration xl', (
+      t,
+    ) async {
       await t.pumpWidget(
         wrap(
           StateView.empty(
@@ -99,9 +102,9 @@ void main() {
         320,
         reason: 'min-h-320 du rapport §6.7 (empty avec CTA)',
       );
-      // gap-14 entre le bloc de texte et le CTA.
+      // Respiration AppSpacing.xl entre le bloc de texte et l'action.
       final gap = column.children.whereType<SizedBox>().last;
-      expect(gap.height, 14);
+      expect(gap.height, 24);
     });
     testWidgets('contrainte bornée < 300 : pas de débordement (feuille)', (
       t,
@@ -136,7 +139,7 @@ void main() {
         app(StateView.error(message: 'No connection', onRetry: () => calls++)),
       );
       expect(find.text('No connection'), findsOneWidget);
-      final btn = find.byType(ElevatedButton);
+      final btn = find.byType(OutlinedButton);
       final size = t.getSize(btn);
       expect(size.height, greaterThanOrEqualTo(44));
       await t.tap(btn);
@@ -151,7 +154,7 @@ void main() {
   testWidgets('empty: titre visible, action absente si non fournie', (t) async {
     await t.pumpWidget(app(const StateView.empty(title: 'No favorites yet')));
     expect(find.text('No favorites yet'), findsOneWidget);
-    expect(find.byType(ElevatedButton), findsNothing);
+    expect(find.byType(FilledButton), findsNothing);
   });
 
   testWidgets('empty avec action: bouton >= 44 px et un seul tap attendu', (
@@ -167,10 +170,10 @@ void main() {
         ),
       ),
     );
-    await t.tap(find.byType(ElevatedButton));
+    await t.tap(find.byType(FilledButton));
     expect(taps, 1);
     expect(
-      t.getSize(find.byType(ElevatedButton)).height,
+      t.getSize(find.byType(FilledButton)).height,
       greaterThanOrEqualTo(44),
     );
   });
@@ -189,7 +192,7 @@ void main() {
         app(StateView.error(message: 'No connection', onRetry: () {})),
       );
       expect(
-        t.getSize(find.byType(ElevatedButton)).shortestSide,
+        t.getSize(find.byType(OutlinedButton)).shortestSide,
         greaterThanOrEqualTo(44),
         reason: 'bouton « Réessayer » ≥ 44 px sous Windows',
       );
@@ -206,7 +209,7 @@ void main() {
       );
       await t.pumpAndSettle();
       expect(
-        t.getSize(find.byType(ElevatedButton)).shortestSide,
+        t.getSize(find.byType(FilledButton)).shortestSide,
         greaterThanOrEqualTo(44),
         reason: 'bouton d’action de l’état vide ≥ 44 px sous Windows',
       );

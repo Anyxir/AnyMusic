@@ -40,23 +40,23 @@ void main() {
     expect(t.takeException(), isNull);
   });
 
-  testWidgets('sans artwork : ordre de rendu inchangé (défaut préservé)', (
+  testWidgets('sans artwork : médaillon par défaut, puis titre et message', (
     t,
   ) async {
     await t.pumpWidget(
       app(const StateView.empty(title: 'Vide', message: 'Rien encore')),
     );
 
-    // Legacy vert : aucun artwork injecté, titre et message rendus.
+    // Refonte noir et or (AnyAnime) : sans artwork, un médaillon doré
+    // décoratif (exclu de la sémantique) ouvre l'état, avant le titre.
     expect(find.text('Vide'), findsOneWidget);
     expect(find.text('Rien encore'), findsOneWidget);
     final column = t.widget<Column>(find.byType(Column).first);
-    // Titre en tête (index 2 : la clé ValueKey occupe l'index 1... le contrat
-    // vérifié : le premier enfant rendu est le titre).
-    expect(
-      column.children.indexWhere((w) => w is Text),
-      lessThanOrEqualTo(column.children.indexWhere((w) => w is SizedBox)),
+    final medallion = column.children.indexWhere(
+      (w) => w.runtimeType.toString() == '_Medallion',
     );
+    expect(medallion, 0);
+    expect(medallion, lessThan(column.children.indexWhere((w) => w is Text)));
   });
 
   testWidgets('reduced motion : artwork n’ajoute aucune animation', (t) async {

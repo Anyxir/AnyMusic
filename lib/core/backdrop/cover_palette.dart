@@ -13,7 +13,7 @@
 /// 3. [HttpCoverPaletteExtractor] relie le tout à l'URL, échec → `null` ;
 /// 4. [coverColorProvider] met en cache par URL ([CoverPaletteCache]) : une
 ///    seule extraction par pochette, jamais de page cassée (repli géré par
-///    `LinerPageBackground`).
+///    `AmPageBackground`).
 ///
 /// L'échantillonnage 32×32 tient en quelques centaines de pixels : aucune
 /// isolation n'est nécessaire (la spec prévoyait un isolate, l'arbitrage du
@@ -162,7 +162,7 @@ final coverPaletteCacheProvider = Provider<CoverPaletteCache>(
 );
 
 /// Teinte de [url] : cache → extraction → `Color?` (l'échec publie `null`,
-/// jamais une exception ; le repli est porté par `LinerPageBackground`).
+/// jamais une exception ; le repli est porté par `AmPageBackground`).
 final coverColorProvider = FutureProvider.autoDispose.family<Color?, String>((
   ref,
   url,

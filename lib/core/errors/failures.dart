@@ -452,7 +452,7 @@ final class SyncValidationFailure extends Failure {
   int get hashCode => Object.hash(runtimeType, reason);
 }
 
-/// Motif d'échec d'import de playlist (port Liner, spec 1c).
+/// Motif d'échec d'import de playlist (port AnyMusic, spec 1c).
 enum ImportFailureReason {
   /// Hôte non supporté (détection renvoie null).
   unsupportedHost,

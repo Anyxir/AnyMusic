@@ -6,11 +6,15 @@
 /// contenu invente.
 library;
 
-import 'package:anymusic/core/errors/result.dart';
+import 'package:anymusic/data/lyrics/lyrics_repository.dart';
 import 'package:anymusic/data/remote/lrclib_client.dart';
-import 'package:anymusic/domain/models/song.dart';
+import 'package:anymusic/features/downloads/downloads_controller.dart';
+
 import 'package:anymusic/features/player/player_controller.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+export 'package:anymusic/data/lyrics/lyrics_repository.dart'
+    show lrclibClientProvider;
 
 /// Ligne de paroles horodatee.
 class LyricLine {
@@ -30,8 +34,6 @@ class SongLyrics {
   /// Texte complet, une ligne par entree (format attendu par le panneau).
   String get text => lines.map((line) => line.text).join('\n');
 }
-
-final lrclibClientProvider = Provider<LrclibClient>((ref) => LrclibClient());
 
 /// Parseur LRC : `[mm:ss.xx] texte`, lignes triees par horodatage.
 /// Les lignes sans horodatage ou vides sont ignorees.
@@ -82,16 +84,17 @@ final currentSongLyricsProvider = FutureProvider<SongLyrics?>((ref) async {
     playerControllerProvider.select((state) => state.song),
   );
   if (song == null) return null;
-  return _fetchForSong(ref.watch(lrclibClientProvider), song);
+  // Morceau téléchargé : la réponse réseau est aussi enregistrée (morceaux
+  // téléchargés avant que les paroles ne suivent le téléchargement).
+  final downloads = ref.read(downloadsControllerProvider);
+  final downloaded =
+      downloads.tracks.any((t) => t.id == song.id) ||
+      downloads.songStates[song.id]?.status == SongDownloadStatus.downloaded;
+  final lyrics = await ref
+      .watch(lyricsRepositoryProvider)
+      .load(song, persist: downloaded);
+  return lyrics == null ? null : _toSongLyrics(lyrics);
 });
-
-Future<SongLyrics?> _fetchForSong(LrclibClient client, Song song) async {
-  final result = await client.fetchLyrics(
-    trackName: song.title,
-    artistName: song.artists.join(', '),
-  );
-  return result.when(ok: _toSongLyrics, err: (_) => null);
-}
 
 SongLyrics? _toSongLyrics(LrclibLyrics lyrics) {
   final synced = lyrics.syncedLyrics;

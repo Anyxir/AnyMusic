@@ -1,4 +1,4 @@
-/// Panneau file d'attente (Liner §6.8 / E-29).
+/// Panneau file d'attente (AnyMusic §6.8 / E-29).
 ///
 /// Lignes fixes 68 px (BC), positionnement absolu, virtualisation par tranche,
 /// animations paramétrées : VC=180ms, HC=90ms, UC=260ms, WC=350ms,
@@ -7,10 +7,10 @@
 library;
 
 import 'package:anymusic/core/theme/app_tokens.dart';
-import 'package:anymusic/core/theme/liner_tokens.dart';
+import 'package:anymusic/core/theme/am_tokens.dart';
 import 'package:anymusic/domain/models/song.dart';
 import 'package:anymusic/shared/icons/app_icon.dart';
-import 'package:anymusic/shared/widgets/liner_press_scale.dart';
+import 'package:anymusic/shared/widgets/am_press_scale.dart';
 import 'package:anymusic/shared/widgets/song_cover.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_mingcute/flutter_mingcute.dart';
@@ -97,7 +97,7 @@ class PlayerQueueRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final tokens = context.linerTokens;
+    final tokens = context.amTokens;
     final subtitle = song.artists.isEmpty
         ? 'Artiste inconnu'
         : song.artists.join(', ');
@@ -183,7 +183,7 @@ class PlayerQueueRow extends StatelessWidget {
                       ),
                     ),
                   // Bouton retrait
-                  LinerPressScale(
+                  AmPressScale(
                     child: IconButton(
                       tooltip: 'Retirer de la file',
                       onPressed: onRemove,

@@ -156,6 +156,9 @@ FlutterWindow::FlutterWindow(const flutter::DartProject& project)
 FlutterWindow::~FlutterWindow() {}
 
 bool FlutterWindow::OnCreate() {
+  // Annoncé par l'Explorateur quand le bouton de l'app existe dans la barre
+  // des tâches : seul moment fiable pour poser les boutons ThumbBar.
+  taskbar_created_message_ = ::RegisterWindowMessageW(L"TaskbarButtonCreated");
   if (!Win32Window::OnCreate()) {
     return false;
   }
@@ -306,30 +309,37 @@ void FlutterWindow::OnDestroy() {
 // tâches) : la barre est un effet de bord, jamais une condition de
 // lecture.
 void FlutterWindow::EnsureThumbBar() {
-  if (taskbar_list_) return;  // déjà posé
+  if (!taskbar_list_) {
+    // ITaskbarList3 nécessite COM initialisé sur le thread UI.
+    ::CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
+    if (FAILED(::CoCreateInstance(CLSID_TaskbarList, nullptr,
+                                  CLSCTX_INPROC_SERVER, IID_ITaskbarList3,
+                                  reinterpret_cast<void**>(&taskbar_list_)))) {
+      taskbar_list_ = nullptr;
+      return;
+    }
+    if (FAILED(taskbar_list_->HrInit())) {
+      taskbar_list_->Release();
+      taskbar_list_ = nullptr;
+      return;
+    }
 
-  // ITaskbarList3 nécessite COM initialisé sur le thread UI.
-  ::CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
-  if (FAILED(::CoCreateInstance(CLSID_TaskbarList, nullptr, CLSCTX_INPROC_SERVER,
-                                IID_ITaskbarList3,
-                                reinterpret_cast<void**>(&taskbar_list_)))) {
-    taskbar_list_ = nullptr;
-    return;
+    // Icônes (une seule fois).
+    icon_prev_ = CreateThumbIcon(DrawPrev);
+    icon_play_ = CreateThumbIcon(DrawPlay);
+    icon_pause_ = CreateThumbIcon(DrawPause);
+    icon_next_ = CreateThumbIcon(DrawNext);
   }
-  if (FAILED(taskbar_list_->HrInit())) {
-    taskbar_list_->Release();
-    taskbar_list_ = nullptr;
-    return;
-  }
+  AddThumbButtons();
+}
 
-  // Icônes (une seule fois).
-  icon_prev_ = CreateThumbIcon(DrawPrev);
-  icon_play_ = CreateThumbIcon(DrawPlay);
-  icon_pause_ = CreateThumbIcon(DrawPause);
-  icon_next_ = CreateThumbIcon(DrawNext);
-
+// Pose les trois boutons. Échoue (et sera retenté à « TaskbarButtonCreated »)
+// si Windows n'a pas encore créé le bouton de l'app dans la barre des tâches :
+// c'est la course qui faisait disparaître le mini-lecteur au démarrage.
+bool FlutterWindow::AddThumbButtons() {
+  if (thumb_buttons_added_) return true;
   HWND hwnd = GetHandle();
-  if (!hwnd) return;
+  if (!taskbar_list_ || !hwnd) return false;
 
   THUMBBUTTON buttons[3] = {};
   buttons[0].dwMask = THB_ICON | THB_TOOLTIP | THB_FLAGS;
@@ -340,8 +350,9 @@ void FlutterWindow::EnsureThumbBar() {
 
   buttons[1].dwMask = THB_ICON | THB_TOOLTIP | THB_FLAGS;
   buttons[1].iId = kThumbButtonPlayPause;
-  buttons[1].hIcon = icon_play_;
-  wcscpy_s(buttons[1].szTip, _countof(buttons[1].szTip), L"Lecture");
+  buttons[1].hIcon = thumb_playing_ ? icon_pause_ : icon_play_;
+  wcscpy_s(buttons[1].szTip, _countof(buttons[1].szTip),
+           thumb_playing_ ? L"Pause" : L"Lecture");
   buttons[1].dwFlags = THBF_ENABLED;
 
   buttons[2].dwMask = THB_ICON | THB_TOOLTIP | THB_FLAGS;
@@ -350,7 +361,24 @@ void FlutterWindow::EnsureThumbBar() {
   wcscpy_s(buttons[2].szTip, _countof(buttons[2].szTip), L"Suivant");
   buttons[2].dwFlags = THBF_ENABLED;
 
-  taskbar_list_->ThumbBarAddButtons(hwnd, 3, buttons);
+  thumb_buttons_added_ =
+      SUCCEEDED(taskbar_list_->ThumbBarAddButtons(hwnd, 3, buttons));
+  return thumb_buttons_added_;
+}
+
+void FlutterWindow::UpdateThumbPlayPause(bool playing) {
+  thumb_playing_ = playing;
+  HWND hwnd = GetHandle();
+  if (!taskbar_list_ || !hwnd || !icon_play_ || !icon_pause_) return;
+  if (!AddThumbButtons()) return;  // posés plus tard avec le bon état
+  THUMBBUTTON button = {};
+  button.dwMask = THB_ICON | THB_TOOLTIP | THB_FLAGS;
+  button.iId = kThumbButtonPlayPause;
+  button.hIcon = playing ? icon_pause_ : icon_play_;
+  wcscpy_s(button.szTip, _countof(button.szTip),
+           playing ? L"Pause" : L"Lecture");
+  button.dwFlags = THBF_ENABLED;
+  taskbar_list_->ThumbBarUpdateButtons(hwnd, 1, &button);
 }
 
 // Pousse l'état play-pause + le titre de la fenêtre (« Titre - Artiste »)
@@ -361,7 +389,7 @@ void FlutterWindow::UpdateThumbNowPlaying(const std::string& title,
   EnsureThumbBar();
 
   // Titre de la fenêtre = « Titre - Artiste » (comme Spotify).
-  std::string window_title = "Liner";
+  std::string window_title = "AnyMusic";
   if (!title.empty()) {
     window_title = artist.empty() ? title : title + " - " + artist;
   }
@@ -377,33 +405,14 @@ void FlutterWindow::UpdateThumbNowPlaying(const std::string& title,
     }
   }
 
-  // Bascule l'icône lecture ↔ pause.
-  if (taskbar_list_ && hwnd && icon_play_ && icon_pause_) {
-    THUMBBUTTON button = {};
-    button.dwMask = THB_ICON | THB_TOOLTIP | THB_FLAGS;
-    button.iId = kThumbButtonPlayPause;
-    button.hIcon = playing ? icon_pause_ : icon_play_;
-    wcscpy_s(button.szTip, _countof(button.szTip),
-             playing ? L"Pause" : L"Lecture");
-    button.dwFlags = THBF_ENABLED;
-    taskbar_list_->ThumbBarUpdateButtons(hwnd, 1, &button);
-  }
+  UpdateThumbPlayPause(playing);
 }
 
-// Retire le morceau : titre revient à « Liner », icône play.
+// Retire le morceau : titre revient à « AnyMusic », icône play.
 void FlutterWindow::ClearThumbNowPlaying() {
   HWND hwnd = GetHandle();
-  if (hwnd) ::SetWindowTextW(hwnd, L"Liner");
-
-  if (taskbar_list_ && hwnd && icon_play_) {
-    THUMBBUTTON button = {};
-    button.dwMask = THB_ICON | THB_TOOLTIP | THB_FLAGS;
-    button.iId = kThumbButtonPlayPause;
-    button.hIcon = icon_play_;
-    wcscpy_s(button.szTip, _countof(button.szTip), L"Lecture");
-    button.dwFlags = THBF_ENABLED;
-    taskbar_list_->ThumbBarUpdateButtons(hwnd, 1, &button);
-  }
+  if (hwnd) ::SetWindowTextW(hwnd, L"AnyMusic");
+  UpdateThumbPlayPause(false);
 }
 
 // Sous-classe minimale de la fenetre enfant Flutter : intercepte UNIQUEMENT
@@ -461,6 +470,15 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
   // du bouton (doc ITaskbarList3::ThumbBarAddButtons) — HIWORD vaut 0 pour un
   // contrôle enfant classique, JAMAIS pour un clic ThumbBar. On relaie vers
   // Dart via le canal — jamais de logique de lecture ici.
+  // Windows vient de (re)créer le bouton de l'app dans la barre des tâches
+  // (premier affichage, ou Explorateur redémarré) : les boutons ThumbBar
+  // doivent être (re)posés maintenant — avant, l'appel échoue en silence.
+  if (taskbar_created_message_ != 0 && message == taskbar_created_message_) {
+    thumb_buttons_added_ = false;
+    EnsureThumbBar();
+    return 0;
+  }
+
   if (message == WM_COMMAND && HIWORD(wparam) == THBN_CLICKED) {
     const int id = LOWORD(wparam);
     const char* command = nullptr;

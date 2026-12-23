@@ -1,4 +1,4 @@
-// Tests du menu contextuel clic droit (Liner §6.5 / E-24).
+// Tests du menu contextuel clic droit (AnyMusic §6.5 / E-24).
 // TDD : écrit AVANT l'implémentation.
 import 'package:anymusic/domain/models/song.dart';
 import 'package:anymusic/shared/icons/app_icon.dart';
@@ -34,7 +34,7 @@ Future<void> _pumpMenuItem(
 
 void main() {
   group('SongContextMenu — items du menu clic droit', () {
-    testWidgets('4 items avec libellés Liner exacts', (t) async {
+    testWidgets('4 items avec libellés AnyMusic exacts', (t) async {
       final labels = [
         'Lire ensuite',
         'Ajouter à la file d\'attente',
@@ -85,7 +85,7 @@ void main() {
       expect(find.byType(ScaleTransition), findsOneWidget);
     });
 
-    testWidgets('verre Liner : GlassContainer + blur 2xl + saturate 150', (
+    testWidgets('verre AnyMusic : GlassContainer + blur 2xl + saturate 150', (
       t,
     ) async {
       await _pumpMenuItem(t, label: 'Test', icon: MingCuteIcons.radioLine);
@@ -93,12 +93,12 @@ void main() {
       expect(find.byType(GlassContainer), findsOneWidget);
     });
 
-    testWidgets('texte 13px Inter, couleur textPrimary', (t) async {
+    testWidgets('texte 13px Outfit, couleur textPrimary', (t) async {
       await _pumpMenuItem(t, label: 'Test', icon: MingCuteIcons.radioLine);
 
       final text = t.widget<Text>(find.text('Test'));
       expect(text.style?.fontSize, 13);
-      expect(text.style?.fontFamily, 'Inter');
+      expect(text.style?.fontFamily, 'Outfit');
     });
   });
 }

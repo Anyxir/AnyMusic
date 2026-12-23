@@ -549,7 +549,7 @@ void main() {
       }
     });
 
-    testWidgets('pression : la suppression est enveloppée LinerPressScale', (
+    testWidgets('pression : la suppression est enveloppée AmPressScale', (
       t,
     ) async {
       final repository = FakeDownloadRepository()..tracks = const [kTrack];
@@ -561,7 +561,7 @@ void main() {
       await t.pump();
 
       final remove = find.byKey(const Key('downloads-remove'));
-      // `LinerPressScale` enveloppe l'`IconButton` : l'`AnimatedScale` est
+      // `AmPressScale` enveloppe l'`IconButton` : l'`AnimatedScale` est
       // un ANCÊTRE de la cible (clé portée par le bouton).
       final scale = t.widget<AnimatedScale>(
         find.ancestor(of: remove, matching: find.byType(AnimatedScale)).first,

@@ -67,7 +67,8 @@ void main() {
 
         result.when(
           ok: (playlist) {
-            expect(playlist.title, 'Skyfall');
+            // Nom lu dans l'en-tête de playlist ; absent ici → nom par défaut.
+            expect(playlist.title, 'Playlist Deezer');
             expect(playlist.tracks.length, 2);
             expect(playlist.tracks[0].title, 'Skyfall');
             expect(playlist.tracks[0].artists, ['Adele']);
@@ -187,13 +188,13 @@ void main() {
         ok: (_) {},
         err: (failure) => fail('Expected Ok, got $failure'),
       );
-      expect(callCount, 2); // Page 1 + page 2 vide
+      expect(callCount, 3); // Page 1 + page 2 vide + en-tête
     });
 
     test('limite 50 pages respectée', () async {
       var callCount = 0;
       mockClient = MockClient((request) async {
-        callCount++;
+        if (request.url.path.endsWith('/tracks')) callCount++;
         return Response(
           '{"data": [{"id": 1, "title": "T1", "artist": {"name": "A"}, "duration": 200, "album": {"cover_big": "url"}}], "next": "next"}',
           200,

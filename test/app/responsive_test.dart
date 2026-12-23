@@ -10,6 +10,7 @@
 import 'dart:math' as math;
 import 'dart:ui' show Tristate;
 
+import 'package:anymusic/core/theme/glass.dart';
 import 'package:anymusic/app/shell/app_navigation.dart';
 import 'package:anymusic/core/theme/app_tokens.dart';
 import 'package:anymusic/domain/models/song.dart';
@@ -298,37 +299,26 @@ void main() {
     final tokens = AnymusicTokens.of(
       t.element(find.byKey(const Key('nav-rail'))),
     );
-    final pillColor = tokens.goldAccent.withValues(
-      alpha: 0.18,
-    ); // valeur du canal de forme (doc de _RailDestination)
-
-    // Canal FORME : uniquement la destination sélectionnée porte la
-    // pilule (géométrie distincte, perceptible en niveaux de gris).
-    final pills = find
-        .byWidgetPredicate(
-          (widget) =>
-              widget is Container &&
-              (widget.decoration as BoxDecoration?)?.color == pillColor,
-        )
-        .evaluate()
-        .toList();
-    expect(pills, hasLength(1), reason: 'UNE pilule : la sélection');
-    final pill =
-        t.widget<Container>(find.byWidget(pills.single.widget)).decoration!
-            as BoxDecoration;
+    // Canal FORME (refonte noir et or) : UNE pastille dorée, posée sous la
+    // destination sélectionnée, dans un rail en panneau de verre.
+    final pills = find.byKey(const Key('nav-rail-indicator'));
+    expect(pills, findsOneWidget, reason: 'UNE pastille : la sélection');
     expect(
-      pill.borderRadius,
-      BorderRadius.circular(tokens.radiusSm),
-      reason: 'rayon JETON, jamais une valeur en dur',
-    );
-    expect(
-      find.ancestor(
-        of: find.byWidget(pills.single.widget),
-        matching: find.byKey(const Key('nav-settings')),
+      find.descendant(
+        of: find.byKey(const Key('nav-rail')),
+        matching: find.byType(GlassPanel),
       ),
       findsOneWidget,
-      reason: 'la pilule est portée par la destination sélectionnée',
+      reason: 'le rail est un panneau de verre flottant',
     );
+    final pillRect = t.getRect(pills);
+    final settingsRect = t.getRect(find.byKey(const Key('nav-settings')));
+    expect(
+      pillRect.center.dy,
+      moreOrLessEquals(settingsRect.center.dy, epsilon: 0.5),
+      reason: 'la pastille est sous la destination sélectionnée',
+    );
+    expect(tokens.goldAccent, isNotNull);
 
     // Canal SÉMANTIQUE : l'état de sélection est exposé aux lecteurs
     // d'écran (selected combiné au bouton).
@@ -352,10 +342,6 @@ void main() {
       isTrue,
       reason: 'aucune autre destination n’annonce une sélection',
     );
-    // Rayon jeton aussi sur le geste (le halo d’appui dessine le même
-    // rayon que la pilule).
-    final inkWell = t.widget<InkWell>(find.byKey(const Key('nav-settings')));
-    expect(inkWell.borderRadius, BorderRadius.circular(tokens.radiusSm));
     expect(t.takeException(), isNull);
   });
 

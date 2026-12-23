@@ -33,7 +33,7 @@ class AppLogo extends StatelessWidget {
   static const double sizeInline = 32;
   static const double sizeRail = 36;
   static const double sizeTile = 64;
-  static const double sizeSplash = 96;
+  static const double sizeSplash = 168;
 
   /// Pixels sources de l'asset (`assets/images/logo.png`, 1254×1254) :
   /// décoder plus grand que la source chercherait du sur-échantillonnage
@@ -75,7 +75,7 @@ class AppLogo extends StatelessWidget {
         widthFactor: 1,
         heightFactor: 1,
         child: Semantics(
-          label: 'Liner',
+          label: 'AnyMusic',
           child: Image.asset(
             asset ?? assetName,
             width: size,

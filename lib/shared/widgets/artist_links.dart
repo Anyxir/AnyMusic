@@ -16,7 +16,7 @@
 library;
 
 import 'package:anymusic/core/theme/app_tokens.dart';
-import 'package:anymusic/core/theme/liner_tokens.dart';
+import 'package:anymusic/core/theme/am_tokens.dart';
 import 'package:anymusic/domain/models/song.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
@@ -24,7 +24,7 @@ import 'package:go_router/go_router.dart';
 /// Hiérarchie de rendu des liens : `secondary` dans les listes (corps),
 /// `title` dans le lecteur (hiérarchie de titre). Texte secondaire /
 /// principal : l'accent est réservé aux actions, jamais au texte courant
-/// (Liner E-02).
+/// (AnyMusic E-02).
 enum ArtistLinkStyle { title, secondary }
 
 /// Le lien à cible de chaque artiste crédité sur [song].
@@ -114,8 +114,8 @@ class _ArtistLinkTarget extends StatelessWidget {
           child: InkWell(
             onTap: () =>
                 context.pushNamed('artist', pathParameters: {'id': artistId}),
-            // Survoll E-16 : `hover:bg-border-alpha-14` (jeton Liner).
-            hoverColor: context.linerTokens.borderWhiteAlpha14,
+            // Survoll E-16 : `hover:bg-border-alpha-14` (jeton AnyMusic).
+            hoverColor: context.amTokens.borderWhiteAlpha14,
             child: Align(
               alignment: Alignment.centerLeft,
               child: Padding(

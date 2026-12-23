@@ -1,4 +1,4 @@
-/// Menu dropdown (bouton ⋮) pour un morceau — Liner §6.5 / E-24.
+/// Menu dropdown (bouton ⋮) pour un morceau — AnyMusic §6.5 / E-24.
 ///
 /// Glass menu : `rounded-[11px] p-[4px] min-w-[160px] bg-black/5 dark:bg-white/7
 /// backdrop-blur-2xl backdrop-saturate-150`, items `h-[30px] rounded-[8px] px-[9px] text-[13px]`,
@@ -6,7 +6,7 @@
 /// Positionnement top/bottom via `preferBelow` (défaut true = en dessous).
 library;
 
-import 'package:anymusic/core/theme/liner_tokens.dart';
+import 'package:anymusic/core/theme/am_tokens.dart';
 import 'package:anymusic/domain/models/song.dart';
 import 'package:anymusic/shared/icons/app_icon.dart';
 import 'package:anymusic/shared/widgets/glass_quality_resolver.dart' show anymusicGlassQualityOf;
@@ -119,7 +119,7 @@ class _SongDropdownMenuItemState extends State<SongDropdownMenuItem> with Single
 
   @override
   Widget build(BuildContext context) {
-    final tokens = context.linerTokens;
+    final tokens = context.amTokens;
     final quality = anymusicGlassQualityOf(context);
 
     return ScaleTransition(

@@ -21,7 +21,8 @@
 library;
 
 import 'package:anymusic/core/theme/app_tokens.dart';
-import 'package:anymusic/core/theme/liner_tokens.dart';
+import 'package:anymusic/core/theme/design_tokens.dart';
+import 'package:anymusic/core/theme/typography.dart';
 import 'package:anymusic/domain/models/song.dart';
 import 'package:anymusic/features/downloads/presentation/download_button.dart';
 import 'package:anymusic/shared/widgets/artist_links.dart';
@@ -63,7 +64,6 @@ class SongTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = AnymusicTokens.of(context);
-    final textTheme = Theme.of(context).textTheme;
     // « Lire X de Y » — Y existant seulement si l'artiste est connu : le
     // libellé profitable reflète la donnée, jamais une invention. Porté
     // UNIQUEMENT quand la ligne est jouable : une cible inerte n'annonce
@@ -89,16 +89,24 @@ class SongTile extends StatelessWidget {
                 ? null
                 : (details) => onOpenMenu!(details.globalPosition, false),
             // Survoll (E-16 : rangées `hover:bg-border-alpha-14`) : alpha-14
-            // du jeton Liner, transition portée par l'ink Material.
-            hoverColor: context.linerTokens.borderWhiteAlpha14,
+            // du jeton AnyMusic, transition portée par l'ink Material.
+            // Ligne en verre au survol (AnyAnime) : liseré doré discret,
+            // coins arrondis, jamais un aplat gris.
+            borderRadius: AppRadius.brMd,
+            hoverColor: AppPalette.goldFaint,
+            highlightColor: AppPalette.goldSubtle,
+            splashColor: AppPalette.goldFaint,
             child: Padding(
-              padding: EdgeInsets.symmetric(vertical: tokens.spaceXs),
+              padding: const EdgeInsets.symmetric(
+                vertical: AppSpacing.xs + 2,
+                horizontal: AppSpacing.xs,
+              ),
               child: LayoutBuilder(
                 builder: (context, constraints) => Row(
                   crossAxisAlignment: CrossAxisAlignment.center,
                   children: [
                     SongCover(url: song.coverUrl, size: tokens.size40),
-                    SizedBox(width: tokens.spaceSm),
+                    const SizedBox(width: AppSpacing.sm),
                     Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
@@ -110,11 +118,9 @@ class SongTile extends StatelessWidget {
                             overflow: TextOverflow.ellipsis,
                             // Seule ellipsis autorisée du kit : le titre, à
                             // lui seul, au moins une ligne au complet.
-                            style: textTheme.titleMedium?.copyWith(
-                              color: tokens.textPrimary,
-                            ),
+                            style: AppText.bodyStrong,
                           ),
-                          // Rangée dense Liner : les artistes seuls, jamais
+                          // Rangée dense AnyMusic : les artistes seuls, jamais
                           // l'accent — une seule ligne sous le titre.
                           ArtistLinks(song: song),
                         ],
@@ -128,8 +134,8 @@ class SongTile extends StatelessWidget {
                       SizedBox(width: tokens.spaceXs),
                       Text(
                         formatSongDuration(song.durationSeconds!),
-                        style: textTheme.bodyMedium?.copyWith(
-                          color: tokens.textSecondary,
+                        style: AppText.meta.copyWith(
+                          fontFeatures: const [FontFeature.tabularFigures()],
                         ),
                       ),
                     ],

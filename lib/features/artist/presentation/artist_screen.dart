@@ -27,8 +27,9 @@ library;
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:anymusic/core/theme/typography.dart';
 import 'package:anymusic/core/errors/failures.dart';
-import 'package:anymusic/core/theme/liner_tokens.dart';
+import 'package:anymusic/core/theme/am_tokens.dart';
 import 'package:anymusic/domain/models/song.dart';
 import 'package:anymusic/features/artist/artist_controller.dart';
 import 'package:anymusic/features/artist/liked_artists_controller.dart';
@@ -40,10 +41,10 @@ import 'package:anymusic/features/playlists/presentation/add_to_playlist_sheet.d
     show showAddSongsToPlaylistSheet;
 
 import 'package:anymusic/shared/icons/app_icon.dart';
-import 'package:anymusic/app/liner_background_source.dart';
+import 'package:anymusic/app/am_background_source.dart';
 import 'package:anymusic/shared/widgets/app_logo.dart';
-import 'package:anymusic/shared/widgets/liner_page_background.dart';
-import 'package:anymusic/shared/widgets/liner_press_scale.dart';
+import 'package:anymusic/shared/widgets/am_page_background.dart';
+import 'package:anymusic/shared/widgets/am_press_scale.dart';
 import 'package:anymusic/shared/widgets/song_row_menu.dart';
 import 'package:anymusic/shared/widgets/song_tile.dart';
 import 'package:anymusic/shared/widgets/state_view.dart';
@@ -85,9 +86,9 @@ class ArtistScreen extends ConsumerWidget {
         // `false` : le corps commence SOUS la barre titre (pattern du détail
         // de playlist T7 — le corps du détail doit être sous la `GlassAppBar`).
         extendBody: false,
-        background: LinerPageBackground(
+        background: AmPageBackground(
           coverUrl: ref.watch(
-            linerRouteCoverUrlProvider(
+            amRouteCoverUrlProvider(
               GoRouter.maybeOf(context)?.routerDelegate.currentConfiguration.uri
                       .toString() ??
                   '',
@@ -97,7 +98,7 @@ class ArtistScreen extends ConsumerWidget {
         appBar: GlassAppBar(
           leading: Material(
             type: MaterialType.transparency,
-            child: LinerPressScale(
+            child: AmPressScale(
               child: IconButton(
                 key: const Key('artist-back'),
                 tooltip: 'Retour',
@@ -109,7 +110,7 @@ class ArtistScreen extends ConsumerWidget {
           ),
           // La barre reste discrète : titre = nom de l'artiste uniquement
           // s'il est connu, jamais un nom de substitution décoratif.
-          title: Text(detail.value?.name ?? 'Artiste'),
+          title: Text(detail.value?.name ?? 'Artiste', style: AppText.h3),
         ),
         // Le corps est positionné par la coquille de pages (hauteur de barre
         // annoncée avec `extendBody: false`) : l'encart `padding.top` de
@@ -180,7 +181,7 @@ class _Body extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final tokens = context.linerTokens;
+    final tokens = context.amTokens;
 
     // Trois états frontaliers, disjoints dans cet ordre : la fiche (chargée
     // ou conservée pendant un rechargement) d'abord, puis l'échec typé
@@ -221,7 +222,7 @@ class _Body extends ConsumerWidget {
     BuildContext context,
     WidgetRef ref,
     ArtistDetail detail,
-    LinerTokens tokens,
+    AmTokens tokens,
   ) {
     final songs = detail.topSongs;
     // File d'attente de téléchargement, lue par `select` : le rebuild ne se
@@ -336,7 +337,7 @@ class _Body extends ConsumerWidget {
                     icon: const AppIcon(MingCuteIcons.addLine),
                     label: const Text('Ajouter'),
                   ),
-                  LinerPressScale(
+                  AmPressScale(
                     child: IconButton(
                       key: const Key('artist-like'),
                       style: IconButton.styleFrom(
@@ -494,7 +495,7 @@ class _QueueIndicator extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final tokens = context.linerTokens;
+    final tokens = context.amTokens;
     return Row(
       key: const Key('artist-queue'),
       children: [
@@ -517,7 +518,7 @@ class _QueueIndicator extends ConsumerWidget {
           key: const Key('artist-queue-cancel-semantics'),
           button: true,
           label: 'Annuler la file de téléchargement des morceaux',
-          child: LinerPressScale(
+          child: AmPressScale(
             child: IconButton(
               key: const Key('artist-queue-cancel'),
               tooltip: 'Annuler la file de téléchargement',
@@ -548,7 +549,7 @@ class _ArtistAvatar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final tokens = context.linerTokens;
+    final tokens = context.amTokens;
     final dpr = MediaQuery.devicePixelRatioOf(context);
     final fallback = AppLogo(size: size);
     return ExcludeSemantics(

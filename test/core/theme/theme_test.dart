@@ -41,23 +41,19 @@ Color _over(Color fg, Color bg) {
 }
 
 void main() {
-  group('palette Liner (E-01/E-02) — plus de style AnyMusic', () {
-    test('accent = rouge Liner, jamais un hue brand supplémentaire (F-21)', () {
+  group('palette noir et or (refonte 2026-12, alignée sur AnyAnime)', () {
+    test('accent = or AnyAnime, jamais un hue brand supplémentaire', () {
       final t = buildAnymusicTheme(AnymusicAppearance.standard);
       final tok = t.extension<AnymusicTokens>()!;
-      expect(tok.goldAccent, const Color(0xFFFF4D4D), reason: 'E-02 accent');
-      expect(
-        tok.champagneAccent,
-        const Color(0xFFFF8A8A),
-        reason: 'E-02 accent-secondary',
-      );
-      expect(t.colorScheme.primary, const Color(0xFFFF4D4D));
+      expect(tok.goldAccent, const Color(0xFFE6B04A), reason: 'or');
+      expect(tok.champagneAccent, const Color(0xFFF6CD6B), reason: 'or clair');
+      expect(t.colorScheme.primary, const Color(0xFFE6B04A));
     });
 
-    test('fonds = canvas/surface Liner (#0a0a0a standard, #000 oled)', () {
+    test('fonds = encre #0a0a0b (standard), #000 (oled)', () {
       final tok = buildAnymusicTheme(AnymusicAppearance.standard)
           .extension<AnymusicTokens>()!;
-      expect(tok.backgroundDeep, const Color(0xFF0A0A0A), reason: 'E-02');
+      expect(tok.backgroundDeep, const Color(0xFF0A0A0B), reason: 'encre');
       expect(
         buildAnymusicTheme(AnymusicAppearance.oled)
             .extension<AnymusicTokens>()!
@@ -67,11 +63,11 @@ void main() {
       );
     });
 
-    test('texte = jetons Liner dark (#fff / #ffffffb3)', () {
+    test('texte = ivoire #f5f2ec / #b9b5ad', () {
       final tok = buildAnymusicTheme(AnymusicAppearance.standard)
           .extension<AnymusicTokens>()!;
-      expect(tok.textPrimary, const Color(0xFFFFFFFF), reason: 'E-02');
-      expect(tok.textSecondary, const Color(0xB3FFFFFF), reason: 'E-02');
+      expect(tok.textPrimary, const Color(0xFFF5F2EC), reason: 'ivoire');
+      expect(tok.textSecondary, const Color(0xFFB9B5AD), reason: 'ivoire doux');
       expect(
         tok.errorColor,
         isNot(tok.goldAccent),
@@ -79,11 +75,11 @@ void main() {
       );
     });
 
-    test('police = Inter (défaut Liner E-05), plus de Fredoka', () {
+    test('police = Outfit (comme AnyAnime), plus de Fredoka', () {
       final t = buildAnymusicTheme(AnymusicAppearance.standard);
-      expect(t.textTheme.bodyMedium?.fontFamily, 'Inter');
-      expect(t.textTheme.titleLarge?.fontFamily, 'Inter');
-      expect(t.textTheme.displaySmall?.fontFamily, 'Inter');
+      expect(t.textTheme.bodyMedium?.fontFamily, 'Outfit');
+      expect(t.textTheme.titleLarge?.fontFamily, 'Outfit');
+      expect(t.textTheme.displaySmall?.fontFamily, 'Outfit');
     });
   });
 
@@ -250,8 +246,8 @@ void main() {
     }
   });
 
-  test('toute la typographie du thème porte la famille Inter', () {
-    // Défaut de police Liner (E-05) : la famille embarquée Inter (OFL,
+  test('toute la typographie du thème porte la famille Outfit', () {
+    // Défaut de police AnyMusic (E-05) : la famille embarquée Inter (OFL,
     // fichier dans le dépôt — aucun `google_fonts`, aucune requête réseau)
     // remplace Fredoka. Chaque style du textTheme doit la porter, sans
     // exception.
@@ -276,8 +272,8 @@ void main() {
     for (final entry in styles.entries) {
       expect(
         entry.value?.fontFamily,
-        'Inter',
-        reason: '${entry.key} ne porte pas la famille Inter',
+        'Outfit',
+        reason: '${entry.key} ne porte pas la famille Outfit',
       );
     }
   });

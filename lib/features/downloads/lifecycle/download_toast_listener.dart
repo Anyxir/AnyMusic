@@ -1,12 +1,12 @@
 /// Écouteur racine des notifications de téléchargement (refonte 2026-10-20,
-/// plan T8 étape F ; refonte Liner E-19..E-21).
+/// plan T8 étape F ; refonte AnyMusic E-19..E-21).
 ///
 /// Widget `ConsumerStatefulWidget` monté **au-dessus** du `MaterialApp`
 /// (`main.dart`, sous [AutoDownloadListener]) : il observe le contrôleur de
 /// la feature téléchargements (`downloadsControllerProvider`) et publie les
-/// fins et échecs sur le [linerToastBusProvider] — un seul point de
+/// fins et échecs sur le [amToastBusProvider] — un seul point de
 /// couplage UI, la feature ne s'affiche jamais elle-même depuis ses
-/// machines à états. Le [LinerToastPortal] monté dans le `builder` du
+/// machines à états. Le [AmToastPortal] monté dans le `builder` du
 /// `MaterialApp` rend la carte (viewport `top-44`, sortie `y:-48 scale:.92`
 /// du rapport E-20/E-21).
 ///
@@ -27,7 +27,7 @@
 /// propriétaire de retrait côté listener (le portail maîtrise ses minuteurs).
 library;
 
-import 'package:anymusic/core/toast/liner_toast.dart';
+import 'package:anymusic/core/toast/am_toast.dart';
 import 'package:anymusic/features/downloads/downloads_controller.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -105,12 +105,12 @@ class _DownloadToastListenerState extends ConsumerState<DownloadToastListener> {
         case SongDownloadStatus.downloaded when next.queue == null:
           // Succès direct, hors file : honnêtement annoncé sans titre
           // inventé (le contrôleur ne porte pas le titre ; l'écran le fait).
-          _showToast(_singleCompletedMessage, LinerToastVariant.success);
+          _showToast(_singleCompletedMessage, AmToastVariant.success);
         case SongDownloadStatus.downloaded:
           completedThisSweep += 1;
         case SongDownloadStatus.failed:
           failedThisSweep += 1;
-          _showToast(_failedMessage, LinerToastVariant.error);
+          _showToast(_failedMessage, AmToastVariant.error);
         default:
         // → downloading (progression), → idle (annulation ou retrait),
         // → queued (mise en file) : JAMAIS de toast.
@@ -128,7 +128,7 @@ class _DownloadToastListenerState extends ConsumerState<DownloadToastListener> {
           tracker.total == 1
               ? _singleCompletedMessage
               : 'Téléchargements terminés : ${tracker.total} morceaux.',
-          LinerToastVariant.success,
+          AmToastVariant.success,
         );
       }
     } else if (next.queue != null) {
@@ -151,21 +151,21 @@ class _DownloadToastListenerState extends ConsumerState<DownloadToastListener> {
     _observed = states;
   }
 
-  /// Publie [message] sur le bus des toasts Liner (E-19 : transport
+  /// Publie [message] sur le bus des toasts AnyMusic (E-19 : transport
   /// découplé, le portail rend).
   ///
   /// ## UNE seule toast à la fois (politique conservée de la revue T10)
   ///
   /// Toutes les émissions partagent l'id stable [_toastId] : le
-  /// [LinerToastPortal] retire l'entrée vivante à chaque émission
+  /// [AmToastPortal] retire l'entrée vivante à chaque émission
   /// (`_onToast` remplace au même id) — un échec ne s'empile jamais sur un
   /// succès. La durée de vie (3 s, E-20) et le retrait sont maîtrisés par
   /// le portail ; le listener n'a plus de minuteur ni de handle de rejet.
-  void _showToast(String message, LinerToastVariant variant) {
+  void _showToast(String message, AmToastVariant variant) {
     ref
-        .read(linerToastBusProvider)
+        .read(amToastBusProvider)
         .emit(
-          LinerToastEvent(id: _toastId, message: message, variant: variant),
+          AmToastEvent(id: _toastId, message: message, variant: variant),
         );
   }
 

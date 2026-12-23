@@ -16,7 +16,7 @@
 library;
 
 import 'package:anymusic/core/theme/app_tokens.dart';
-import 'package:anymusic/core/theme/liner_tokens.dart';
+import 'package:anymusic/core/theme/am_tokens.dart';
 import 'package:anymusic/domain/models/song.dart';
 import 'package:anymusic/features/playlists/playlists_controller.dart';
 import 'package:anymusic/features/player/player_controller.dart';
@@ -261,7 +261,7 @@ class _PlaylistChoiceTile extends StatelessWidget {
           key: const Key('add-to-playlist-item'),
           onTap: alreadyThere ? null : onTap,
           // Survoll E-16 : `hover:bg-border-alpha-14`.
-          hoverColor: context.linerTokens.borderWhiteAlpha14,
+          hoverColor: context.amTokens.borderWhiteAlpha14,
           child: Padding(
             padding: EdgeInsets.symmetric(
               vertical: tokens.spaceSm,
@@ -434,7 +434,7 @@ class _MultiPlaylistChoiceTile extends StatelessWidget {
           key: const Key('add-to-playlist-item'),
           onTap: newCount > 0 ? onTap : null,
           // Survoll E-16 : `hover:bg-border-alpha-14`.
-          hoverColor: context.linerTokens.borderWhiteAlpha14,
+          hoverColor: context.amTokens.borderWhiteAlpha14,
           child: Padding(
             padding: EdgeInsets.symmetric(
               vertical: tokens.spaceSm,

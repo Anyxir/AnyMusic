@@ -1,6 +1,7 @@
 import 'package:anymusic/app/not_found_screen.dart';
 import 'package:anymusic/app/shell/app_shell.dart';
-import 'package:anymusic/app/shell/liner/liner_desktop_mode.dart';
+import 'package:anymusic/app/shell/desktop/am_desktop_mode.dart';
+import 'package:anymusic/app/window/window_drag_area.dart';
 import 'package:anymusic/features/artist/presentation/artist_screen.dart';
 import 'package:anymusic/features/downloads/presentation/downloads_screen.dart';
 import 'package:anymusic/features/library/presentation/library_screen.dart';
@@ -61,9 +62,9 @@ class AnymusicRouter {
         GoRoute(
           name: 'player',
           path: '/player',
-          pageBuilder: (context, state) => linerTopLevelPage(
+          pageBuilder: (context, state) => amTopLevelPage(
             desktop: ProviderScope.containerOf(context)
-                .read(linerDesktopModeProvider),
+                .read(amDesktopModeProvider),
             reduceMotion: MediaQuery.disableAnimationsOf(context),
             pageKey: state.pageKey.value,
             child: const PlayerScreen(),
@@ -75,9 +76,9 @@ class AnymusicRouter {
         GoRoute(
           name: 'playlist',
           path: '/playlist/:id',
-          pageBuilder: (context, state) => linerTopLevelPage(
+          pageBuilder: (context, state) => amTopLevelPage(
             desktop: ProviderScope.containerOf(context)
-                .read(linerDesktopModeProvider),
+                .read(amDesktopModeProvider),
             reduceMotion: MediaQuery.disableAnimationsOf(context),
             pageKey: state.pageKey.value,
             child: PlaylistDetailScreen(
@@ -91,9 +92,9 @@ class AnymusicRouter {
         GoRoute(
           name: 'artist',
           path: '/artist/:id',
-          pageBuilder: (context, state) => linerTopLevelPage(
+          pageBuilder: (context, state) => amTopLevelPage(
             desktop: ProviderScope.containerOf(context)
-                .read(linerDesktopModeProvider),
+                .read(amDesktopModeProvider),
             reduceMotion: MediaQuery.disableAnimationsOf(context),
             pageKey: state.pageKey.value,
             child: ArtistScreen(artistId: state.pathParameters['id']!),
@@ -131,9 +132,9 @@ class AnymusicRouter {
                 GoRoute(
                   name: 'playlists',
                   path: '/playlists',
-                  pageBuilder: (context, state) => linerTopLevelPage(
+                  pageBuilder: (context, state) => amTopLevelPage(
                     desktop: ProviderScope.containerOf(context)
-                        .read(linerDesktopModeProvider),
+                        .read(amDesktopModeProvider),
                     reduceMotion: MediaQuery.disableAnimationsOf(context),
                     pageKey: state.pageKey.value,
                     child: const PlaylistsScreen(),
@@ -168,13 +169,13 @@ class AnymusicRouter {
   }
 }
 
-/// Helper pour les pages de haut niveau en mode bureau : page-enter Liner.
+/// Helper pour les pages de haut niveau en mode bureau : page-enter AnyMusic.
 /// - !desktop : MaterialPage (Android inchangé)
 /// - desktop && reduceMotion : CustomTransitionPage durée nulle
 /// - desktop : `page-enter` du rapport §5/E-15 — opacité 200 ms ease-out
 ///   (jamais le slide Material).
 @visibleForTesting
-Page<void> linerTopLevelPage({
+Page<void> amTopLevelPage({
   required bool desktop,
   required bool reduceMotion,
   required String pageKey,
@@ -183,6 +184,20 @@ Page<void> linerTopLevelPage({
   if (!desktop) {
     return MaterialPage(key: ValueKey(pageKey), child: child);
   }
+  // Fenêtre frameless : la bande de titre de la page (entre le bouton retour
+  // et les actions) sert de poignée de déplacement.
+  child = Stack(
+    children: [
+      Positioned.fill(child: child),
+      const Positioned(
+        top: 0,
+        left: 72,
+        right: 220,
+        height: 52,
+        child: WindowDragArea(child: SizedBox.expand()),
+      ),
+    ],
+  );
   if (reduceMotion) {
     return CustomTransitionPage<void>(
       key: ValueKey(pageKey),

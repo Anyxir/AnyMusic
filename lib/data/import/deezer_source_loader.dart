@@ -1,19 +1,16 @@
-// Fetcher Deezer (API publique api.deezer.com, zéro auth).
-// Pagination bornée (limit 100, arrêt page vide ou 50 pages).
-// Mapping DTO → ImportedTrack. JSON invalide → Err(InvalidJsonFailure).
-// HTTP ≥ 400 → Err(HttpFailure(status)). Réseau tombé → Err(ImportFailure(fetchFailed)).
-// 0 piste → Err(ImportFailure(noTracks)). sourceTotal = total API. isPartial = troncature pagination.
+/// Import Deezer (playlist ou album public) via l'API publique
+/// `api.deezer.com` : en-tête (nom, nombre de titres) puis pages de titres.
 library;
 
 import 'dart:convert';
 
-import 'package:http/http.dart';
-import 'package:anymusic/domain/import/playlist_source_loader.dart';
-import 'package:anymusic/domain/import/imported_track.dart';
 import 'package:anymusic/core/errors/failures.dart';
 import 'package:anymusic/core/errors/result.dart';
+import 'package:anymusic/data/import/import_http.dart';
+import 'package:anymusic/domain/import/imported_track.dart';
+import 'package:anymusic/domain/import/playlist_source_loader.dart';
+import 'package:http/http.dart';
 
-/// Chargeur de playlist depuis l'API publique Deezer.
 class DeezerSourceLoader implements PlaylistSourceLoader {
   DeezerSourceLoader(this._client);
 
@@ -22,113 +19,101 @@ class DeezerSourceLoader implements PlaylistSourceLoader {
   static const _baseUrl = 'https://api.deezer.com';
   static const _maxPages = 50;
 
+  static final _idPattern = RegExp(r'(playlist|album)/(\d+)');
+
   @override
   Future<Result<ImportedPlaylist, Failure>> load(String url) async {
-    // Extraire l'ID de playlist depuis l'URL
-    final playlistId = _extractPlaylistId(url);
-    if (playlistId == null) {
-      return Err(ImportFailure(ImportFailureReason.fetchFailed));
+    var uri = parseImportUrl(url);
+    if (uri == null) {
+      return const Err(ImportFailure(ImportFailureReason.unsupportedHost));
     }
+    // Liens de partage courts (link.deezer.com, deezer.page.link…).
+    if (!uri.host.endsWith('deezer.com') || uri.host.startsWith('link.')) {
+      uri = await resolveShortLink(_client, uri);
+    }
+    final m = _idPattern.firstMatch(uri.path);
+    if (m == null) {
+      return const Err(ImportFailure(ImportFailureReason.unsupportedHost));
+    }
+    final kind = m.group(1)!;
+    final id = m.group(2)!;
 
+    String? name;
+    int? total;
     final tracks = <ImportedTrack>[];
-    String? nextUrl = '$_baseUrl/playlist/$playlistId/tracks?limit=100';
-    int pageCount = 0;
+    String? nextUrl = '$_baseUrl/$kind/$id/tracks?limit=100';
+    var pageCount = 0;
 
     try {
       while (nextUrl != null && pageCount < _maxPages) {
         pageCount++;
-        final response = await _client.get(Uri.parse(nextUrl));
-
+        final response = await importGet(_client, Uri.parse(nextUrl));
         if (response.statusCode >= 400) {
-          return Err(HttpFailure(response.statusCode));
+          if (tracks.isEmpty) return Err(HttpFailure(response.statusCode));
+          break;
         }
-
         final Map<String, dynamic> data;
         try {
-          data = jsonDecode(response.body) as Map<String, dynamic>;
+          data = jsonDecode(utf8Body(response)) as Map<String, dynamic>;
         } on FormatException {
-          return Err(InvalidJsonFailure());
+          return const Err(InvalidJsonFailure());
         }
-
-        final List<dynamic> items = (data['data'] as List?) ?? [];
-
-        if (items.isEmpty) {
-          break; // Page vide = fin
-        }
-
+        final items = (data['data'] as List?) ?? const [];
+        if (items.isEmpty) break;
         for (final item in items) {
+          if (item is! Map<String, dynamic>) continue;
           final track = _mapTrack(item);
-          if (track != null) {
-            tracks.add(track);
-          }
+          if (track != null) tracks.add(track);
         }
-
         nextUrl = data['next'] as String?;
-        // Vérifier si nextUrl est une URL complète ou relative
         if (nextUrl != null && !nextUrl.startsWith('http')) {
           nextUrl = '$_baseUrl$nextUrl';
         }
       }
-    } on ClientException catch (_) {
-      return Err(ImportFailure(ImportFailureReason.fetchFailed));
-    } on Exception catch (_) {
-      return Err(ImportFailure(ImportFailureReason.fetchFailed));
+      // En-tête (nom, total) après les titres : facultatif, un échec ou
+      // une réponse inattendue n'empêche jamais l'import.
+      try {
+        final head = await importGet(_client, Uri.parse('$_baseUrl/$kind/$id'));
+        if (head.statusCode < 400) {
+          final h = jsonDecode(utf8Body(head));
+          if (h is Map) {
+            name = h['title'] as String?;
+            total = (h['nb_tracks'] as num?)?.toInt();
+          }
+        }
+      } on Object {
+        // En-tête ignoré.
+      }
+    } on Object {
+      if (tracks.isEmpty) {
+        return const Err(ImportFailure(ImportFailureReason.fetchFailed));
+      }
     }
 
     if (tracks.isEmpty) {
-      return Err(ImportFailure(ImportFailureReason.noTracks));
+      return const Err(ImportFailure(ImportFailureReason.noTracks));
     }
-
-    // Utiliser le titre du premier morceau comme titre de playlist par défaut
-    // (L'API Deezer ne donne pas le titre de playlist dans /tracks)
-    final title = tracks.first.title;
-    final isPartial =
-        pageCount >= _maxPages ||
-        (nextUrl != null && tracks.length < pageCount * 100);
-
     return Ok(
       ImportedPlaylist(
-        title: title,
+        title: (name == null || name.isEmpty) ? 'Playlist Deezer' : name,
         tracks: tracks,
-        sourceTotal: tracks.length,
-        isPartial: isPartial,
+        sourceTotal: total ?? tracks.length,
+        isPartial: nextUrl != null || (total != null && tracks.length < total),
       ),
     );
   }
 
-  /// Extrait l'ID de playlist depuis une URL Deezer.
-  String? _extractPlaylistId(String url) {
-    final uri = Uri.tryParse(url);
-    if (uri == null) return null;
-
-    // Formats: deezer.com/playlist/123, www.deezer.com/playlist/123
-    final pathSegments = uri.pathSegments;
-    if (pathSegments.length >= 2 && pathSegments[0] == 'playlist') {
-      return pathSegments[1];
-    }
-    return null;
-  }
-
-  /// Mappe un objet JSON Deezer vers ImportedTrack.
   ImportedTrack? _mapTrack(Map<String, dynamic> item) {
-    try {
-      final title = item['title'] as String?;
-      final artistName = (item['artist'] as Map?)?['name'] as String?;
-      final duration = item['duration'] as int?;
-      final album = item['album'] as Map?;
-      final coverUrl = album?['cover_big'] as String?;
-
-      if (title == null || title.isEmpty) return null;
-      if (artistName == null || artistName.isEmpty) return null;
-
-      return ImportedTrack(
-        title: title,
-        artists: [artistName],
-        durationMs: duration != null ? duration * 1000 : null,
-        coverUrl: coverUrl,
-      );
-    } catch (_) {
-      return null;
-    }
+    final title = item['title'] as String?;
+    final artistName = (item['artist'] as Map?)?['name'] as String?;
+    if (title == null || title.isEmpty) return null;
+    if (artistName == null || artistName.isEmpty) return null;
+    final duration = (item['duration'] as num?)?.toInt();
+    return ImportedTrack(
+      title: title,
+      artists: [artistName],
+      durationMs: duration != null ? duration * 1000 : null,
+      coverUrl: (item['album'] as Map?)?['cover_big'] as String?,
+    );
   }
 }

@@ -33,7 +33,7 @@ import 'dart:async';
 import 'package:anymusic/app/window/window_ops.dart';
 import 'package:anymusic/core/theme/app_tokens.dart';
 import 'package:anymusic/shared/icons/control_icons.dart';
-import 'package:anymusic/shared/widgets/liner_press_scale.dart';
+import 'package:anymusic/shared/widgets/am_press_scale.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -68,7 +68,7 @@ class WindowTitleBar extends ConsumerWidget {
             Expanded(
               child: Semantics(
                 container: true,
-                label: 'Fenêtre Liner',
+                label: 'Fenêtre AnyMusic',
                 hint: 'Glisser pour déplacer, double-appui pour agrandir',
                 sortKey: const OrdinalSortKey(0),
                 child: GestureDetector(
@@ -78,7 +78,7 @@ class WindowTitleBar extends ConsumerWidget {
                   child: Padding(
                     padding: EdgeInsets.only(left: tokens.spaceMd),
                     child: Text(
-                      'Liner',
+                      'AnyMusic',
                       style: textTheme.titleSmall?.copyWith(
                         color: tokens.textPrimary,
                       ),
@@ -173,7 +173,7 @@ Widget _windowButton({
     button: true,
     label: label,
     sortKey: OrdinalSortKey(sortIndex),
-    child: LinerPressScale(
+    child: AmPressScale(
       // E-13 : contrôles de fenêtre `active:scale-95`.
       scale: 0.95,
       child: IconButton(

@@ -68,6 +68,20 @@ class FlutterWindow : public Win32Window {
   HICON icon_pause_ = nullptr;
   HICON icon_next_ = nullptr;
 
+  // Boutons réellement acceptés par la barre des tâches. Faux tant que
+  // Windows n'a pas créé le bouton de l'app (course au démarrage) ou après
+  // un redémarrage de l'Explorateur : on retente à « TaskbarButtonCreated ».
+  bool thumb_buttons_added_ = false;
+  // Dernier état lecture connu, réappliqué quand les boutons sont recréés.
+  bool thumb_playing_ = false;
+  // Message enregistré « TaskbarButtonCreated » (0 si indisponible).
+  UINT taskbar_created_message_ = 0;
+
+  // Ajoute les trois boutons si ce n'est pas déjà fait ; vrai si posés.
+  bool AddThumbButtons();
+  // Bascule l'icône lecture ↔ pause du bouton central.
+  void UpdateThumbPlayPause(bool playing);
+
   // Pose les boutons ThumbBar (idempotent) : échoue en silence si la
   // plateforme refuse (ITaskbarList3 absent, hôte sans barre des tâches).
   void EnsureThumbBar();
@@ -77,7 +91,7 @@ class FlutterWindow : public Win32Window {
   void UpdateThumbNowPlaying(const std::string& title,
                              const std::string& artist, bool playing);
 
-  // Retire le morceau : titre revient à « Liner », icône play.
+  // Retire le morceau : titre revient à « AnyMusic », icône play.
   void ClearThumbNowPlaying();
 };
 

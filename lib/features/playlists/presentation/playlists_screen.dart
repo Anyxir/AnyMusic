@@ -33,9 +33,9 @@ library;
 
 import 'dart:async';
 
-import 'package:anymusic/app/shell/liner/liner_desktop_mode.dart';
+import 'package:anymusic/app/shell/desktop/am_desktop_mode.dart';
 import 'package:anymusic/core/errors/failures.dart';
-import 'package:anymusic/core/theme/liner_tokens.dart';
+import 'package:anymusic/core/theme/am_tokens.dart';
 import 'package:anymusic/domain/models/song.dart';
 import 'package:anymusic/features/import/presentation/import_sheet.dart';
 import 'package:anymusic/features/playlists/playlists_controller.dart';
@@ -47,7 +47,7 @@ import 'package:anymusic/features/playlists/presentation/playlist_messages.dart'
 import 'package:anymusic/features/playlists/presentation/playlist_name_dialog.dart';
 import 'package:anymusic/shared/icons/app_icon.dart';
 import 'package:anymusic/shared/widgets/app_logo.dart';
-import 'package:anymusic/shared/widgets/liner_press_scale.dart';
+import 'package:anymusic/shared/widgets/am_press_scale.dart';
 import 'package:anymusic/shared/widgets/song_cover.dart';
 import 'package:anymusic/shared/widgets/state_view.dart';
 import 'package:flutter/material.dart';
@@ -84,7 +84,7 @@ class _PlaylistsScreenState extends ConsumerState<PlaylistsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final tokens = context.linerTokens;
+    final tokens = context.amTokens;
 
     // Chrome T6 : le Scaffold/AppBar ont disparu (ils vivent sur la
     // coquille) — l'écran est un contenu nu (liste + bandeau d'échec) avec
@@ -160,9 +160,9 @@ class _PlaylistsScreenState extends ConsumerState<PlaylistsScreen> {
   /// honnête (chargement réussi, dépôt réellement vide) surplombé du bandeau ;
   /// une liste non vide garde le bandeau, jamais d'erreur pleine page.
   Widget _body(BuildContext context) {
-    final tokens = context.linerTokens;
+    final tokens = context.amTokens;
     final state = ref.watch(playlistsControllerProvider);
-    final isDesktop = ref.watch(linerDesktopModeProvider);
+    final isDesktop = ref.watch(amDesktopModeProvider);
 
     if (state.isLoading && state.playlists.isEmpty) {
       return const StateView.loading(label: 'Chargement des playlists…');
@@ -317,7 +317,7 @@ class PlaylistTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final tokens = context.linerTokens;
+    final tokens = context.amTokens;
     final textTheme = Theme.of(context).textTheme;
     final count = playlist.songs.length;
     final countLabel = count <= 1 ? '$count morceau' : '$count morceaux';
@@ -362,7 +362,7 @@ class PlaylistTile extends StatelessWidget {
                   key: const Key('playlist-rename'),
                   button: true,
                   label: 'Renommer la playlist ${playlist.name}',
-                  child: LinerPressScale(
+                  child: AmPressScale(
                     child: IconButton(
                       tooltip: 'Renommer la playlist',
                       style: _iconButtonTargetStyle,
@@ -380,7 +380,7 @@ class PlaylistTile extends StatelessWidget {
                   key: const Key('playlist-delete'),
                   button: true,
                   label: 'Supprimer la playlist ${playlist.name}',
-                  child: LinerPressScale(
+                  child: AmPressScale(
                     child: IconButton(
                       tooltip: 'Supprimer la playlist',
                       style: _iconButtonTargetStyle,
@@ -418,7 +418,7 @@ class PlaylistCover extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final tokens = context.linerTokens;
+    final tokens = context.amTokens;
     final side = size ?? tokens.size56;
     // `coverUrl` du dépôt, sinon la pochette du premier morceau — la liste
     // est déjà en mémoire (même état que l'affichage), aucune re-lecture.

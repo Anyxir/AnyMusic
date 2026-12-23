@@ -29,8 +29,8 @@ library;
 
 import 'dart:async';
 
-import 'package:anymusic/app/shell/liner/liner_desktop_mode.dart';
-import 'package:anymusic/core/theme/liner_tokens.dart';
+import 'package:anymusic/app/shell/desktop/am_desktop_mode.dart';
+import 'package:anymusic/core/theme/am_tokens.dart';
 import 'package:anymusic/domain/models/song.dart';
 import 'package:anymusic/features/downloads/downloads_controller.dart';
 import 'package:anymusic/features/library/library_controller.dart';
@@ -41,18 +41,18 @@ import 'package:anymusic/features/player/player_controller.dart';
 import 'package:anymusic/shared/icons/app_icon.dart';
 import 'package:anymusic/shared/widgets/app_logo.dart';
 import 'package:anymusic/shared/widgets/failure_banner.dart';
-import 'package:anymusic/shared/widgets/liner_press_scale.dart';
+import 'package:anymusic/shared/widgets/am_press_scale.dart';
 import 'package:anymusic/shared/widgets/song_row_menu.dart';
 import 'package:anymusic/shared/widgets/song_tile.dart';
 import 'package:anymusic/shared/widgets/state_view.dart';
-import 'package:anymusic/widgets/liner_search_field.dart';
+import 'package:anymusic/widgets/am_search_field.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_mingcute/flutter_mingcute.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 /// Mode d'affichage de la bibliothèque (rapport §7.2 : grille ↔ liste,
-/// persisté dans `liner_library_view_mode`).
+/// persisté dans `am_library_view_mode`).
 enum LibraryViewMode {
   /// Liste (tuile commune, une ligne par morceau).
   list,
@@ -61,8 +61,11 @@ enum LibraryViewMode {
   grid,
 }
 
-/// Clé de préférence du mode d'affichage (rapport §5 : `liner_library_view_mode`).
-const String linerLibraryViewModeKey = 'liner_library_view_mode';
+/// Clé de préférence du mode d'affichage (rapport §5 : `am_library_view_mode`).
+const String amLibraryViewModeKey = 'am_library_view_mode';
+
+/// Clé des versions précédentes, relue en repli.
+const String _legacyLibraryViewModeKey = 'liner_library_view_mode';
 
 /// Écran Bibliothèque — contenu nu de la branche `/library`.
 class LibraryScreen extends ConsumerStatefulWidget {
@@ -100,7 +103,10 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
   /// preference illisible retombe sur la liste).
   Future<void> _restoreViewMode() async {
     final prefs = await SharedPreferences.getInstance();
-    final stored = prefs.getString(linerLibraryViewModeKey);
+    // Ancienne clé (avant le renommage AnyMusic) relue une fois, si besoin.
+    final stored =
+        prefs.getString(amLibraryViewModeKey) ??
+        prefs.getString(_legacyLibraryViewModeKey);
     if (!mounted) return;
     setState(() {
       _viewMode = stored == LibraryViewMode.grid.name
@@ -113,7 +119,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
   Future<void> _setViewMode(LibraryViewMode mode) async {
     setState(() => _viewMode = mode);
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(linerLibraryViewModeKey, mode.name);
+    await prefs.setString(amLibraryViewModeKey, mode.name);
   }
 
   /// Filtre les morceaux d'une section : titre, artiste ou album, sans
@@ -134,13 +140,13 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final tokens = context.linerTokens;
+    final tokens = context.amTokens;
     final state = ref.watch(libraryControllerProvider);
     final controller = ref.read(libraryControllerProvider.notifier);
     final textTheme = Theme.of(context).textTheme;
-    // Bureau : en-tête Liner (recherche + grille/liste). Mobile : la
+    // Bureau : en-tête AnyMusic (recherche + grille/liste). Mobile : la
     // disposition existante, inchangée.
-    final desktop = ref.watch(linerDesktopModeProvider);
+    final desktop = ref.watch(amDesktopModeProvider);
     // Sections filtrées par la recherche (le filtre ne change pas la
     // donnée : il ne fait que la restreindre à l'affichage).
     final liked = _filter(state.liked);
@@ -255,12 +261,12 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
       }
     }
 
-    // Bureau : l'en-tête Liner (recherche 32×220 + bascule grille/liste)
+    // Bureau : l'en-tête AnyMusic (recherche 32×220 + bascule grille/liste)
     // ouvre la page ; la recherche filtre les deux sections.
     if (desktop) {
       slivers = [
         SliverToBoxAdapter(
-          child: _LinerLibraryHeader(
+          child: _AmLibraryHeader(
             query: _query,
             onQueryChanged: (value) => setState(() => _query = value),
             viewMode: _viewMode,
@@ -289,7 +295,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     required String title,
     required Key countKey,
     required int count,
-    required LinerTokens tokens,
+    required AmTokens tokens,
     required TextTheme textTheme,
   }) {
     return SliverToBoxAdapter(
@@ -342,7 +348,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
       return [
         SliverPadding(
           padding: EdgeInsets.symmetric(
-            horizontal: context.linerTokens.spaceMd,
+            horizontal: context.amTokens.spaceMd,
           ),
           sliver: SliverGrid.builder(
             gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
@@ -361,7 +367,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
       ];
     }
 
-    final tokens = context.linerTokens;
+    final tokens = context.amTokens;
     return [
       SliverPadding(
         padding: EdgeInsets.symmetric(horizontal: tokens.spaceMd),
@@ -394,13 +400,13 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
   }
 }
 
-/// En-tête Liner de la Bibliothèque (rapport §7.2) : recherche 32×220 +
+/// En-tête AnyMusic de la Bibliothèque (rapport §7.2) : recherche 32×220 +
 /// bascule grille/liste.
 ///
-/// La bascule est **persistée** (`liner_library_view_mode`) : le choix de
+/// La bascule est **persistée** (`am_library_view_mode`) : le choix de
 /// l'utilisateur survit à la fermeture de l'application.
-class _LinerLibraryHeader extends StatelessWidget {
-  const _LinerLibraryHeader({
+class _AmLibraryHeader extends StatelessWidget {
+  const _AmLibraryHeader({
     required this.query,
     required this.onQueryChanged,
     required this.viewMode,
@@ -414,10 +420,10 @@ class _LinerLibraryHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final tokens = context.linerTokens;
+    final tokens = context.amTokens;
 
     return Padding(
-      key: const Key('liner-library-header'),
+      key: const Key('am-library-header'),
       padding: EdgeInsets.fromLTRB(
         tokens.spaceMd,
         tokens.spaceMd,
@@ -426,9 +432,9 @@ class _LinerLibraryHeader extends StatelessWidget {
       ),
       child: Row(
         children: [
-          LinerSearchField(initialValue: query, onChanged: onQueryChanged),
+          AmSearchField(initialValue: query, onChanged: onQueryChanged),
           const Spacer(),
-          _LinerViewToggle(mode: viewMode, onChanged: onViewModeChanged),
+          _AmViewToggle(mode: viewMode, onChanged: onViewModeChanged),
         ],
       ),
     );
@@ -437,8 +443,8 @@ class _LinerLibraryHeader extends StatelessWidget {
 
 /// Bascule grille ↔ liste : deux boutons, l'actif annoncé comme sélectionné
 /// (état jamais porté par la couleur seule).
-class _LinerViewToggle extends StatelessWidget {
-  const _LinerViewToggle({required this.mode, required this.onChanged});
+class _AmViewToggle extends StatelessWidget {
+  const _AmViewToggle({required this.mode, required this.onChanged});
 
   final LibraryViewMode mode;
   final ValueChanged<LibraryViewMode> onChanged;
@@ -450,7 +456,7 @@ class _LinerViewToggle extends StatelessWidget {
       children: [
         _toggleButton(
           context: context,
-          key: const Key('liner-library-grid'),
+          key: const Key('am-library-grid'),
           icon: MingCuteIcons.gridLine,
           label: 'Vue en grille',
           selected: mode == LibraryViewMode.grid,
@@ -459,7 +465,7 @@ class _LinerViewToggle extends StatelessWidget {
         const SizedBox(width: 4),
         _toggleButton(
           context: context,
-          key: const Key('liner-library-list'),
+          key: const Key('am-library-list'),
           icon: MingCuteIcons.listExpansionLine,
           label: 'Vue en liste',
           selected: mode == LibraryViewMode.list,
@@ -477,7 +483,7 @@ class _LinerViewToggle extends StatelessWidget {
     required bool selected,
     required VoidCallback onTap,
   }) {
-    final tokens = context.linerTokens;
+    final tokens = context.amTokens;
 
     return Semantics(
       button: true,
@@ -518,7 +524,7 @@ class _LibraryGridCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final tokens = context.linerTokens;
+    final tokens = context.amTokens;
     final subtitle = song.artists.isEmpty
         ? 'Artiste inconnu'
         : song.artists.join(', ');
@@ -605,7 +611,7 @@ class _LibraryTile extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final tokens = context.linerTokens;
+    final tokens = context.amTokens;
     // Plancher cible de toutes les actions de ligne, densité Windows
     // complète (même pattern que les autres cibles desktop de l'app).
     final actionButtonStyle = IconButton.styleFrom(
@@ -654,7 +660,7 @@ class _LibraryTile extends ConsumerWidget {
                     Semantics(
                       button: true,
                       label: addLabel,
-                      child: LinerPressScale(
+                      child: AmPressScale(
                         child: IconButton(
                           key: const Key('library-add-to-playlist'),
                           tooltip: 'Ajouter à une playlist',
@@ -669,7 +675,7 @@ class _LibraryTile extends ConsumerWidget {
                   Semantics(
                     button: true,
                     label: removeLabel,
-                    child: LinerPressScale(
+                    child: AmPressScale(
                       child: IconButton(
                         key: Key(
                           likedSection
@@ -728,7 +734,7 @@ class _SectionEmpty extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final tokens = context.linerTokens;
+    final tokens = context.amTokens;
     final textTheme = Theme.of(context).textTheme;
     return Padding(
       padding: EdgeInsets.fromLTRB(

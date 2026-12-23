@@ -19,6 +19,7 @@ import 'dart:io';
 
 import 'package:anymusic/data/downloads/listen_free_quality_stream_source.dart';
 import 'package:anymusic/data/downloads/local_download_repository.dart';
+import 'package:anymusic/data/lyrics/lyrics_repository.dart';
 import 'package:anymusic/data/downloads/local_first_stream_resolver.dart';
 import 'package:anymusic/data/local/app_database.dart';
 import 'package:anymusic/data/local/drift_playlist_repository.dart';
@@ -96,6 +97,10 @@ DownloadWiring buildDownloadWiring({
     downloads: downloads,
     overrides: [
       downloadsRepositoryProvider.overrideWithValue(downloads),
+      // Paroles enregistrées avec les morceaux téléchargés.
+      offlineLyricsStoreProvider.overrideWithValue(
+        OfflineLyricsStore(storageDirectory),
+      ),
       streamResolverProvider.overrideWithValue(
         LocalFirstStreamResolver(
           downloads: downloads,

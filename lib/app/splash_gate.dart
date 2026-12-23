@@ -1,7 +1,7 @@
 import 'dart:async';
 
 import 'package:anymusic/core/theme/app_tokens.dart';
-import 'package:anymusic/shared/widgets/anymusic_background.dart';
+import 'package:anymusic/core/theme/glass.dart';
 import 'package:anymusic/shared/widgets/app_logo.dart';
 import 'package:flutter/material.dart';
 
@@ -106,36 +106,12 @@ class _SplashGateState extends State<SplashGate> {
   }
 
   /// La surface de splash reprend l'identité unique d'AnyMusic : le même
-  /// [AnymusicBackground], le logo 96 côté [AppLogo.sizeSplash], le titre
-  /// en police du thème, coloré par le jeton textPrimary.
+  /// [AmbientBackdrop], le logo seul en [AppLogo.sizeSplash] (refonte noir et or).
   Widget _buildSplash(BuildContext context) {
-    final tokens = AnymusicTokens.of(context);
-    return Stack(
-      fit: StackFit.expand,
-      children: [
-        const AnymusicBackground(),
-        Center(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const AppLogo(size: AppLogo.sizeSplash),
-              SizedBox(height: tokens.spaceMd),
-              Text(
-                'Liner',
-                // Police (Inter) et corps (`headlineMedium`) viennent du
-                // thème — la couleur seule passe par le jeton.
-                style: TextStyle(
-                  color: tokens.textPrimary,
-                  fontSize: Theme.of(context)
-                      .textTheme
-                      .headlineMedium
-                      ?.fontSize,
-                ),
-              ),
-            ],
-          ),
-        ),
-      ],
+    // Écran de lancement AnyAnime : le fond d'ambiance et le logo seul —
+    // le logo porte déjà le nom, il n'est jamais réécrit à côté.
+    return const AmbientBackdrop(
+      child: Center(child: AppLogo(size: AppLogo.sizeSplash)),
     );
   }
 }

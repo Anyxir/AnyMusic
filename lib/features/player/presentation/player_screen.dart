@@ -25,7 +25,10 @@
 library;
 
 import 'package:anymusic/core/errors/failures.dart';
-import 'package:anymusic/core/theme/liner_tokens.dart';
+import 'package:anymusic/core/theme/am_tokens.dart';
+import 'package:anymusic/core/theme/design_tokens.dart';
+import 'package:anymusic/core/theme/glass.dart';
+import 'package:anymusic/core/theme/typography.dart';
 import 'package:anymusic/domain/models/player_state.dart';
 import 'package:anymusic/domain/models/song.dart';
 import 'package:anymusic/features/downloads/presentation/download_button.dart';
@@ -36,11 +39,11 @@ import 'package:anymusic/features/playlists/playlists_controller.dart';
 import 'package:anymusic/shared/formats/clock_format.dart';
 import 'package:anymusic/shared/icons/app_icon.dart';
 import 'package:anymusic/shared/icons/control_icons.dart';
-import 'package:anymusic/app/liner_background_source.dart';
+import 'package:anymusic/app/am_background_source.dart';
 
-import 'package:anymusic/shared/widgets/liner_page_background.dart';
+import 'package:anymusic/shared/widgets/am_page_background.dart';
 import 'package:anymusic/shared/widgets/icon_control_button.dart';
-import 'package:anymusic/shared/widgets/liner_press_scale.dart';
+import 'package:anymusic/shared/widgets/am_press_scale.dart';
 import 'package:anymusic/shared/widgets/song_cover.dart';
 import 'package:anymusic/shared/widgets/song_metadata_line.dart';
 import 'package:anymusic/shared/widgets/state_view.dart';
@@ -64,7 +67,7 @@ class PlayerScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final tokens = context.linerTokens;
+    final tokens = context.amTokens;
     final state = ref.watch(playerControllerProvider);
     final song = state.song;
 
@@ -76,9 +79,9 @@ class PlayerScreen extends ConsumerWidget {
       key: const Key('player-screen'),
       type: MaterialType.transparency,
       child: GlassScaffold(
-        background: LinerPageBackground(
+        background: AmPageBackground(
           coverUrl: ref.watch(
-            linerRouteCoverUrlProvider(
+            amRouteCoverUrlProvider(
               GoRouter.maybeOf(context)?.routerDelegate.currentConfiguration.uri
                       .toString() ??
                   '',
@@ -141,7 +144,12 @@ class PlayerScreen extends ConsumerWidget {
   }
 }
 
-/// Corps du lecteur : couverture, métadonnées, état, progression, contrôles.
+/// Corps du lecteur, mise en page « clean » :
+/// - large (≥ 900 px) : pochette à gauche, colonne de lecture à droite ;
+/// - étroit : une colonne centrée de 460 px max.
+/// Le titre est aligné à gauche avec le cœur à sa droite ; la barre est
+/// fine, les contrôles groupés au centre ; paroles et téléchargement en
+/// actions secondaires ; la file « À suivre » dans un panneau de verre.
 class _PlayerBody extends ConsumerWidget {
   const _PlayerBody({
     required this.state,
@@ -151,7 +159,7 @@ class _PlayerBody extends ConsumerWidget {
 
   final PlayerState state;
   final Song song;
-  final LinerTokens tokens;
+  final AmTokens tokens;
 
   bool get _controlsEnabled =>
       state.status == PlayerStatus.playing ||
@@ -160,134 +168,256 @@ class _PlayerBody extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final textTheme = Theme.of(context).textTheme;
     final playerNotifier = ref.read(playerControllerProvider.notifier);
     final playlistsNotifier = ref.read(playlistsControllerProvider.notifier);
     final isLiked = playlistsNotifier.isLiked(song);
 
-    return Padding(
-      padding: EdgeInsets.all(tokens.spaceLg),
-      child: SingleChildScrollView(
-        child: Column(
-          children: [
-          // Pochette : le composant du kit ([SongCover]) — l'URL du morceau
-          // est chargée à la taille réellement affichée (`cacheWidth`
-          // interne) ; sans URL (ou en erreur), repli honnête « note
-          // dorée ». Hauteur max bornée pour laisser place au panneau queue
-          // sur petit écran (360×640).
-          ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 320, maxHeight: 320),
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final wide = constraints.maxWidth >= 900;
+        final details = _details(
+          context,
+          playerNotifier,
+          isLiked,
+          () => playlistsNotifier.toggleLike(song),
+        );
+        final queue = _queue(playerNotifier);
+
+        if (wide) {
+          final coverSide = [
+            420.0,
+            constraints.maxWidth * 0.38,
+            (constraints.maxHeight.isFinite ? constraints.maxHeight : 900) - 96,
+          ].reduce((a, b) => a < b ? a : b).clamp(200.0, 420.0);
+          return SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(
+              AppSpacing.xxxl,
+              AppSpacing.sm,
+              AppSpacing.xxxl,
+              AppSpacing.xxl,
+            ),
             child: Center(
-              child: AspectRatio(
-                aspectRatio: 1,
-                child: LayoutBuilder(
-                  builder: (context, constraints) => SongCover(
-                    key: const Key('player-cover'),
-                    url: song.coverUrl,
-                    title: song.title,
-                    size: constraints.maxWidth,
-                  ),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 1040),
+                child: Column(
+                  children: [
+                    Row(
+                      children: [
+                        _Cover(song: song, side: coverSide.toDouble()),
+                        const SizedBox(width: AppSpacing.xxxl),
+                        Expanded(child: details),
+                      ],
+                    ),
+                    if (queue != null) ...[
+                      const SizedBox(height: AppSpacing.xxl),
+                      queue,
+                    ],
+                  ],
                 ),
               ),
             ),
+          );
+        }
+
+        return SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(
+            AppSpacing.xl,
+            AppSpacing.sm,
+            AppSpacing.xl,
+            AppSpacing.xxl,
           ),
-          SizedBox(height: tokens.spaceLg),
-          Text(
-            song.title,
-            key: const Key('player-title'),
-            textAlign: TextAlign.center,
-            style: textTheme.titleLarge?.copyWith(color: tokens.textPrimary),
-          ),
-          SizedBox(height: tokens.spaceXs),
-          // Métadonnées du kit : artistes cliquables + album + année — chaque
-          // segment absent est OMIS (jamais inventé, spec §5) ; la durée
-          // reste dans `_TimesRow` (pas de doublon).
-          Center(
-            child: KeyedSubtree(
-              key: const Key('player-artist'),
-              child: SongMetadataLine(song: song, showDuration: false),
-            ),
-          ),
-          SizedBox(height: tokens.spaceMd),
-          // Statut : texte + icône, jamais la couleur seule. En chargement,
-          // omis : le statut « Chargement… » doublerait le libellé du bloc
-          // [StateView.loading] ci-dessous et ferait déborder la colonne sur
-          // une fenêtre resserrée (800×600 — couverture flexible à 0).
-          if (state.status != PlayerStatus.loading)
-            _StatusLine(status: state.status, tokens: tokens),
-          if (state.status == PlayerStatus.loading) ...[
-            SizedBox(height: tokens.spaceMd),
-            const StateView.loading(label: 'Chargement du morceau…'),
-          ],
-          if (state.status == PlayerStatus.failed && state.failure != null) ...[
-            SizedBox(height: tokens.spaceMd),
-            // En échec, le panneau d'erreur remplace la progression : sans
-            // flux lisible il n'y a ni position ni durée à piloter — et la
-            // colonne reste tenue sur une fenêtre compacte (360×640).
-            StateView.error(
-              key: const Key('player-error'),
-              message: playerErrorMessage(state.failure!),
-              // Le retry reprend à la position connue et conserve la file
-              // (playSong relancerait le morceau depuis zéro).
-              onRetry: () => playerNotifier.retry(),
-            ),
-          ],
-          if (state.status != PlayerStatus.failed) ...[
-            _SeekSliderWithLike(
-              position: state.position,
-              duration: state.duration,
-              enabled: _controlsEnabled,
-              onSeek: playerNotifier.seekTo,
-              isLiked: isLiked,
-              onLikeToggle: () => playlistsNotifier.toggleLike(song),
-              tokens: tokens,
-            ),
-            SizedBox(height: tokens.spaceSm),
-            _TimesRow(
-              position: state.position,
-              duration: state.duration,
-              tokens: tokens,
-            ),
-          ],
-          SizedBox(height: tokens.spaceMd),
-          // Téléchargement du morceau courant (tâche 9) : le composant du
-          // kit — progression, échec typé et retrait sont portés par le
-          // contrôleur downloads, jamais par un état local.
-          Center(child: DownloadButton(song: song, showRemove: true)),
-          SizedBox(height: tokens.spaceLg),
-          // Rangée contrôles Spotify : Repeat gauche, Prev/Play-Pause/Next centrés, Shuffle droite.
-          _ControlRow(
-            state: state,
-            enabled: _controlsEnabled,
-            onPrevious: playerNotifier.previous,
-            onPlayPause: playerNotifier.togglePlayPause,
-            onNext: playerNotifier.next,
-            onRepeatToggle: playerNotifier.cycleRepeatMode,
-            onShuffleToggle: () => playerNotifier.setShuffle(!state.shuffle),
-            tokens: tokens,
-          ),
-          SizedBox(height: tokens.spaceMd),
-          // Paroles (Lot J / E-36) : bascule + panneau synchronise LRCLIB.
-          const PlayerLyricsSection(),
-          SizedBox(height: tokens.spaceMd),
-          // Panneau file d'attente (E-29) : lignes 68px, réordonnancement, retrait.
-          // Contraint maxHeight pour éviter débordement sur petit écran (360px).
-          if (state.queue.isNotEmpty)
-            ConstrainedBox(
-              constraints: BoxConstraints(maxHeight: 200),
-              child: PlayerQueuePanel(
-                key: const Key('player-queue-panel'),
-                queue: state.queue,
-                currentIndex: state.currentIndex ?? 0,
-                onRemove: (index) => playerNotifier.removeFromQueue(index),
-                onReorder: (oldIndex, newIndex) => playerNotifier.reorderQueue(oldIndex, newIndex),
-                onPlayAt: (index) => playerNotifier.playAt(index),
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 460),
+              child: Column(
+                children: [
+                  LayoutBuilder(
+                    builder: (context, c) => _Cover(
+                      song: song,
+                      side: c.maxWidth.clamp(160.0, 340.0),
+                    ),
+                  ),
+                  const SizedBox(height: AppSpacing.xl),
+                  details,
+                  if (queue != null) ...[
+                    const SizedBox(height: AppSpacing.xl),
+                    queue,
+                  ],
+                ],
               ),
             ),
-          SizedBox(height: tokens.spaceMd),
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _details(
+    BuildContext context,
+    PlayerNotifier playerNotifier,
+    bool isLiked,
+    VoidCallback onLike,
+  ) {
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        // Statut : texte + icône, jamais la couleur seule. Omis en
+        // chargement (le bloc de chargement porte déjà le libellé).
+        if (state.status != PlayerStatus.loading)
+          Align(
+            alignment: Alignment.centerLeft,
+            child: _StatusLine(status: state.status, tokens: tokens),
+          ),
+        const SizedBox(height: AppSpacing.sm),
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    song.title,
+                    key: const Key('player-title'),
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppText.h2.copyWith(color: AppPalette.textPrimary),
+                  ),
+                  const SizedBox(height: AppSpacing.xs),
+                  // Artistes cliquables + album + année ; segment absent
+                  // omis, jamais inventé. La durée reste sous la barre.
+                  KeyedSubtree(
+                    key: const Key('player-artist'),
+                    child: SongMetadataLine(song: song, showDuration: false),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: AppSpacing.sm),
+            _LikeButton(
+              isLiked: isLiked,
+              onPressed: onLike,
+              enabled: _controlsEnabled,
+              tokens: tokens,
+            ),
+          ],
+        ),
+        const SizedBox(height: AppSpacing.lg),
+        if (state.status == PlayerStatus.loading)
+          const StateView.loading(label: 'Chargement du morceau…'),
+        if (state.status == PlayerStatus.failed && state.failure != null)
+          // Sans flux lisible, ni position ni durée : l'erreur remplace la
+          // barre. Le retry reprend à la position connue, file conservée.
+          StateView.error(
+            key: const Key('player-error'),
+            message: playerErrorMessage(state.failure!),
+            onRetry: () => playerNotifier.retry(),
+          ),
+        if (state.status != PlayerStatus.failed) ...[
+          _SeekBar(
+            position: state.position,
+            duration: state.duration,
+            enabled: _controlsEnabled,
+            onSeek: playerNotifier.seekTo,
+            tokens: tokens,
+          ),
+          _TimesRow(
+            position: state.position,
+            duration: state.duration,
+            tokens: tokens,
+          ),
+        ],
+        const SizedBox(height: AppSpacing.md),
+        _ControlRow(
+          state: state,
+          enabled: _controlsEnabled,
+          onPrevious: playerNotifier.previous,
+          onPlayPause: playerNotifier.togglePlayPause,
+          onNext: playerNotifier.next,
+          onRepeatToggle: playerNotifier.cycleRepeatMode,
+          onShuffleToggle: () => playerNotifier.setShuffle(!state.shuffle),
+          tokens: tokens,
+        ),
+        const SizedBox(height: AppSpacing.xl),
+        // Actions secondaires : paroles plein écran et téléchargement
+        // (progression, échec typé et retrait portés par le contrôleur).
+        Wrap(
+          alignment: WrapAlignment.center,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: AppSpacing.md,
+          runSpacing: AppSpacing.sm,
+          children: [
+            const PlayerLyricsSection(),
+            DownloadButton(song: song, showRemove: true),
+          ],
+        ),
+      ],
+    );
+  }
+
+  /// File « À suivre » (réordonnancement, retrait, lecture) dans un panneau
+  /// de verre ; `null` quand rien ne suit le morceau courant.
+  Widget? _queue(PlayerNotifier playerNotifier) {
+    final upcoming = state.queue.length - (state.currentIndex == null ? 0 : 1);
+    if (state.queue.isEmpty || upcoming <= 0) return null;
+    return GlassPanel(
+      padding: const EdgeInsets.fromLTRB(
+        AppSpacing.lg,
+        AppSpacing.md,
+        AppSpacing.sm,
+        AppSpacing.sm,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'À suivre',
+            style: AppText.h3.copyWith(color: AppPalette.textPrimary),
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxHeight: 340),
+            child: PlayerQueuePanel(
+              key: const Key('player-queue-panel'),
+              queue: state.queue,
+              currentIndex: state.currentIndex ?? 0,
+              onRemove: playerNotifier.removeFromQueue,
+              onReorder: playerNotifier.reorderQueue,
+              onPlayAt: playerNotifier.playAt,
+            ),
+          ),
         ],
       ),
-    ),
+    );
+  }
+}
+
+/// Pochette grand format : coins arrondis, ombre douce.
+class _Cover extends StatelessWidget {
+  const _Cover({required this.song, required this.side});
+
+  final Song song;
+  final double side;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: side,
+      height: side,
+      decoration: const BoxDecoration(
+        borderRadius: AppRadius.brLg,
+        boxShadow: AppElevation.strong,
+      ),
+      child: ClipRRect(
+        borderRadius: AppRadius.brLg,
+        child: SongCover(
+          key: const Key('player-cover'),
+          url: song.coverUrl,
+          title: song.title,
+          size: side,
+        ),
+      ),
     );
   }
 }
@@ -297,7 +427,7 @@ class _StatusLine extends StatelessWidget {
   const _StatusLine({required this.status, required this.tokens});
 
   final PlayerStatus status;
-  final LinerTokens tokens;
+  final AmTokens tokens;
 
   @override
   Widget build(BuildContext context) {
@@ -309,36 +439,32 @@ class _StatusLine extends StatelessWidget {
       PlayerStatus.completed => (MingCuteIcons.checkCircleLine, 'Terminé'),
       PlayerStatus.failed => (MingCuteIcons.alertLine, 'Échec de lecture'),
     };
-    final textTheme = Theme.of(context).textTheme;
+    final color = status == PlayerStatus.playing
+        ? AppPalette.gold
+        : AppPalette.textMuted;
     return Semantics(
       key: const Key('player-status'),
       liveRegion: true,
       label: label,
       child: Row(
         mainAxisSize: MainAxisSize.min,
-        mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          AppIcon(icon, fontSize: 18, color: tokens.textSecondary),
-          SizedBox(width: tokens.spaceXs),
-          Text(
-            label,
-            style: textTheme.bodyMedium?.copyWith(color: tokens.textSecondary),
-          ),
+          AppIcon(icon, fontSize: 14, color: color),
+          const SizedBox(width: AppSpacing.xs),
+          Text(label, style: AppText.overline.copyWith(color: color)),
         ],
       ),
     );
   }
 }
 
-/// Barre de progression avec bouton Like (cœur) à droite.
-class _SeekSliderWithLike extends StatefulWidget {
-  const _SeekSliderWithLike({
+/// Barre de progression fine (4 px, curseur discret) ; zone tactile 48 px.
+class _SeekBar extends StatefulWidget {
+  const _SeekBar({
     required this.position,
     required this.duration,
     required this.enabled,
     required this.onSeek,
-    required this.isLiked,
-    required this.onLikeToggle,
     required this.tokens,
   });
 
@@ -346,20 +472,17 @@ class _SeekSliderWithLike extends StatefulWidget {
   final Duration? duration;
   final bool enabled;
   final ValueChanged<Duration> onSeek;
-  final bool isLiked;
-  final VoidCallback onLikeToggle;
-  final LinerTokens tokens;
+  final AmTokens tokens;
 
   @override
-  State<_SeekSliderWithLike> createState() => _SeekSliderWithLikeState();
+  State<_SeekBar> createState() => _SeekBarState();
 }
 
-class _SeekSliderWithLikeState extends State<_SeekSliderWithLike> {
+class _SeekBarState extends State<_SeekBar> {
   Duration? _dragPosition;
 
   @override
   Widget build(BuildContext context) {
-    final tokens = widget.tokens;
     final duration = widget.duration;
     final max = duration?.inMilliseconds.toDouble() ?? 0;
     final shown = _dragPosition ?? widget.position;
@@ -373,46 +496,42 @@ class _SeekSliderWithLikeState extends State<_SeekSliderWithLike> {
     return Semantics(
       container: true,
       label: 'Progression de la lecture',
-      child: SizedBox(
-        height: 48,
-        child: Stack(
-          children: [
-            Slider(
-              key: const Key('player-seek-bar'),
-              value: value,
-              min: 0,
-              max: max <= 0 ? 1 : max,
-              activeColor: tokens.accentPrimary,
-              inactiveColor: tokens.bgPanel,
-              onChanged: enabled
-                  ? (milliseconds) => setState(
-                      () => _dragPosition = Duration(
-                        milliseconds: milliseconds.round(),
-                      ),
-                    )
-                  : null,
-              onChangeEnd: enabled
-                  ? (milliseconds) {
-                      setState(() => _dragPosition = null);
-                      widget.onSeek(
-                        Duration(milliseconds: milliseconds.round()),
-                      );
-                    }
-                  : null,
-            ),
-            // Bouton Like (cœur) à droite de la barre
-            Positioned(
-              right: 0,
-              top: 0,
-              bottom: 0,
-              child: _LikeButton(
-                isLiked: widget.isLiked,
-                onPressed: widget.onLikeToggle,
-                enabled: widget.enabled,
-                tokens: tokens,
-              ),
-            ),
-          ],
+      child: SliderTheme(
+        data: SliderTheme.of(context).copyWith(
+          trackHeight: 4,
+          activeTrackColor: AppPalette.gold,
+          inactiveTrackColor: AppPalette.divider,
+          disabledActiveTrackColor: AppPalette.textMuted,
+          disabledInactiveTrackColor: AppPalette.divider,
+          thumbColor: AppPalette.textPrimary,
+          disabledThumbColor: AppPalette.textMuted,
+          overlayColor: AppPalette.goldFaint,
+          thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 6),
+          overlayShape: const RoundSliderOverlayShape(overlayRadius: 16),
+          trackShape: const RoundedRectSliderTrackShape(),
+        ),
+        child: SizedBox(
+          height: 48,
+          child: Slider(
+            key: const Key('player-seek-bar'),
+            value: value,
+            min: 0,
+            max: max <= 0 ? 1 : max,
+            padding: EdgeInsets.zero,
+            onChanged: enabled
+                ? (milliseconds) => setState(
+                    () => _dragPosition = Duration(
+                      milliseconds: milliseconds.round(),
+                    ),
+                  )
+                : null,
+            onChangeEnd: enabled
+                ? (milliseconds) {
+                    setState(() => _dragPosition = null);
+                    widget.onSeek(Duration(milliseconds: milliseconds.round()));
+                  }
+                : null,
+          ),
         ),
       ),
     );
@@ -431,7 +550,7 @@ class _LikeButton extends StatelessWidget {
   final bool isLiked;
   final VoidCallback onPressed;
   final bool enabled;
-  final LinerTokens tokens;
+  final AmTokens tokens;
 
   @override
   Widget build(BuildContext context) {
@@ -439,7 +558,7 @@ class _LikeButton extends StatelessWidget {
       key: const Key('player-like-button'),
       button: true,
       label: isLiked ? 'Retirer des favoris' : 'Ajouter aux favoris',
-      child: LinerPressScale(
+      child: AmPressScale(
         tokens: tokens,
         enabled: enabled,
         child: IconButton(
@@ -468,7 +587,7 @@ class _TimesRow extends StatelessWidget {
 
   final Duration position;
   final Duration? duration;
-  final LinerTokens tokens;
+  final AmTokens tokens;
 
   @override
   Widget build(BuildContext context) {
@@ -492,8 +611,8 @@ class _TimesRow extends StatelessWidget {
   }
 }
 
-/// Rangée de contrôles style Spotify :
-/// [Repeat] [Prev] [Play/Pause] [Next] [Shuffle]
+/// Rangée de contrôles groupée au centre :
+/// [Aléatoire] [Préc.] [Lecture/Pause] [Suiv.] [Répétition]
 class _ControlRow extends StatelessWidget {
   const _ControlRow({
     required this.state,
@@ -513,84 +632,90 @@ class _ControlRow extends StatelessWidget {
   final VoidCallback onNext;
   final VoidCallback onRepeatToggle;
   final VoidCallback onShuffleToggle;
-  final LinerTokens tokens;
+  final AmTokens tokens;
 
   @override
   Widget build(BuildContext context) {
     final isRepeating = state.repeatMode != RepeatMode.off;
     final isShuffling = state.shuffle;
 
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-      children: [
-        // Repeat (gauche)
-        IconControlButton(
-          key: const Key('player-repeat'),
-          icon: ControlIcons.repeatAll,
-          active: isRepeating,
-          toggle: true,
-          activeColor: tokens.accentPrimary,
-          inactiveColor: tokens.textSecondary,
-          onPressed: enabled ? onRepeatToggle : null,
-          semanticsLabel: isRepeating
-              ? 'Désactiver la répétition'
-              : 'Activer la répétition',
-          tokens: tokens,
-        ),
-        // Groupe central : Prev / Play-Pause / Next
-        Row(
-          mainAxisSize: MainAxisSize.min,
+    // Groupée au centre (360 px max) ; l'espace se resserre en étroit.
+    return Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 360),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            // Previous
+            // Aléatoire (gauche)
             IconControlButton(
-              key: const Key('player-previous'),
-              icon: ControlIcons.previous,
-              active: true,
-              activeColor: tokens.textPrimary,
+              key: const Key('player-shuffle'),
+              icon: ControlIcons.shuffle,
+              active: isShuffling,
+              toggle: true,
+              activeColor: tokens.accentPrimary,
               inactiveColor: tokens.textSecondary,
-              onPressed: enabled ? onPrevious : null,
-              semanticsLabel: 'Piste précédente',
-              tokens: tokens,
-              iconSize: 28,
-            ),
-            SizedBox(width: tokens.spaceMd),
-            // Play / Pause
-            _PlayPauseButton(
-              playing: state.status == PlayerStatus.playing,
-              enabled: enabled,
-              onPressed: onPlayPause,
+              onPressed: enabled ? onShuffleToggle : null,
+              semanticsLabel: isShuffling
+                  ? 'Désactiver le mode aléatoire'
+                  : 'Activer le mode aléatoire',
               tokens: tokens,
             ),
-            SizedBox(width: tokens.spaceMd),
-            // Next
+            // Groupe central : Prev / Play-Pause / Next
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                // Previous
+                IconControlButton(
+                  key: const Key('player-previous'),
+                  icon: ControlIcons.previous,
+                  active: true,
+                  activeColor: tokens.textPrimary,
+                  inactiveColor: tokens.textSecondary,
+                  onPressed: enabled ? onPrevious : null,
+                  semanticsLabel: 'Piste précédente',
+                  tokens: tokens,
+                  iconSize: 28,
+                ),
+                SizedBox(width: tokens.spaceMd),
+                // Play / Pause
+                _PlayPauseButton(
+                  playing: state.status == PlayerStatus.playing,
+                  enabled: enabled,
+                  onPressed: onPlayPause,
+                  tokens: tokens,
+                ),
+                SizedBox(width: tokens.spaceMd),
+                // Next
+                IconControlButton(
+                  key: const Key('player-next'),
+                  icon: ControlIcons.next,
+                  active: true,
+                  activeColor: tokens.textPrimary,
+                  inactiveColor: tokens.textSecondary,
+                  onPressed: enabled ? onNext : null,
+                  semanticsLabel: 'Piste suivante',
+                  tokens: tokens,
+                  iconSize: 28,
+                ),
+              ],
+            ),
+            // Répétition (droite)
             IconControlButton(
-              key: const Key('player-next'),
-              icon: ControlIcons.next,
-              active: true,
-              activeColor: tokens.textPrimary,
+              key: const Key('player-repeat'),
+              icon: ControlIcons.repeatAll,
+              active: isRepeating,
+              toggle: true,
+              activeColor: tokens.accentPrimary,
               inactiveColor: tokens.textSecondary,
-              onPressed: enabled ? onNext : null,
-              semanticsLabel: 'Piste suivante',
+              onPressed: enabled ? onRepeatToggle : null,
+              semanticsLabel: isRepeating
+                  ? 'Désactiver la répétition'
+                  : 'Activer la répétition',
               tokens: tokens,
-              iconSize: 28,
             ),
           ],
         ),
-        // Shuffle (droite)
-        IconControlButton(
-          key: const Key('player-shuffle'),
-          icon: ControlIcons.shuffle,
-          active: isShuffling,
-          toggle: true,
-          activeColor: tokens.accentPrimary,
-          inactiveColor: tokens.textSecondary,
-          onPressed: enabled ? onShuffleToggle : null,
-          semanticsLabel: isShuffling
-              ? 'Désactiver le mode aléatoire'
-              : 'Activer le mode aléatoire',
-          tokens: tokens,
-        ),
-      ],
+      ),
     );
   }
 }
@@ -619,7 +744,7 @@ class _PlayPauseButton extends StatelessWidget {
   final bool playing;
   final bool enabled;
   final VoidCallback onPressed;
-  final LinerTokens tokens;
+  final AmTokens tokens;
 
   @override
   Widget build(BuildContext context) {
@@ -627,16 +752,16 @@ class _PlayPauseButton extends StatelessWidget {
       key: const Key('player-play-semantics'),
       button: true,
       label: playing ? 'Mettre en pause' : 'Lire',
-      child: LinerPressScale(
+      child: AmPressScale(
         tokens: tokens,
         enabled: enabled,
         child: IconButton.filled(
           key: const Key('player-play-toggle'),
           onPressed: enabled ? onPressed : null,
-          iconSize: 32,
+          iconSize: 30,
           // onPrimary (charbon) sur pastille primary (accentPrimary) : contraste ~9:1.
           color: tokens.btnPrimaryText,
-          style: IconButton.styleFrom(minimumSize: const Size(48, 48)).copyWith(
+          style: IconButton.styleFrom(minimumSize: const Size(64, 64)).copyWith(
             // Désactivé = secondaire lisible (spec retours P4), idem partagé —
             // résolution complète pour ne jamais écraser le charbon déclaré.
             foregroundColor: WidgetStateProperty.resolveWith(

@@ -3,8 +3,11 @@
 /// Desktop uniquement ; mobile garde la liste existante.
 library;
 
+import 'package:anymusic/core/theme/design_tokens.dart';
+import 'package:anymusic/core/theme/glass.dart';
+import 'package:anymusic/core/theme/typography.dart';
 import 'package:anymusic/core/errors/failures.dart';
-import 'package:anymusic/core/theme/liner_tokens.dart';
+import 'package:anymusic/core/theme/am_tokens.dart';
 import 'package:anymusic/domain/models/song.dart';
 import 'package:anymusic/domain/repositories/liked_artists_repository.dart';
 import 'package:anymusic/features/artist/liked_artists_controller.dart';
@@ -19,18 +22,14 @@ import 'package:go_router/go_router.dart';
 
 /// Grille de playlists : Liked + playlists + section Artistes.
 class PlaylistsGrid extends ConsumerWidget {
-  const PlaylistsGrid({
-    super.key,
-    required this.playlists,
-    this.failure,
-  });
+  const PlaylistsGrid({super.key, required this.playlists, this.failure});
 
   final List<Playlist> playlists;
   final Failure? failure;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final tokens = context.linerTokens;
+    final tokens = context.amTokens;
 
     final likedPlaylist = playlists.where((p) => p.isLikedSongs).firstOrNull;
     final otherPlaylists = playlists.where((p) => !p.isLikedSongs).toList();
@@ -71,7 +70,7 @@ class PlaylistsGrid extends ConsumerWidget {
   }
 
   Widget _buildContentSliver({
-    required LinerTokens tokens,
+    required AmTokens tokens,
     required Playlist? likedPlaylist,
     required List<Playlist> otherPlaylists,
     required List<LikedArtist> likedArtists,
@@ -87,9 +86,7 @@ class PlaylistsGrid extends ConsumerWidget {
             SizedBox(height: 100),
             _SectionHeader(title: 'Artistes', count: 0),
             const SizedBox(height: 8),
-            const Center(
-              child: Text('Aucun artiste aime pour l\'instant.'),
-            ),
+            const Center(child: Text('Aucun artiste aime pour l\'instant.')),
           ],
         ),
       );
@@ -112,26 +109,29 @@ class PlaylistsGrid extends ConsumerWidget {
     return SliverToBoxAdapter(child: _buildArtistsSection(likedArtists));
   }
 
-  Widget _buildPlaylistsGrid(Playlist? likedPlaylist, List<Playlist> otherPlaylists) {
+  Widget _buildPlaylistsGrid(
+    Playlist? likedPlaylist,
+    List<Playlist> otherPlaylists,
+  ) {
     return SliverPadding(
       padding: const EdgeInsets.symmetric(vertical: 16),
       sliver: SliverGrid(
-        delegate: SliverChildBuilderDelegate(
-          (context, index) {
-            if (index == 0 && likedPlaylist != null) {
-              return _LikedCard(playlist: likedPlaylist, key: const Key('liked-card'));
-            }
-            final playlistIndex = likedPlaylist != null ? index - 1 : index;
-            if (playlistIndex < otherPlaylists.length) {
-              return _PlaylistCard(
-                playlist: otherPlaylists[playlistIndex],
-                key: Key('playlist-card-${otherPlaylists[playlistIndex].id}'),
-              );
-            }
-            return const SizedBox.shrink();
-          },
-          childCount: (likedPlaylist != null ? 1 : 0) + otherPlaylists.length,
-        ),
+        delegate: SliverChildBuilderDelegate((context, index) {
+          if (index == 0 && likedPlaylist != null) {
+            return _LikedCard(
+              playlist: likedPlaylist,
+              key: const Key('liked-card'),
+            );
+          }
+          final playlistIndex = likedPlaylist != null ? index - 1 : index;
+          if (playlistIndex < otherPlaylists.length) {
+            return _PlaylistCard(
+              playlist: otherPlaylists[playlistIndex],
+              key: Key('playlist-card-${otherPlaylists[playlistIndex].id}'),
+            );
+          }
+          return const SizedBox.shrink();
+        }, childCount: (likedPlaylist != null ? 1 : 0) + otherPlaylists.length),
         gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
           maxCrossAxisExtent: 260,
           mainAxisExtent: 300,
@@ -175,18 +175,21 @@ class _LikedCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final tokens = context.linerTokens;
+    final tokens = context.amTokens;
 
     return _HoverCard(
       onTap: () => _openPlaylist(context, playlist),
       child: Container(
+        // Titres aimés : la carte vedette, dorée (AnyAnime : l'or marque
+        // ce qui compte, jamais le décor).
         decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(tokens.radiusLg),
-          gradient: LinearGradient(
+          borderRadius: AppRadius.brMd,
+          gradient: const LinearGradient(
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
-            colors: [tokens.bgCanvas, tokens.bgPanel],
+            colors: [Color(0x47E6B04A), Color(0x0DB07F24)],
           ),
+          border: Border.all(color: AppGlass.rimHighlighted),
         ),
         child: Stack(
           children: [
@@ -250,7 +253,7 @@ class _PlaylistCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final tokens = context.linerTokens;
+    final tokens = context.amTokens;
 
     return _HoverCard(
       onTap: () => _openPlaylist(context, playlist),
@@ -303,10 +306,7 @@ class _PlaylistCard extends StatelessWidget {
 
     return List.generate(4, (i) {
       if (i < songs.length && songs[i].coverUrl != null) {
-        return SongCover(
-          url: songs[i].coverUrl!,
-          size: double.infinity,
-        );
+        return SongCover(url: songs[i].coverUrl!, size: double.infinity);
       }
       return _MonogramPlaceholder(playlist.name);
     });
@@ -325,7 +325,7 @@ class _MonogramPlaceholder extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final tokens = context.linerTokens;
+    final tokens = context.amTokens;
     final letter = (text?.isNotEmpty == true)
         ? text!.trim().substring(0, 1).toUpperCase()
         : 'L';
@@ -361,7 +361,7 @@ class _ArtistCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final tokens = context.linerTokens;
+    final tokens = context.amTokens;
 
     return _HoverCard(
       onTap: () => _openArtist(context, artist),
@@ -414,17 +414,19 @@ class _ArtistCard extends StatelessWidget {
 class _ArtistFallback extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
-    final tokens = context.linerTokens;
+    final tokens = context.amTokens;
     return Container(
       width: 100,
       height: 100,
       decoration: BoxDecoration(
-        gradient: LinearGradient(
-          colors: [tokens.bgCanvas, tokens.bgPanel],
-        ),
+        gradient: LinearGradient(colors: [tokens.bgCanvas, tokens.bgPanel]),
       ),
       child: Center(
-        child: AppIcon(MingCuteIcons.musicFill, color: tokens.textSecondary, fontSize: 32),
+        child: AppIcon(
+          MingCuteIcons.musicFill,
+          color: tokens.textSecondary,
+          fontSize: 32,
+        ),
       ),
     );
   }
@@ -432,10 +434,7 @@ class _ArtistFallback extends StatelessWidget {
 
 /// Wrapper hover + scale animation.
 class _HoverCard extends StatefulWidget {
-  const _HoverCard({
-    required this.child,
-    this.onTap,
-  });
+  const _HoverCard({required this.child, this.onTap});
 
   final Widget child;
   final VoidCallback? onTap;
@@ -449,7 +448,7 @@ class _HoverCardState extends State<_HoverCard> {
 
   @override
   Widget build(BuildContext context) {
-    final tokens = context.linerTokens;
+    final tokens = context.amTokens;
     final reduce = MediaQuery.disableAnimationsOf(context);
 
     return MouseRegion(
@@ -461,25 +460,19 @@ class _HoverCardState extends State<_HoverCard> {
         child: Semantics(
           button: true,
           child: AnimatedScale(
-            scale: _hovered ? 1.03 : 1.0,
+            scale: _hovered ? 1.02 : 1.0,
             duration: reduce ? Duration.zero : tokens.durationDefault,
             curve: Curves.easeOutCubic,
             child: AnimatedContainer(
               duration: reduce ? Duration.zero : tokens.durationDefault,
               curve: Curves.easeOutCubic,
-              decoration: BoxDecoration(
-                color: tokens.bgGlass,
-                borderRadius: BorderRadius.circular(tokens.radiusLg),
-                boxShadow: _hovered
-                    ? [
-                        BoxShadow(
-                          color: tokens.bgOverlay.withValues(alpha: 0.3),
-                          blurRadius: 16,
-                          offset: const Offset(0, 8),
-                        ),
-                      ]
-                    : null,
-              ),
+              // Carte en verre (AnyAnime) : liseré lumineux, teinte d'or et
+              // halo doré au survol.
+              decoration: AppGlass.decoration(
+                borderRadius: AppRadius.brLg,
+                highlighted: _hovered,
+              ).copyWith(boxShadow: _hovered ? AppElevation.goldGlow : null),
+              padding: const EdgeInsets.all(AppSpacing.sm),
               child: widget.child,
             ),
           ),
@@ -491,28 +484,17 @@ class _HoverCardState extends State<_HoverCard> {
 
 /// En-tete de section.
 class _SectionHeader extends StatelessWidget {
-  const _SectionHeader({
-    required this.title,
-    required this.count,
-  });
+  const _SectionHeader({required this.title, required this.count});
 
   final String title;
   final int count;
 
   @override
   Widget build(BuildContext context) {
-    final tokens = context.linerTokens;
+    final tokens = context.amTokens;
     return Row(
       children: [
-        Text(
-          title,
-          style: TextStyle(
-            color: tokens.textPrimary,
-            fontFamily: tokens.fontHeading,
-            fontSize: tokens.textSizeLg,
-            fontWeight: tokens.weightSemiBold,
-          ),
-        ),
+        Semantics(header: true, child: Text(title, style: AppText.section)),
         if (count > 0) ...[
           SizedBox(width: tokens.spaceSm),
           Container(
@@ -548,7 +530,7 @@ class _FailureBanner extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final tokens = context.linerTokens;
+    final tokens = context.amTokens;
     return Container(
       padding: EdgeInsets.all(tokens.spaceMd),
       decoration: BoxDecoration(
@@ -596,10 +578,7 @@ void _openArtist(BuildContext context, LikedArtist artist) {
   if (router != null) {
     router.pushNamed('artist', pathParameters: {'id': artist.id});
   } else {
-    Navigator.of(context).push(
-      MaterialPageRoute(
-        builder: (_) => const Placeholder(),
-      ),
-    );
+    Navigator.of(context)
+        .push(MaterialPageRoute(builder: (_) => const Placeholder()));
   }
 }

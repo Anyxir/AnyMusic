@@ -1,147 +1,118 @@
-// Fetcher Apple Music : token développeur scrapé depuis HTML.
-// Pagination bornée 50 pages. Token absent → Err(fetchFailed) "playlist publique ?".
+/// Import Apple Music (playlist ou album public) via la page publique
+/// `music.apple.com` : ses données serveur sérialisées
+/// (`serialized-server-data`) donnent l'en-tête et la liste des titres.
 library;
 
 import 'dart:convert';
 
-import 'package:http/http.dart';
-import 'package:anymusic/domain/import/playlist_source_loader.dart';
-import 'package:anymusic/domain/import/imported_track.dart';
 import 'package:anymusic/core/errors/failures.dart';
 import 'package:anymusic/core/errors/result.dart';
+import 'package:anymusic/data/import/import_http.dart';
+import 'package:anymusic/domain/import/imported_track.dart';
+import 'package:anymusic/domain/import/playlist_source_loader.dart';
+import 'package:http/http.dart';
 
-/// Chargeur de playlist Apple Music via token scrape.
 class AppleMusicSourceLoader implements PlaylistSourceLoader {
   AppleMusicSourceLoader(this._client);
 
   final Client _client;
 
-  static const _maxPages = 50;
-  static const _pageSize = 100;
-
   @override
   Future<Result<ImportedPlaylist, Failure>> load(String url) async {
-    final playlistId = _extractPlaylistId(url);
-    if (playlistId == null) {
-      return Err(ImportFailure(ImportFailureReason.fetchFailed));
+    final uri = parseImportUrl(url);
+    if (uri == null ||
+        !uri.host.endsWith('music.apple.com') ||
+        !(uri.path.contains('/playlist/') || uri.path.contains('/album/'))) {
+      return const Err(ImportFailure(ImportFailureReason.unsupportedHost));
     }
-
-    // 1. Récupérer la page HTML pour extraire le token
-    final token = await _fetchDeveloperToken(playlistId);
-    if (token == null) {
-      return Err(ImportFailure(ImportFailureReason.fetchFailed));
-    }
-
-    // 2. Charger les pistes via l'API amp-api
-    final tracks = <ImportedTrack>[];
-    String? nextUrl =
-        'https://amp-api.music.apple.com/v1/catalog/us/playlists/$playlistId/tracks?l=fr&limit=$_pageSize';
-
-    for (var page = 0; page < _maxPages && nextUrl != null; page++) {
-      try {
-        final response = await _client.get(
-          Uri.parse(nextUrl),
-          headers: {
-            'Authorization': 'Bearer $token',
-            'Origin': 'https://music.apple.com',
-          },
-        );
-
-        if (response.statusCode >= 400) {
-          if (page == 0) {
-            return Err(HttpFailure(response.statusCode));
-          }
-          break;
-        }
-
-        final data = jsonDecode(response.body) as Map<String, dynamic>;
-        final items = (data['data'] as List?) ?? [];
-
-        if (items.isEmpty) break;
-
-        for (final item in items) {
-          final track = _mapTrack(item);
-          if (track != null) tracks.add(track);
-        }
-
-        nextUrl = data['next'] as String?;
-      } on ClientException catch (_) {
-        if (page == 0) {
-          return Err(ImportFailure(ImportFailureReason.fetchFailed));
-        }
-        break;
-      } on Exception catch (_) {
-        if (page == 0) {
-          return Err(ImportFailure(ImportFailureReason.fetchFailed));
-        }
-        break;
-      }
-    }
-
-    if (tracks.isEmpty) {
-      return Err(ImportFailure(ImportFailureReason.noTracks));
-    }
-
-    return Ok(
-      ImportedPlaylist(
-        title: 'Apple Music Playlist',
-        tracks: tracks,
-        sourceTotal: tracks.length,
-        isPartial: nextUrl != null,
-      ),
-    );
-  }
-
-  Future<String?> _fetchDeveloperToken(String playlistId) async {
     try {
-      final response = await _client.get(
-        Uri.parse('https://music.apple.com/playlist/$playlistId'),
+      final response = await importGet(
+        _client,
+        uri.replace(host: 'music.apple.com'),
       );
-      if (response.statusCode >= 400) return null;
-
-      // Extraction du token depuis le HTML (pattern connu)
-      final regex = RegExp(r'"developerToken"\s*:\s*"([^"]+)"');
-      final match = regex.firstMatch(response.body);
-      return match?.group(1);
-    } on Exception catch (_) {
-      return null;
-    }
-  }
-
-  String? _extractPlaylistId(String url) {
-    final uri = Uri.tryParse(url);
-    if (uri == null) return null;
-    if (uri.host == 'music.apple.com') {
-      final segments = uri.pathSegments;
-      if (segments.length >= 2 && segments[0] == 'playlist') {
-        return segments[1].split('?').first;
+      if (response.statusCode >= 400) {
+        return const Err(ImportFailure(ImportFailureReason.fetchFailed));
       }
+      final m = RegExp(
+        r'<script type="application/json" id="serialized-server-data">(.*?)</script>',
+        dotAll: true,
+      ).firstMatch(utf8Body(response));
+      if (m == null) {
+        return const Err(ImportFailure(ImportFailureReason.fetchFailed));
+      }
+      final json = jsonDecode(m.group(1)!);
+      final root = json is Map ? json['data'] : json;
+      final first = root is List && root.isNotEmpty ? root.first : null;
+      final firstData = first is Map ? first['data'] : null;
+      final sections = firstData is Map ? firstData['sections'] : null;
+      if (sections is! List) {
+        return const Err(ImportFailure(ImportFailureReason.noTracks));
+      }
+
+      String? name;
+      int? total;
+      String? headerCover;
+      final tracks = <ImportedTrack>[];
+      for (final section in sections) {
+        if (section is! Map) continue;
+        final items = section['items'];
+        if (items is! List) continue;
+        switch (section['itemKind']) {
+          case 'containerDetailHeaderLockup':
+            if (items.isNotEmpty && items.first is Map) {
+              final h = items.first as Map;
+              name = h['title'] as String?;
+              total = (h['trackCount'] as num?)?.toInt();
+              headerCover = _artwork(h['artwork']);
+            }
+          case 'trackLockup':
+            for (final it in items) {
+              if (it is! Map) continue;
+              final title = it['title'] as String?;
+              final artists = <String>[
+                for (final l in (it['subtitleLinks'] as List? ?? const []))
+                  if (l is Map && l['title'] is String) l['title'] as String,
+              ];
+              if (artists.isEmpty && it['artistName'] is String) {
+                artists.add(it['artistName'] as String);
+              }
+              if (title == null || title.isEmpty || artists.isEmpty) continue;
+              tracks.add(
+                ImportedTrack(
+                  title: title,
+                  artists: artists,
+                  durationMs: (it['duration'] as num?)?.toInt(),
+                  coverUrl: _artwork(it['artwork']) ?? headerCover,
+                ),
+              );
+            }
+        }
+      }
+      if (tracks.isEmpty) {
+        return const Err(ImportFailure(ImportFailureReason.noTracks));
+      }
+      return Ok(
+        ImportedPlaylist(
+          title: (name == null || name.isEmpty) ? 'Playlist Apple Music' : name,
+          tracks: tracks,
+          sourceTotal: total ?? tracks.length,
+          isPartial: total != null && tracks.length < total,
+        ),
+      );
+    } on FormatException {
+      return const Err(InvalidJsonFailure());
+    } on Object {
+      return const Err(ImportFailure(ImportFailureReason.fetchFailed));
     }
-    return null;
   }
 
-  ImportedTrack? _mapTrack(Map<String, dynamic> item) {
-    try {
-      final attrs = item['attributes'] as Map<String, dynamic>?;
-      if (attrs == null) return null;
-
-      final title = attrs['name'] as String?;
-      final artistName = attrs['artistName'] as String?;
-      final durationMs = attrs['durationInMillis'] as int?;
-      final artwork = attrs['artwork'] as Map<String, dynamic>?;
-      final coverUrl = artwork?['url'] as String?;
-
-      if (title == null || title.isEmpty) return null;
-      if (artistName == null || artistName.isEmpty) return null;
-
-      return ImportedTrack(
-        title: title,
-        artists: [artistName],
-        durationMs: durationMs,
-        coverUrl: coverUrl?.replaceAll('{w}x{h}', '600x600'),
-      );
-    } catch (_) {
-      return null;
-    }
+  static String? _artwork(Object? artwork) {
+    final dict = artwork is Map ? artwork['dictionary'] : null;
+    final url = dict is Map ? dict['url'] as String? : null;
+    return url
+        ?.replaceAll('{w}', '600')
+        .replaceAll('{h}', '600')
+        .replaceAll('{c}', 'bb')
+        .replaceAll('{f}', 'jpg');
   }
 }

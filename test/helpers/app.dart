@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:anymusic/app/composition.dart';
-import 'package:anymusic/app/shell/liner/liner_desktop_mode.dart';
+import 'package:anymusic/app/shell/desktop/am_desktop_mode.dart';
 import 'package:anymusic/app/window/window_ops.dart';
 import 'package:anymusic/core/backdrop/cover_palette.dart';
 import 'package:anymusic/core/theme/anymusic_theme.dart';
@@ -248,7 +248,7 @@ Widget appAt(String initialLocation) => _withPlayerComposition(
 );
 
 /// Application complète routée **avec surcharges supplémentaires**
-/// (ex. mode bureau Liner, fausse couture de fenêtre).
+/// (ex. mode bureau AnyMusic, fausse couture de fenêtre).
 ///
 /// Mêmes surcharges hors-ligne que [appAt] — seul le lot fourni en plus
 /// change : la composition de production reste identique.
@@ -295,9 +295,9 @@ class FakeWindowOps implements WindowOps {
   Future<void> startDragging() async => dragCalls++;
 }
 
-/// Surcharges du mode bureau Liner : coquille frameless + fausse couture
+/// Surcharges du mode bureau AnyMusic : coquille frameless + fausse couture
 /// de fenêtre (le provider de fenêtre jette sans surcharge).
-List<Override> linerDesktopOverrides() => [
-  linerDesktopModeProvider.overrideWithValue(true),
+List<Override> amDesktopOverrides() => [
+  amDesktopModeProvider.overrideWithValue(true),
   windowOpsProvider.overrideWithValue(FakeWindowOps()),
 ];

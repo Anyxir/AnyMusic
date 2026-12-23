@@ -1,4 +1,4 @@
-// Tests du menu dropdown (bouton ⋮) — Liner §6.5 / E-24.
+// Tests du menu dropdown (bouton ⋮) — AnyMusic §6.5 / E-24.
 // TDD : écrit AVANT l'implémentation.
 import 'package:anymusic/domain/models/song.dart';
 import 'package:anymusic/shared/widgets/song_dropdown_menu.dart';
@@ -21,23 +21,20 @@ const Song kSong = Song(
 );
 
 /// Monte un item de menu pour test direct.
-Future<void> _pumpDropdownItem(WidgetTester t, {
+Future<void> _pumpDropdownItem(
+  WidgetTester t, {
   required String label,
   required IconData icon,
   VoidCallback? onTap,
 }) async {
-  await t.pumpWidget(app(
-    SongDropdownMenuItem(
-      label: label,
-      icon: icon,
-      onTap: onTap ?? () {},
-    ),
-  ));
+  await t.pumpWidget(
+    app(SongDropdownMenuItem(label: label, icon: icon, onTap: onTap ?? () {})),
+  );
 }
 
 void main() {
   group('SongDropdownMenu — items du menu ⋮', () {
-    testWidgets('4 items avec libellés Liner exacts', (t) async {
+    testWidgets('4 items avec libellés AnyMusic exacts', (t) async {
       final labels = [
         'Lire ensuite',
         'Ajouter à la file d\'attente',
@@ -59,16 +56,25 @@ void main() {
       }
     });
 
-    testWidgets('chaque item a hauteur 30, rayon 8, padding horizontal 9', (t) async {
+    testWidgets('chaque item a hauteur 30, rayon 8, padding horizontal 9', (
+      t,
+    ) async {
       await _pumpDropdownItem(t, label: 'Test', icon: MingCuteIcons.radioLine);
 
-      final item = t.widget<SongDropdownMenuItem>(find.byType(SongDropdownMenuItem));
+      final item = t.widget<SongDropdownMenuItem>(
+        find.byType(SongDropdownMenuItem),
+      );
       expect(item.height, 30);
     });
 
     testWidgets('tap appelle onTap', (t) async {
       var tapped = false;
-      await _pumpDropdownItem(t, label: 'Test', icon: MingCuteIcons.radioLine, onTap: () => tapped = true);
+      await _pumpDropdownItem(
+        t,
+        label: 'Test',
+        icon: MingCuteIcons.radioLine,
+        onTap: () => tapped = true,
+      );
 
       await t.tap(find.byType(InkWell));
       expect(tapped, isTrue);
@@ -80,18 +86,20 @@ void main() {
       expect(find.byType(ScaleTransition), findsOneWidget);
     });
 
-    testWidgets('verre Liner : GlassContainer + blur 2xl + saturate 150', (t) async {
+    testWidgets('verre AnyMusic : GlassContainer + blur 2xl + saturate 150', (
+      t,
+    ) async {
       await _pumpDropdownItem(t, label: 'Test', icon: MingCuteIcons.radioLine);
 
       expect(find.byType(GlassContainer), findsOneWidget);
     });
 
-    testWidgets('texte 13px Inter, couleur textPrimary', (t) async {
+    testWidgets('texte 13px Outfit, couleur textPrimary', (t) async {
       await _pumpDropdownItem(t, label: 'Test', icon: MingCuteIcons.radioLine);
 
       final text = t.widget<Text>(find.text('Test'));
       expect(text.style?.fontSize, 13);
-      expect(text.style?.fontFamily, 'Inter');
+      expect(text.style?.fontFamily, 'Outfit');
     });
   });
 
@@ -99,23 +107,25 @@ void main() {
     testWidgets('ouvre le menu aux 4 actions', (t) async {
       final actions = <String>[];
 
-      await t.pumpWidget(app(
-        Builder(
-          builder: (context) => ElevatedButton(
-            key: const Key('trigger-btn'),
-            onPressed: () => showSongDropdownMenu(
-              context: context,
-              song: kSong,
-              position: const Offset(200, 200),
-              onPlayNext: () => actions.add('play_next'),
-              onAddToQueue: () => actions.add('add_queue'),
-              onToggleLike: () => actions.add('like'),
-              onAddToPlaylist: () => actions.add('add_playlist'),
+      await t.pumpWidget(
+        app(
+          Builder(
+            builder: (context) => ElevatedButton(
+              key: const Key('trigger-btn'),
+              onPressed: () => showSongDropdownMenu(
+                context: context,
+                song: kSong,
+                position: const Offset(200, 200),
+                onPlayNext: () => actions.add('play_next'),
+                onAddToQueue: () => actions.add('add_queue'),
+                onToggleLike: () => actions.add('like'),
+                onAddToPlaylist: () => actions.add('add_playlist'),
               ),
-            child: const Text('Ouvrir menu'),
+              child: const Text('Ouvrir menu'),
+            ),
           ),
         ),
-      ));
+      );
 
       await t.tap(find.byKey(const Key('trigger-btn')));
       await t.pumpAndSettle();
@@ -130,23 +140,25 @@ void main() {
     testWidgets('clic sur "J\'aime" appelle onToggleLike et ferme', (t) async {
       var likeCalled = false;
 
-      await t.pumpWidget(app(
-        Builder(
-          builder: (context) => ElevatedButton(
-            key: const Key('trigger-btn'),
-            onPressed: () => showSongDropdownMenu(
-              context: context,
-              song: kSong,
-              position: const Offset(200, 200),
-              onPlayNext: () {},
-              onAddToQueue: () {},
-              onToggleLike: () => likeCalled = true,
-              onAddToPlaylist: () {},
+      await t.pumpWidget(
+        app(
+          Builder(
+            builder: (context) => ElevatedButton(
+              key: const Key('trigger-btn'),
+              onPressed: () => showSongDropdownMenu(
+                context: context,
+                song: kSong,
+                position: const Offset(200, 200),
+                onPlayNext: () {},
+                onAddToQueue: () {},
+                onToggleLike: () => likeCalled = true,
+                onAddToPlaylist: () {},
+              ),
+              child: const Text('Ouvrir menu'),
             ),
-            child: const Text('Ouvrir menu'),
           ),
         ),
-      ));
+      );
 
       await t.tap(find.byKey(const Key('trigger-btn')));
       await t.pumpAndSettle();
@@ -159,23 +171,25 @@ void main() {
     });
 
     testWidgets('clic hors menu le ferme', (t) async {
-      await t.pumpWidget(app(
-        Builder(
-          builder: (context) => ElevatedButton(
-            key: const Key('trigger-btn'),
-            onPressed: () => showSongDropdownMenu(
-              context: context,
-              song: kSong,
-              position: const Offset(200, 200),
-              onPlayNext: () {},
-              onAddToQueue: () {},
-              onToggleLike: () {},
-              onAddToPlaylist: () {},
+      await t.pumpWidget(
+        app(
+          Builder(
+            builder: (context) => ElevatedButton(
+              key: const Key('trigger-btn'),
+              onPressed: () => showSongDropdownMenu(
+                context: context,
+                song: kSong,
+                position: const Offset(200, 200),
+                onPlayNext: () {},
+                onAddToQueue: () {},
+                onToggleLike: () {},
+                onAddToPlaylist: () {},
+              ),
+              child: const Text('Ouvrir menu'),
             ),
-            child: const Text('Ouvrir menu'),
           ),
         ),
-      ));
+      );
 
       await t.tap(find.byKey(const Key('trigger-btn')));
       await t.pumpAndSettle();
@@ -189,23 +203,25 @@ void main() {
     });
 
     testWidgets('Échap ferme le menu', (t) async {
-      await t.pumpWidget(app(
-        Builder(
-          builder: (context) => ElevatedButton(
-            key: const Key('trigger-btn'),
-            onPressed: () => showSongDropdownMenu(
-              context: context,
-              song: kSong,
-              position: const Offset(200, 200),
-              onPlayNext: () {},
-              onAddToQueue: () {},
-              onToggleLike: () {},
-              onAddToPlaylist: () {},
+      await t.pumpWidget(
+        app(
+          Builder(
+            builder: (context) => ElevatedButton(
+              key: const Key('trigger-btn'),
+              onPressed: () => showSongDropdownMenu(
+                context: context,
+                song: kSong,
+                position: const Offset(200, 200),
+                onPlayNext: () {},
+                onAddToQueue: () {},
+                onToggleLike: () {},
+                onAddToPlaylist: () {},
+              ),
+              child: const Text('Ouvrir menu'),
             ),
-            child: const Text('Ouvrir menu'),
           ),
         ),
-      ));
+      );
 
       await t.tap(find.byKey(const Key('trigger-btn')));
       await t.pumpAndSettle();

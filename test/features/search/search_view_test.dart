@@ -331,11 +331,11 @@ void main() {
 
     expect(find.byKey(const Key('song-tile')), findsNWidgets(2));
     expect(find.text('Complete'), findsOneWidget);
-    // Rangée Liner : ni album ni année dans la ligne — artistes seulement.
+    // Rangée AnyMusic : ni album ni année dans la ligne — artistes seulement.
     expect(
       find.text('Two'),
       findsNothing,
-      reason: 'aucune ligne album dans la rangée (look Liner)',
+      reason: 'aucune ligne album dans la rangée (look AnyMusic)',
     );
     expect(find.text('2016'), findsNothing);
     expect(

@@ -1,4 +1,4 @@
-// Modèles de piste et playlist importées (port Liner, rapport §5.12).
+// Modèles de piste et playlist importées (port AnyMusic, rapport §5.12).
 // isPartial = troncature visible, spec décision 1b : jamais de perte muette —
 // affichée « X sur Y ».
 library;

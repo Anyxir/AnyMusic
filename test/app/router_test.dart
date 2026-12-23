@@ -144,8 +144,8 @@ void main() {
   shellTest(
     'les 5 libellés de navigation sont annoncés en entier (rail >= 600 px)',
     (t) async {
-      // Le rail est un widget non réfractif : le libellé complet — jamais
-      // d'ellipsis sur un nom de destination (spec §10).
+      // Rail compact : libellé court affiché sous l'icône, nom complet
+      // toujours annoncé au lecteur d'écran (et en info-bulle).
       await t.pumpWidget(app());
       for (final label in const [
         'Recherche',
@@ -154,7 +154,7 @@ void main() {
         'Téléchargements',
         'Réglages',
       ]) {
-        expect(find.text(label), findsWidgets, reason: label);
+        expect(find.bySemanticsLabel(label), findsWidgets, reason: label);
       }
     },
   );

@@ -1,176 +1,213 @@
-import 'package:anymusic/core/theme/app_tokens.dart';
-import 'package:anymusic/core/theme/liner_tokens.dart';
+/// Navigation d'AnyMusic — refonte noir et or 2026-12, reprise d'AnyAnime.
+///
+/// - [AnymusicSideRail] (fenêtre ≥ [AppBreakpoints.rail]) : rail flottant en
+///   panneau de verre, détaché des bords de la fenêtre, logo en tête.
+///   Compact : icône dans une pastille, libellé court dessous. Étendu
+///   (≥ [AppBreakpoints.extendedRail]) : icône et libellé complet en ligne.
+///   L'onglet actif est marqué par une pastille teintée d'or (fond + liseré)
+///   qui glisse d'une destination à l'autre, une icône pleine dorée et un
+///   libellé ivoire en gras — jamais la couleur seule.
+/// - [AnymusicGlassTabBar] (fenêtre étroite) : barre basse flottante en
+///   liquid glass, icônes seules (le nom reste annoncé au lecteur d'écran).
+///
+/// Icônes au trait (MingCute « Line ») au repos, version pleine (« Fill »)
+/// sur l'onglet actif. Les clés `nav-*` et `nav-rail` restent stables.
+library;
+
+import 'package:anymusic/core/theme/design_tokens.dart';
+import 'package:anymusic/core/theme/glass.dart';
+import 'package:anymusic/core/theme/typography.dart';
+import 'package:anymusic/shared/icons/app_icon.dart';
+import 'package:anymusic/shared/widgets/app_logo.dart';
+import 'package:anymusic/shared/widgets/pressable.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_mingcute/flutter_mingcute.dart';
-import 'package:anymusic/shared/icons/app_icon.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 
-/// Destinations de navigation AnyMusic — la source unique des clés `nav-*`,
-/// des icônes et des libellés français (spec §3, tâche 6).
-///
-/// L'onglet Accueil a été supprimé (décision commanditaire, refonte
-/// 2026-10-20) : cinq destinations dans l'ordre des branches du routeur,
-/// une seule source pour le rail **et** la barre basse.
-const List<({Key key, IconData icon, String label})> anymusicDestinations = [
-  (key: Key('nav-search'), icon: MingCuteIcons.searchLine, label: 'Recherche'),
+/// Destinations, dans l'ordre des branches du routeur. `short` est le
+/// libellé affiché sous l'icône dans le rail compact (le nom complet reste
+/// annoncé au lecteur d'écran et dans l'info-bulle).
+const List<
+  ({Key key, IconData icon, IconData activeIcon, String label, String short})
+>
+anymusicDestinations = [
+  (
+    key: Key('nav-search'),
+    icon: MingCuteIcons.search2Line,
+    activeIcon: MingCuteIcons.search2Fill,
+    label: 'Recherche',
+    short: 'Recherche',
+  ),
   (
     key: Key('nav-library'),
-    icon: MingCuteIcons.albumLine,
+    icon: MingCuteIcons.music2Line,
+    activeIcon: MingCuteIcons.music2Fill,
     label: 'Bibliothèque',
+    short: 'Biblio',
   ),
   (
     key: Key('nav-playlists'),
-    icon: MingCuteIcons.playlistLine,
+    icon: MingCuteIcons.playlist2Line,
+    activeIcon: MingCuteIcons.playlist2Fill,
     label: 'Playlists',
+    short: 'Playlists',
   ),
   (
     key: Key('nav-downloads'),
-    icon: MingCuteIcons.downloadLine,
+    icon: MingCuteIcons.download2Line,
+    activeIcon: MingCuteIcons.download2Fill,
     label: 'Téléchargements',
+    short: 'Hors ligne',
   ),
   (
     key: Key('nav-settings'),
-    icon: MingCuteIcons.settings1Line,
+    icon: MingCuteIcons.settings3Line,
+    activeIcon: MingCuteIcons.settings3Fill,
     label: 'Réglages',
+    short: 'Réglages',
   ),
 ];
 
-/// Hauteur de la barre basse annoncée à `GlassScaffold` : la barre basse
-/// icônes seules ([AnymusicGlassTabBar]) mesure 56 px (`barHeight`) + 2 × 8 px
-/// (`verticalPadding`), paramètres passés au `GlassTabBar.bottom`. La
-/// constance doit être vraie au rendu : c'est le test de mesure de
-/// `responsive_test.dart` qui mesure le `GlassTabBar` rendu à 360 px et
-/// échoue au moindre écart avec cette valeur.
+/// Hauteur annoncée de la barre basse (barre 56 + marges verticales 2 × 8).
 const double anymusicTabBarHeight = 72;
 
-/// Largeur du rail vertical (≥ 600 px) : une colonne d'icônes + libellés,
-/// posée à gauche du contenu.
-const double _railWidth = 96;
+/// Pastille de sélection : or translucide, liseré or. Pas de verre (le rail
+/// est déjà un panneau de verre : jamais de verre dans le verre).
+const BoxDecoration _activeDecoration = BoxDecoration(
+  color: AppPalette.goldSubtle,
+  borderRadius: AppRadius.brPill,
+  border: Border.fromBorderSide(BorderSide(color: Color(0x59E6B04A))),
+);
 
-/// Hauteur une destination du rail : la cellule fait **au minimum** 64 px de
-/// haut (le plancher de cible de spec §10, ≥ 44 px, est dépassé) et grandit
-/// avec le textScale — c'est un plancher, pas une limite.
-const double _railDestinationHeight = 64;
+/// Survol / focus : voile ivoire très léger.
+const BoxDecoration _hoverDecoration = BoxDecoration(
+  color: Color(0x0FF5F2EC),
+  borderRadius: AppRadius.brPill,
+);
 
-/// Rail vertical en verre (fenêtres ≥ 600 px) : un seul composant en verre
-/// ([GlassContainer]) et, DEDANS, des destinations **non réfractives**
-/// ([Icon]/[Text]/[InkWell]) — jamais de verre dans verre (spec §4). Chaque
-/// destination est une cible entière (clé `nav-*` sur l'[InkWell]) ≥ 44 px.
-class AnymusicGlassRail extends StatelessWidget {
-  const AnymusicGlassRail({
+/// Rail latéral (Windows / tablette) : panneau de verre flottant.
+class AnymusicSideRail extends StatelessWidget {
+  const AnymusicSideRail({
     super.key,
+    required this.extended,
     required this.selectedIndex,
     required this.onSelect,
   });
 
-  /// Branche courante (index) — pilote l'état visuel de sélection.
+  /// Rail étendu : libellés complets à droite des icônes.
+  final bool extended;
+
+  /// Branche courante (index).
   final int selectedIndex;
 
-  /// Sélection d'une destination : garantit la branche au routeur
-  /// ([StatefulNavigationShell.goBranch]).
+  /// Sélection d'une destination.
   final void Function(int index) onSelect;
 
+  /// Largeur totale occupée (marge comprise).
+  static double widthFor({required bool extended}) => extended ? 232 : 104;
+
   @override
   Widget build(BuildContext context) {
-    final tokens = AnymusicTokens.of(context);
-    return GlassContainer(
+    return SafeArea(
       key: const Key('nav-rail'),
-      width: _railWidth,
-      margin: EdgeInsets.all(tokens.spaceMd),
-      padding: EdgeInsets.symmetric(
-        vertical: tokens.spaceSm,
-        horizontal: tokens.spaceXs,
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          for (final (index, destination) in anymusicDestinations.indexed)
-            _RailDestination(
-              destination: destination,
-              selected: index == selectedIndex,
-              onTap: () => onSelect(index),
-            ),
-        ],
-      ),
-    );
-  }
-}
-
-/// Une destination du rail : icône + libellé complet — jamais d'ellipsis sur
-/// un nom de destination (spec §10) ; **pas de [FittedBox] `scaleDown`
-/// symmétrique** : il rétrécirait le libellé juste sous gros textScale, en
-/// défaisant le choix de l'utilisateur (le texte grandit parce qu'il le
-/// veut). À la place : `maxLines: 2` + `overflow: visible` — le libellé peut
-/// passer sur deux lignes (jamais de troncature écrite) et la cellule grandit
-/// avec le textScale, de sorte à garder au-dessus du plancher de hauteur, la
-/// sous-cible reste ≥ 44 px.
-///
-/// Deux canaux de sélection (jamais la couleur seule, revue T6/T10) :
-/// 1. **forme** — pilule translucide derrière l'item sélectionné (géométrie
-///    distincte d'une rangée non sélectionnée, perceptible en niveaux de
-///    gris) ;
-/// 2. **couleur** — icône et libellé passent à l'or.
-class _RailDestination extends StatelessWidget {
-  const _RailDestination({
-    required this.destination,
-    required this.selected,
-    required this.onTap,
-  });
-
-  final ({Key key, IconData icon, String label}) destination;
-  final bool selected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final tokens = AnymusicTokens.of(context);
-    final accent = selected ? tokens.goldAccent : tokens.textSecondary;
-
-    return Semantics(
-      container: true,
-      button: true,
-      selected: selected,
-      label: destination.label,
-      child: InkWell(
-        key: destination.key,
-        borderRadius: BorderRadius.circular(tokens.radiusSm),
-        // Survoll E-16 : `hover:bg-border-alpha-14`.
-        hoverColor: context.linerTokens.borderWhiteAlpha14,
-        onTap: onTap,
+      right: false,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(
+          AppSpacing.sm,
+          AppSpacing.sm,
+          0,
+          AppSpacing.sm,
+        ),
         child: SizedBox(
-          // La cellule grandit avec le textScale (jamais d'ellipsis ni de
-          // réduction du libellé, spec §10) ; 64 px restent un plancher
-          // (`_railDestinationHeight`), jamais une limite de plafond — la
-          // cible ≥ 44 px reste tenue et dépassée.
-          child: Container(
-            constraints: const BoxConstraints(
-              minHeight: _railDestinationHeight,
-            ),
-            // Canal de FORME : pilule translucide de sélection — la teinte
-            // or 18 % est dérivée du jeton (`goldAccent.withValues`),
-            // aucune couleur littérale ici.
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(tokens.radiusSm),
-              color: selected
-                  ? tokens.goldAccent.withValues(alpha: 0.18)
-                  : null,
-            ),
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                AppIcon(destination.icon, color: accent),
-                SizedBox(height: tokens.spaceXs),
-                Text(
-                  destination.label,
-                  maxLines: 2,
-                  softWrap: true,
-                  overflow: TextOverflow.visible,
-                  textAlign: TextAlign.center,
-                  style: Theme.of(context).textTheme.labelMedium
-                      ?.copyWith(color: accent),
-                ),
-              ],
+          width: widthFor(extended: extended) - AppSpacing.sm,
+          child: GlassPanel(
+            borderRadius: AppRadius.brXl,
+            child: LayoutBuilder(
+              builder: (context, c) {
+                final short = c.maxHeight < 560;
+                final scale = MediaQuery.textScalerOf(context)
+                    .scale(1)
+                    .clamp(1.0, 1.6);
+                final itemH = (extended ? 48.0 : 64.0) * scale;
+                const gap = AppSpacing.xs;
+                const items = anymusicDestinations;
+                final pad = extended ? AppSpacing.md : AppSpacing.sm;
+                // Compact : la pastille entoure l'icône seule (56 × 32).
+                final indicatorH = extended ? itemH : 32.0 * scale;
+                final indicatorTop = extended ? 0.0 : 6.0;
+                return SingleChildScrollView(
+                  padding: EdgeInsets.symmetric(horizontal: pad),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Padding(
+                        padding: EdgeInsets.only(
+                          top: AppSpacing.lg,
+                          bottom: short ? AppSpacing.md : AppSpacing.lg,
+                        ),
+                        child: Center(
+                          child: AppLogo(
+                            size: extended
+                                ? (short ? 72 : 112)
+                                : (short ? 48 : 60),
+                          ),
+                        ),
+                      ),
+                      const Divider(
+                        height: 1,
+                        thickness: 1,
+                        color: AppPalette.divider,
+                        indent: AppSpacing.sm,
+                        endIndent: AppSpacing.sm,
+                      ),
+                      SizedBox(height: short ? AppSpacing.sm : AppSpacing.lg),
+                      SizedBox(
+                        height: items.length * (itemH + gap),
+                        child: Stack(
+                          children: [
+                            AnimatedPositioned(
+                              key: const Key('nav-rail-indicator'),
+                              duration: AppMotion.of(context, AppMotion.normal),
+                              curve: AppMotion.emphasized,
+                              top: selectedIndex * (itemH + gap) + indicatorTop,
+                              left: extended
+                                  ? 0
+                                  : (c.maxWidth - 2 * pad - 56) / 2,
+                              width: extended ? c.maxWidth - 2 * pad : 56,
+                              height: indicatorH,
+                              child: const IgnorePointer(
+                                child: DecoratedBox(
+                                  decoration: _activeDecoration,
+                                ),
+                              ),
+                            ),
+                            for (var i = 0; i < items.length; i++)
+                              Positioned(
+                                top: i * (itemH + gap),
+                                left: 0,
+                                right: 0,
+                                height: itemH,
+                                child: _RailItem(
+                                  itemKey: items[i].key,
+                                  icon: items[i].icon,
+                                  activeIcon: items[i].activeIcon,
+                                  label: items[i].label,
+                                  short: items[i].short,
+                                  selected: i == selectedIndex,
+                                  extended: extended,
+                                  indicatorTop: indicatorTop,
+                                  indicatorH: indicatorH,
+                                  onTap: () => onSelect(i),
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: AppSpacing.lg),
+                    ],
+                  ),
+                );
+              },
             ),
           ),
         ),
@@ -179,14 +216,130 @@ class _RailDestination extends StatelessWidget {
   }
 }
 
-/// Barre basse en verre (fenêtres < 600 px) : [GlassTabBar.bottom] du package
-/// avec les cinq destinations, **icônes seules** (décision commanditaire
-/// 2026-10-24) : aucun libellé visible — le titre de la branche courante est
-/// déjà affiché par la [GlassAppBar] du shell, jamais le texte en double —
-/// mais chaque onglet garde son `semanticLabel` (le lecteur d'écran nomme
-/// toujours la cible). Les clés `nav-*` vivent sur l'icône emballée :
-/// `GlassTab` n'expose pas de clé — l'emballage [KeyedSubtree] garde la clé
-/// dans l'arbre et le geste remonte à l'onglet entier (cible 56 px de haut).
+class _RailItem extends StatelessWidget {
+  const _RailItem({
+    required this.itemKey,
+    required this.icon,
+    required this.activeIcon,
+    required this.label,
+    required this.short,
+    required this.selected,
+    required this.extended,
+    required this.indicatorTop,
+    required this.indicatorH,
+    required this.onTap,
+  });
+
+  final Key itemKey;
+  final IconData icon;
+  final IconData activeIcon;
+  final String label;
+  final String short;
+  final bool selected;
+  final bool extended;
+  final double indicatorTop;
+  final double indicatorH;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final d = AppMotion.of(context, AppMotion.fast);
+    final item = Semantics(
+      key: itemKey,
+      container: true,
+      button: true,
+      selected: selected,
+      label: label,
+      excludeSemantics: true,
+      onTap: onTap,
+      child: Pressable(
+        onTap: onTap,
+        builder: (context, highlighted) {
+          final iconColor = selected
+              ? AppPalette.gold
+              : (highlighted
+                    ? AppPalette.textPrimary
+                    : AppPalette.textSecondary);
+          final textStyle = AppText.nav.copyWith(
+            fontSize: extended ? 14 : 11,
+            fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+            color: selected || highlighted
+                ? AppPalette.textPrimary
+                : AppPalette.textSecondary,
+          );
+          final iconWidget = AnimatedSwitcher(
+            duration: d,
+            child: AppIcon(
+              selected ? activeIcon : icon,
+              key: ValueKey(selected),
+              fontSize: 22,
+              color: iconColor,
+            ),
+          );
+          final hover = !selected && highlighted;
+          if (extended) {
+            return AnimatedContainer(
+              duration: d,
+              decoration: hover
+                  ? _hoverDecoration
+                  : const BoxDecoration(borderRadius: AppRadius.brPill),
+              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
+              child: Row(
+                children: [
+                  iconWidget,
+                  const SizedBox(width: AppSpacing.md),
+                  Expanded(
+                    child: Text(
+                      label,
+                      style: textStyle,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                ],
+              ),
+            );
+          }
+          return Column(
+            children: [
+              SizedBox(height: indicatorTop),
+              AnimatedContainer(
+                duration: d,
+                width: 56,
+                height: indicatorH,
+                alignment: Alignment.center,
+                decoration: hover
+                    ? _hoverDecoration
+                    : const BoxDecoration(borderRadius: AppRadius.brPill),
+                child: iconWidget,
+              ),
+              const SizedBox(height: AppSpacing.xs),
+              Text(
+                short,
+                style: textStyle,
+                maxLines: 1,
+                softWrap: false,
+                overflow: TextOverflow.fade,
+                textAlign: TextAlign.center,
+              ),
+            ],
+          );
+        },
+      ),
+    );
+    // Rail compact : libellé court sous l'icône, nom complet en info-bulle.
+    if (extended) return item;
+    return Tooltip(
+      message: label,
+      waitDuration: const Duration(milliseconds: 600),
+      excludeFromSemantics: true,
+      child: item,
+    );
+  }
+}
+
+/// Barre basse flottante en liquid glass (fenêtre étroite) : icônes seules,
+/// le nom reste annoncé au lecteur d'écran.
 class AnymusicGlassTabBar extends StatelessWidget {
   const AnymusicGlassTabBar({
     super.key,
@@ -202,38 +355,26 @@ class AnymusicGlassTabBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final tokens = AnymusicTokens.of(context);
     return GlassTabBar.bottom(
       tabs: [
-        for (final destination in anymusicDestinations)
+        for (final d in anymusicDestinations)
           GlassTab(
-            icon: KeyedSubtree(
-              key: destination.key,
-              child: AppIcon(destination.icon),
-            ),
-            // Canal a11y : l'onglet muet reste nommé pour les lecteurs
-            // d'écran (le package l'applique à l'icône : `semanticLabel`
-            // prime sur `label` — jamais d'onglet anonyme).
-            semanticLabel: destination.label,
+            icon: KeyedSubtree(key: d.key, child: AppIcon(d.icon)),
+            activeIcon: AppIcon(d.activeIcon),
+            semanticLabel: d.label,
           ),
       ],
       selectedIndex: selectedIndex,
       onTabSelected: onSelect,
-      // Icônes seules : la barre n'a plus à porter deux lignes de texte —
-      // 56 px de cellule (≥ 44 px de cible, spec §10) + 2 × 8 px de marge.
-      // Somme = [anymusicTabBarHeight] (72 px), mesurée au rendu par
-      // `responsive_test.dart`.
       barHeight: 56,
-      verticalPadding: 8,
-      // Canal de FORME + canal de COULEUR, dans le langage du rail (revue
-      // T6/T10) : pilule **translucide** or 18 % (dérivée du jeton) sur le
-      // verre sombre, icône active en or — l'onglet courant reste lisible
-      // (contraste non-texte ≥ 3:1 mesuré par responsive_test) au lieu d'une
-      // icône or posée sur une pilule or opaque (bug 2026-10-24 : l'onglet
-      // actif disparaissait sous sa pilule).
-      indicatorColor: tokens.goldAccent.withValues(alpha: 0.18),
-      selectedIconColor: tokens.goldAccent,
-      unselectedIconColor: tokens.textSecondary,
+      horizontalPadding: AppSpacing.lg,
+      verticalPadding: AppSpacing.sm,
+      // Pastille de l'onglet actif : or translucide sur verre sombre.
+      indicatorColor: AppPalette.goldSubtle,
+      selectedIconColor: AppPalette.gold,
+      selectedLabelColor: AppPalette.textPrimary,
+      unselectedIconColor: AppPalette.textSecondary,
+      unselectedLabelColor: AppPalette.textSecondary,
     );
   }
 }

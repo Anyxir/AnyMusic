@@ -22,7 +22,7 @@ import 'package:solar_icons/solar_icons.dart';
 /// passer par une constante de cette classe (la compilation du contrat de
 /// test prouve le contexte const).
 ///
-/// Familles (usage réel mesuré chez Liner, F-01/F-03/E-07) :
+/// Familles (usage réel mesuré chez AnyMusic, F-01/F-03/E-07) :
 /// - Solar Outline : transport (shuffle, repeat, repeatOne, previous, next)
 /// - Solar Bold : volume (volumeOn, volumeOff)
 /// - MingCute Fill : play/pause (poids visuel), dragHandle

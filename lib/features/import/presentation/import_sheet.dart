@@ -47,7 +47,9 @@ class _ImportSheetState extends ConsumerState<_ImportSheet> {
   @override
   void initState() {
     super.initState();
-    ref.listen<ImportJob?>(importControllerProvider, (previous, next) {
+    // Riverpod 3 : hors de build, l'écoute passe par listenManual (fermée
+    // automatiquement avec le widget).
+    ref.listenManual<ImportJob?>(importControllerProvider, (previous, next) {
       if (next != null && next.name != null && _nameController.text.isEmpty) {
         _nameController.text = next.name!;
       }
@@ -260,6 +262,35 @@ class _ReviewView extends ConsumerWidget {
         .toList();
     final approved = job.approvedCount;
 
+    return LayoutBuilder(
+      builder: (context, constraints) => ConstrainedBox(
+        // Hauteur non bornée (tests, hôte sans détente) : on borne pour que
+        // la liste `Flexible` ait une limite.
+        constraints: BoxConstraints(
+          maxHeight: constraints.maxHeight.isFinite
+              ? constraints.maxHeight
+              : 640,
+        ),
+        child: _reviewColumn(
+          context,
+          ref,
+          tokens,
+          textTheme,
+          pending,
+          approved,
+        ),
+      ),
+    );
+  }
+
+  Widget _reviewColumn(
+    BuildContext context,
+    WidgetRef ref,
+    AnymusicTokens tokens,
+    TextTheme textTheme,
+    List<TrackMatch> pending,
+    int approved,
+  ) {
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -310,8 +341,9 @@ class _ReviewView extends ConsumerWidget {
             style: textTheme.bodyMedium?.copyWith(color: tokens.textSecondary),
           ),
           SizedBox(height: tokens.spaceXs),
-          ConstrainedBox(
-            constraints: BoxConstraints(maxHeight: 300),
+          // La liste prend la place restante de la feuille (jamais de
+          // hauteur fixe : en « medium » elle débordait de 217 px).
+          Flexible(
             child: ListView.separated(
               shrinkWrap: true,
               itemCount: pending.length,

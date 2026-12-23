@@ -103,7 +103,7 @@ class MediaKitPlaybackEngine implements PlaybackEngine {
   factory MediaKitPlaybackEngine() {
     ensureMediaKitInitialized();
     return MediaKitPlaybackEngine._(
-      Player(configuration: const PlayerConfiguration(title: 'Liner')),
+      Player(configuration: const PlayerConfiguration(title: 'AnyMusic')),
     );
   }
 

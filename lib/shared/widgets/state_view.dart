@@ -1,4 +1,6 @@
 import 'package:anymusic/core/theme/app_tokens.dart';
+import 'package:anymusic/core/theme/design_tokens.dart';
+import 'package:anymusic/core/theme/typography.dart';
 import 'package:flutter/material.dart';
 
 /// États transitoires partagés par tous les écrans : chargement, vide, erreur.
@@ -133,10 +135,7 @@ class StateView extends StatelessWidget {
         indicator,
         if (label != null) ...[
           SizedBox(height: tokens.spaceMd),
-          Text(
-            label!,
-            style: textTheme.bodyMedium?.copyWith(color: tokens.textSecondary),
-          ),
+          Text(label!, style: AppText.secondary),
         ],
       ],
     );
@@ -159,16 +158,9 @@ class StateView extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          if (artwork != null) ...[artwork!, SizedBox(height: tokens.spaceLg)],
-          Text(
-            title!,
-            textAlign: TextAlign.center,
-            style: textTheme.titleLarge?.copyWith(
-              color: tokens.textPrimary,
-              fontSize: hasAction ? 18 : 17,
-              fontWeight: FontWeight.w500,
-            ),
-          ),
+          artwork ?? const _Medallion(icon: Icons.music_note_outlined),
+          const SizedBox(height: AppSpacing.lg),
+          Text(title!, textAlign: TextAlign.center, style: AppText.h3),
           if (message != null) ...[
             SizedBox(height: tokens.spaceSm),
             ConstrainedBox(
@@ -176,15 +168,12 @@ class StateView extends StatelessWidget {
               child: Text(
                 message!,
                 textAlign: TextAlign.center,
-                style: textTheme.bodyMedium?.copyWith(
-                  color: tokens.textSecondary,
-                  fontSize: 13,
-                ),
+                style: AppText.secondary.copyWith(fontSize: 14),
               ),
             ),
           ],
           if (hasAction) ...[
-            const SizedBox(height: 14), // gap-14 du rapport §6.7
+            const SizedBox(height: AppSpacing.xl),
             _actionButton(),
           ],
         ],
@@ -197,13 +186,22 @@ class StateView extends StatelessWidget {
       key: const ValueKey<_StateViewKind>(_StateViewKind.error),
       mainAxisSize: MainAxisSize.min,
       children: [
-        if (artwork != null) ...[artwork!, SizedBox(height: tokens.spaceLg)],
-        Text(
-          message!,
-          style: textTheme.bodyLarge?.copyWith(color: tokens.errorColor),
+        artwork ??
+            const _Medallion(
+              icon: Icons.cloud_off_outlined,
+              accent: AppPalette.error,
+            ),
+        const SizedBox(height: AppSpacing.lg),
+        ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 420),
+          child: Text(
+            message!,
+            textAlign: TextAlign.center,
+            style: AppText.bodyStrong.copyWith(color: tokens.errorColor),
+          ),
         ),
         if (action != null) ...[
-          SizedBox(height: tokens.spaceLg),
+          const SizedBox(height: AppSpacing.xl),
           _actionButton(),
         ],
       ],
@@ -219,16 +217,51 @@ class StateView extends StatelessWidget {
   Widget _actionButton() {
     return Semantics(
       button: true,
-      child: ElevatedButton(
-        onPressed: action,
-        style: ElevatedButton.styleFrom(
-          tapTargetSize: MaterialTapTargetSize.padded,
-          visualDensity: VisualDensity.standard,
-        ),
-        child: Text(actionLabel ?? _retryLabel),
-      ),
+      // Action utile en pilule : dorée pour un état vide (créer, chercher),
+      // au trait pour « Réessayer » (AnyAnime).
+      child: actionLabel != null
+          ? FilledButton(
+              onPressed: action,
+              style: FilledButton.styleFrom(
+                tapTargetSize: MaterialTapTargetSize.padded,
+                visualDensity: VisualDensity.standard,
+              ),
+              child: Text(actionLabel!),
+            )
+          : OutlinedButton(
+              onPressed: action,
+              style: OutlinedButton.styleFrom(
+                tapTargetSize: MaterialTapTargetSize.padded,
+                visualDensity: VisualDensity.standard,
+              ),
+              child: const Text(_retryLabel),
+            ),
     );
   }
 }
 
 enum _StateViewKind { loading, empty, error }
+
+/// Médaillon d'état (AnyAnime) : icône dans un disque teinté, liseré doux.
+class _Medallion extends StatelessWidget {
+  const _Medallion({required this.icon, this.accent = AppPalette.gold});
+
+  final IconData icon;
+  final Color accent;
+
+  @override
+  Widget build(BuildContext context) {
+    return ExcludeSemantics(
+      child: Container(
+        width: 56,
+        height: 56,
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          color: accent.withValues(alpha: 0.1),
+          border: Border.all(color: accent.withValues(alpha: 0.25)),
+        ),
+        child: Icon(icon, size: 24, color: accent),
+      ),
+    );
+  }
+}

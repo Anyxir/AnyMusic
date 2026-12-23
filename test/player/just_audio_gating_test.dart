@@ -85,9 +85,9 @@ const Map<String, String> _approvedAudioDependencies = {
 /// au cadrage exact imposé par le plan (tâche 1, refonte 2026-10-20) —
 /// `pubspec.yaml` doit déclarer **ces chaînes exactes** ; la version
 /// réellement résolue est tenue par `pubspec.lock` committé : aujourd'hui
-/// `liquid_glass_widgets` se résout en 1.14.0 et `path_provider` en 2.1.5.
+/// `liquid_glass_widgets` se résout en 1.31.0 (alignée sur AnyAnime) et `path_provider` en 2.1.5.
 const Map<String, String> _approvedGlassDependencies = {
-  'liquid_glass_widgets': '^1.14.0',
+  'liquid_glass_widgets': '^1.31.0',
   'path_provider': '^2.1.5',
 };
 

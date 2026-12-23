@@ -18,6 +18,7 @@ import 'dart:async';
 import 'package:anymusic/core/errors/failures.dart';
 import 'package:anymusic/core/errors/result.dart';
 import 'package:anymusic/domain/models/song.dart';
+import 'package:anymusic/data/lyrics/lyrics_repository.dart';
 import 'package:anymusic/domain/repositories/download_repository.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -331,6 +332,9 @@ class DownloadsNotifier extends Notifier<DownloadsState> {
           song.id,
           const SongDownloadState(SongDownloadStatus.downloaded),
         );
+        // Les paroles suivent le morceau (lecture hors ligne) : en tâche de
+        // fond, jamais bloquant ni en échec pour le téléchargement.
+        unawaited(ref.read(lyricsRepositoryProvider).saveForDownload(song));
       case Err(:final failure):
         // Annulation volontaire : retour à `idle`, jamais un échec publié.
         //
@@ -474,6 +478,7 @@ class DownloadsNotifier extends Notifier<DownloadsState> {
     switch (result) {
       case Ok():
         _setSong(id, const SongDownloadState(SongDownloadStatus.idle));
+        await ref.read(lyricsRepositoryProvider).removeForDownload(id);
         await _refreshAfterMutation();
       case Err(:final failure):
         state = state.copyWith(failure: failure);

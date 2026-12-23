@@ -51,11 +51,21 @@ Future<TrackMatch> _matchSingleTrack(
   final query = '${track.title} ${track.artists.join(' ')}';
 
   // Recherche catalogue avec timeout
-  final searchFuture = catalog.search(query, page: 0);
-  final result = await searchFuture.timeout(
-    kCatalogSearchTimeout,
-    onTimeout: () => throw TimeoutException('Catalog search timeout'),
-  );
+  // Un délai dépassé ou une erreur sur UN titre ne fait jamais échouer
+  // tout l'import : ce titre seul passe en « erreur catalogue ».
+  final Result<dynamic, dynamic> result;
+  try {
+    result = await catalog
+        .search(query, page: 0)
+        .timeout(kCatalogSearchTimeout);
+  } on Object {
+    return TrackMatch(
+      track: track,
+      status: MatchStatus.pending,
+      reason: MatchReason.catalogLookupFailed,
+      candidates: [],
+    );
+  }
 
   // Gérer le résultat
   return result.when(

@@ -4,10 +4,10 @@
 /// qu'il n'y ait qu'une seule définition).
 library;
 
-import 'package:anymusic/core/theme/liner_tokens.dart';
+import 'package:anymusic/core/theme/am_tokens.dart';
 import 'package:flutter/material.dart';
 import 'package:anymusic/shared/icons/app_icon.dart';
-import 'package:anymusic/shared/widgets/liner_press_scale.dart';
+import 'package:anymusic/shared/widgets/am_press_scale.dart';
 
 /// Bouton de contrôle icône générique (répétition, mélange, précédente,
 /// suivante, muet).
@@ -63,7 +63,7 @@ class IconControlButton extends StatelessWidget {
   final String semanticsLabel;
 
   /// Jetons du thème.
-  final LinerTokens tokens;
+  final AmTokens tokens;
 
   /// Côté de l'icône (px).
   final double iconSize;
@@ -74,9 +74,9 @@ class IconControlButton extends StatelessWidget {
     return Semantics(
       button: true,
       label: semanticsLabel,
-      // Compression au press Liner (§6.1 `active:scale-0.96`) : même
+      // Compression au press AnyMusic (§6.1 `active:scale-0.96`) : même
       // réactivité que les contrôles de fenêtre et le rail.
-      child: LinerPressScale(
+      child: AmPressScale(
         tokens: tokens,
         enabled: onPressed != null,
         child: IconButton(

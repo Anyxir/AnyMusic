@@ -53,22 +53,9 @@ void main() {
         AppLogo.sizeSplash,
         reason: 'splash : logo à la taille d’identité agrandie',
       );
-      expect(find.text('Liner'), findsOneWidget);
-      // Le titre est l'UNIQUE autre Text de l'arbre (ni libellé semantique
-      // dupliqué en widget, ni texte fantôme).
-      expect(find.byType(Text), findsNWidgets(2));
-    });
-
-    testWidgets('le style du titre vient des jetons (pas de valeur en dur)', (
-      tester,
-    ) async {
-      await tester.pumpWidget(
-        splashHarness(app(SplashGate(child: const SizedBox.shrink()))),
-      );
-
-      final tokens = tokensOfStandardTheme();
-      final title = tester.widget<Text>(find.text('Liner'));
-      expect(title.style?.color, tokens.textPrimary);
+      // Logo seul (AnyAnime) : il porte déjà le nom, aucun titre réécrit —
+      // l'unique Text de l'arbre est le contenu de l'app.
+      expect(find.byType(Text), findsOneWidget);
     });
 
     testWidgets('au terme du délai : fondu de sortie puis splash retiré', (
@@ -83,7 +70,7 @@ void main() {
       await tester.pump(SplashGate.gateDuration);
 
       // Fondu de sortie amorcé : le splash est encore en arbre…
-      expect(find.text('Liner'), findsOneWidget);
+      expect(find.byType(AppLogo), findsOneWidget);
       // …et le fondu dure tokens.durationBase, à opacité 0.
       final opacity = tester.widget<AnimatedOpacity>(
         find.byType(AnimatedOpacity),
@@ -92,7 +79,7 @@ void main() {
       expect(opacity.duration, tokensOfStandardTheme().durationBase);
       // puis le splash est retiré de l'arbre, l'app reste en place.
       await tester.pumpAndSettle();
-      expect(find.text('Liner'), findsNothing);
+      expect(find.byType(AppLogo), findsNothing);
       expect(find.text('contenu app'), findsOneWidget);
     });
   });
@@ -110,12 +97,12 @@ void main() {
 
       // Avant le délai : splash statique, pas d'animation montée.
       expect(find.byType(AnimatedOpacity), findsNothing);
-      expect(find.text('Liner'), findsOneWidget);
+      expect(find.byType(AppLogo), findsOneWidget);
 
       // À l'expiration : retrait immédiat, même frame, aucune transition
       // à terminer (pumpAndSettle ne changerait plus rien).
       await tester.pump(SplashGate.gateDuration);
-      expect(find.text('Liner'), findsNothing);
+      expect(find.byType(AppLogo), findsNothing);
       expect(find.byType(AnimatedOpacity), findsNothing);
       expect(find.text('contenu app'), findsOneWidget);
     });

@@ -45,7 +45,22 @@ class SongCover extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = AnymusicTokens.of(context);
-    final size = this.size ?? tokens.size56;
+    final requested = this.size ?? tokens.size56;
+    // Taille infinie (mosaïque, « remplis la cellule ») : la taille réelle
+    // vient des contraintes. Sans ça, `cacheWidth` recevait Infinity.
+    if (!requested.isFinite) {
+      return LayoutBuilder(
+        builder: (context, constraints) {
+          final side = constraints.biggest.shortestSide;
+          return SongCover(
+            url: url,
+            title: title,
+            size: side.isFinite && side > 0 ? side : tokens.size56,
+          );
+        },
+      );
+    }
+    final size = requested;
     final dpr = MediaQuery.devicePixelRatioOf(context);
 
     final cover = ClipRRect(

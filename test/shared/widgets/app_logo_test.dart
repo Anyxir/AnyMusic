@@ -64,7 +64,7 @@ void main() {
       expect(AppLogo.sizeInline, 32, reason: 'en-tête de l’app');
       expect(AppLogo.sizeRail, 36, reason: 'rail de navigation');
       expect(AppLogo.sizeTile, 64, reason: 'états vides / tuiles d’artwork');
-      expect(AppLogo.sizeSplash, 96, reason: 'splash d’ouverture');
+      expect(AppLogo.sizeSplash, 168, reason: 'splash d’ouverture');
     });
 
     testWidgets('par défaut (slot d’en-tête) : rendu à sizeInline', (
@@ -121,7 +121,7 @@ void main() {
       await pumpGlass(tester, const AppLogo(size: 48));
 
       final semantics = tester.getSemantics(find.byType(Image));
-      expect(semantics.label, 'Liner');
+      expect(semantics.label, 'AnyMusic');
     });
 
     testWidgets('clip arrondi issu des jetons (pas d\'un rayon en dur)', (
@@ -149,7 +149,7 @@ void main() {
       expect(findIcon(MingCuteIcons.musicLine), findsOneWidget);
       // La sémantique du repli porte toujours la marque.
       final semantics = tester.getSemantics(findIcon(MingCuteIcons.musicLine));
-      expect(semantics.label, contains('Liner'));
+      expect(semantics.label, contains('AnyMusic'));
     });
   });
 }

@@ -33,7 +33,6 @@ import 'package:anymusic/core/theme/app_tokens.dart';
 import 'package:anymusic/domain/models/song.dart';
 import 'package:anymusic/features/player/player_controller.dart';
 import 'package:anymusic/features/search/search_controller.dart';
-import 'package:anymusic/shared/icons/app_icon.dart';
 import 'package:anymusic/shared/widgets/app_logo.dart';
 import 'package:anymusic/shared/widgets/song_row_menu.dart';
 import 'package:anymusic/shared/widgets/song_tile.dart';
@@ -67,7 +66,9 @@ class SearchView extends ConsumerWidget {
                   ref.read(searchControllerProvider.notifier).query(value),
               decoration: const InputDecoration(
                 hintText: 'Rechercher un morceau, un artiste…',
-                prefixIcon: AppIcon(MingCuteIcons.searchLine),
+                // `Icon` (et non `AppIcon`, simple texte) : centré dans
+                // l'emplacement du préfixe.
+                prefixIcon: Icon(MingCuteIcons.searchLine, size: 20),
               ),
             ),
           ),

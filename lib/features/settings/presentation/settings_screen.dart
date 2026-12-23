@@ -20,8 +20,8 @@ library;
 
 import 'dart:async';
 
-import 'package:anymusic/app/shell/liner/liner_desktop_mode.dart';
-import 'package:anymusic/core/theme/liner_tokens.dart';
+import 'package:anymusic/app/shell/desktop/am_desktop_mode.dart';
+import 'package:anymusic/core/theme/am_tokens.dart';
 import 'package:anymusic/features/downloads/download_preferences.dart';
 import 'package:anymusic/features/downloads/presentation/download_messages.dart';
 import 'package:anymusic/shared/widgets/app_logo.dart';
@@ -50,9 +50,9 @@ class SettingsScreen extends ConsumerWidget {
     final config = ref.watch(syncConfigProvider);
     // Chrome T6 : le Scaffold/AppBar ont disparu (ils vivent sur la
     // coquille) — l'écran est un contenu nu (états + panneaux en verre).
-    // Bureau : le panneau Liner (aside 240 px + groupes) remplace la liste
+    // Bureau : le panneau AnyMusic (aside 240 px + groupes) remplace la liste
     // unique ; le mobile garde la liste défilante.
-    final desktop = ref.watch(linerDesktopModeProvider);
+    final desktop = ref.watch(amDesktopModeProvider);
     return Material(
       type: MaterialType.transparency,
       child: SafeArea(
@@ -66,7 +66,7 @@ class SettingsScreen extends ConsumerWidget {
             onRetry: () => ref.invalidate(syncConfigProvider),
           ),
           data: (config) => desktop
-              ? _LinerSettingsBody(config: config)
+              ? _AmSettingsBody(config: config)
               : _SettingsBody(config: config),
         ),
       ),
@@ -75,23 +75,23 @@ class SettingsScreen extends ConsumerWidget {
 }
 
 /// Largeur de l'aside de groupes (rapport §7.4 : 240 px).
-const double linerSettingsAsideWidth = 240;
+const double amSettingsAsideWidth = 240;
 
-/// Réglages Liner (mode bureau) : un aside de 240 px liste les groupes,
+/// Réglages AnyMusic (mode bureau) : un aside de 240 px liste les groupes,
 /// le panneau de droite affiche le groupe choisi.
 ///
 /// Les groupes sont **réels** : chacun correspond à un panneau existant de
 /// l'écran — aucun onglet vide, aucun contrôle factice.
-class _LinerSettingsBody extends ConsumerStatefulWidget {
-  const _LinerSettingsBody({required this.config});
+class _AmSettingsBody extends ConsumerStatefulWidget {
+  const _AmSettingsBody({required this.config});
 
   final SyncConfig config;
 
   @override
-  ConsumerState<_LinerSettingsBody> createState() => _LinerSettingsBodyState();
+  ConsumerState<_AmSettingsBody> createState() => _AmSettingsBodyState();
 }
 
-class _LinerSettingsBodyState extends ConsumerState<_LinerSettingsBody> {
+class _AmSettingsBodyState extends ConsumerState<_AmSettingsBody> {
   int _selected = 0;
 
   static const List<({String title, String description, Widget panel})>
@@ -133,20 +133,20 @@ class _LinerSettingsBodyState extends ConsumerState<_LinerSettingsBody> {
 
   @override
   Widget build(BuildContext context) {
-    final tokens = context.linerTokens;
+    final tokens = context.amTokens;
     final group = _groups[_selected];
 
     return Row(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         SizedBox(
-          width: linerSettingsAsideWidth,
+          width: amSettingsAsideWidth,
           child: Semantics(
             container: true,
             explicitChildNodes: true,
             label: 'Groupes de réglages',
             child: ListView.builder(
-              key: const Key('liner-settings-aside'),
+              key: const Key('am-settings-aside'),
               padding: EdgeInsets.symmetric(
                 horizontal: tokens.spaceSm,
                 vertical: tokens.spaceSm,
@@ -160,7 +160,7 @@ class _LinerSettingsBodyState extends ConsumerState<_LinerSettingsBody> {
                   selected: selected,
                   label: entry.title,
                   child: InkWell(
-                    key: Key('liner-settings-group-${entry.title}'),
+                    key: Key('am-settings-group-${entry.title}'),
                     onTap: () => setState(() => _selected = index),
                     // Survoll E-16 : `hover:bg-border-alpha-14`.
                     hoverColor: tokens.borderWhiteAlpha14,
@@ -195,7 +195,7 @@ class _LinerSettingsBodyState extends ConsumerState<_LinerSettingsBody> {
         SizedBox(width: tokens.spaceSm),
         Expanded(
           child: ListView(
-            key: const Key('liner-settings-panel'),
+            key: const Key('am-settings-panel'),
             padding: EdgeInsets.all(tokens.spaceMd),
             children: [
               Text(
@@ -233,7 +233,7 @@ class _SettingsBody extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final tokens = context.linerTokens;
+    final tokens = context.amTokens;
     final textTheme = Theme.of(context).textTheme;
     return Center(
       child: ConstrainedBox(
@@ -310,7 +310,7 @@ class _DownloadsPanel extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final tokens = context.linerTokens;
+    final tokens = context.amTokens;
     final textTheme = Theme.of(context).textTheme;
     final prefs = ref.watch(downloadPreferencesProvider);
     final value = prefs.value?.autoDownloadLikes ?? false;
@@ -378,7 +378,7 @@ class _ServerStatus extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final tokens = context.linerTokens;
+    final tokens = context.amTokens;
     final config = ref.watch(syncConfigProvider).value;
     final server = ref.watch(syncServerProvider);
     final textTheme = Theme.of(context).textTheme;
@@ -454,7 +454,7 @@ class _DevicePanel extends ConsumerWidget {
         Text(
           'Identifiant',
           style: Theme.of(context).textTheme.bodySmall
-              ?.copyWith(color: context.linerTokens.textSecondary),
+              ?.copyWith(color: context.amTokens.textSecondary),
         ),
         const SizedBox(height: 4),
         SelectableText(
@@ -462,7 +462,7 @@ class _DevicePanel extends ConsumerWidget {
           key: const Key('sync-device-id'),
           style: Theme.of(context).textTheme.bodySmall?.copyWith(
             fontFamily: 'monospace',
-            color: context.linerTokens.textPrimary,
+            color: context.amTokens.textPrimary,
           ),
         ),
       ],
@@ -535,7 +535,7 @@ class _PairPanel extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final config = ref.watch(syncConfigProvider).value;
     if (config == null) return const SizedBox.shrink();
-    final tokens = context.linerTokens;
+    final tokens = context.amTokens;
     final textTheme = Theme.of(context).textTheme;
 
     if (!config.hasPairedDevice) {
@@ -607,7 +607,7 @@ class _PairFormState extends ConsumerState<_PairForm> {
 
   @override
   Widget build(BuildContext context) {
-    final tokens = context.linerTokens;
+    final tokens = context.amTokens;
     final status = ref.watch(syncStatusProvider);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -665,7 +665,7 @@ class _SyncPanel extends ConsumerWidget {
     final config = ref.watch(syncConfigProvider).value;
     final status = ref.watch(syncStatusProvider);
     if (config == null) return const SizedBox.shrink();
-    final tokens = context.linerTokens;
+    final tokens = context.amTokens;
     final textTheme = Theme.of(context).textTheme;
 
     return _Panel(
@@ -762,7 +762,7 @@ class _SummaryView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final tokens = context.linerTokens;
+    final tokens = context.amTokens;
     final textTheme = Theme.of(context).textTheme;
     if (summary.skipped) {
       return Text(
@@ -812,7 +812,7 @@ class _AboutPanel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final tokens = context.linerTokens;
+    final tokens = context.amTokens;
     final textTheme = Theme.of(context).textTheme;
     return GlassSurface(
       blur: true,
@@ -823,7 +823,7 @@ class _AboutPanel extends StatelessWidget {
           const AppLogo(size: AppLogo.sizeTile),
           SizedBox(height: tokens.spaceSm),
           Text(
-            'Liner : bibliothèque et lecteur hors-ligne. Vos fichiers, vos '
+            'AnyMusic : bibliothèque et lecteur hors-ligne. Vos fichiers, vos '
             'playlists, votre stockage privé.',
             style: textTheme.bodyMedium?.copyWith(color: tokens.textPrimary),
           ),
@@ -860,7 +860,7 @@ class _ToggleRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final tokens = context.linerTokens;
+    final tokens = context.amTokens;
     final textTheme = Theme.of(context).textTheme;
     return Row(
       crossAxisAlignment: CrossAxisAlignment.center,
@@ -898,7 +898,7 @@ class _Panel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final tokens = context.linerTokens;
+    final tokens = context.amTokens;
     return GlassSurface(
       blur: true,
       padding: EdgeInsets.all(tokens.spaceMd),

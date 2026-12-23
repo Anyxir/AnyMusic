@@ -4,17 +4,17 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:anymusic/app/composition.dart';
-import 'package:anymusic/app/liner_background_source.dart';
+import 'package:anymusic/app/am_background_source.dart';
 import 'package:anymusic/app/router.dart';
-import 'package:anymusic/app/shell/liner/liner_desktop_mode.dart';
-import 'package:anymusic/app/shell/liner/liner_floating_window_controls.dart';
-import 'package:anymusic/app/shell/liner/liner_metrics.dart';
+import 'package:anymusic/app/shell/desktop/am_desktop_mode.dart';
+import 'package:anymusic/app/shell/desktop/am_floating_window_controls.dart';
+import 'package:anymusic/app/shell/desktop/am_metrics.dart';
 import 'package:anymusic/app/splash_gate.dart';
-import 'package:anymusic/shared/widgets/liner_page_background.dart';
-import 'package:anymusic/app/window/liner_window_config.dart';
+import 'package:anymusic/shared/widgets/am_page_background.dart';
+import 'package:anymusic/app/window/am_window_config.dart';
 import 'package:anymusic/app/window/window_ops.dart';
 import 'package:anymusic/app/window/window_title_bar.dart';
-import 'package:anymusic/core/toast/liner_toast.dart';
+import 'package:anymusic/core/toast/am_toast.dart';
 import 'package:anymusic/core/theme/anymusic_theme.dart';
 import 'package:anymusic/data/audio/media_kit_playback_engine.dart';
 import 'package:anymusic/data/local/app_database.dart';
@@ -40,6 +40,7 @@ import 'package:anymusic/features/player/taskbar_listener.dart';
 import 'package:anymusic/features/search/search_controller.dart';
 import 'package:anymusic/core/theme/glass_theme.dart';
 import 'package:anymusic/sync/sync_feature.dart';
+import 'package:anymusic/shared/widgets/smooth_wheel_scroll.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -134,12 +135,12 @@ Future<void> main() async {
   // donc jamais déclenchés : le client HTTP et le moteur durent tant que
   // le processus, ce qui correspond exactement à leur besoin).
   final withWindowTitleBar = Platform.isWindows;
-  // Bureau : le chrome Liner (fenêtre frameless, header 50 px, rail 58 px)
+  // Bureau : le chrome AnyMusic (fenêtre frameless, header 50 px, rail 58 px)
   // remplace la barre de titre verre et la coquille Liquid Glass.
-  final linerDesktop = Platform.isWindows;
-  // En mode Liner, le header dessiné par la coquille remplace la barre de
+  final amDesktop = Platform.isWindows;
+  // En mode AnyMusic, le header dessiné par la coquille remplace la barre de
   // titre verre : celle-ci n'est plus posée au-dessus du routeur.
-  final withLegacyTitleBar = withWindowTitleBar && !linerDesktop;
+  final withLegacyTitleBar = withWindowTitleBar && !amDesktop;
 
   // windowManager doit être initialisé AVANT WindowManagerOps (qui s'enregistre
   // comme listener dans son constructeur).
@@ -189,14 +190,14 @@ Future<void> main() async {
       ),
       // Couture de fenêtre (retour 2026-10-25) : lisible uniquement
       // quand la barre est posée — ailleurs le provider par défaut qui
-      // jette tient la porte, et rien ne lit la barre. En mode Liner, la
+      // jette tient la porte, et rien ne lit la barre. En mode AnyMusic, la
       // couture est lue par le **header** de la coquille (boutons de
       // fenêtre), pas par la barre héritée.
       if (Platform.isWindows)
         windowOpsProvider.overrideWithValue(WindowManagerOps()),
-      // Mode bureau Liner : la coquille frameless remplace le chrome
+      // Mode bureau AnyMusic : la coquille frameless remplace le chrome
       // Liquid Glass (décision de plateforme, prise au montage).
-      if (linerDesktop) linerDesktopModeProvider.overrideWithValue(true),
+      if (amDesktop) amDesktopModeProvider.overrideWithValue(true),
     ],
   );
 
@@ -273,7 +274,7 @@ Future<void> main() async {
       container: container,
       child: AutoDownloadListener(
         // Toasts de téléchargement (refonte T8) : le listener émet sur le
-        // bus Liner, le portail rend dans le builder du MaterialApp.
+        // bus AnyMusic, le portail rend dans le builder du MaterialApp.
         child: DownloadToastListener(
           child: SyncInitializer(
             child: MediaSessionListener(
@@ -297,16 +298,16 @@ Future<void> main() async {
     // clignote puis disparaît. `withWindowTitleBar: true` pose la barre en
     // verre et injecte `WindowManagerOps`.
     //
-    // Bureau Liner : les dimensions (1200×780, min 1100×705), le fond
+    // Bureau AnyMusic : les dimensions (1200×780, min 1100×705), le fond
     // transparent et l'absence de barre système sont posés **avant** le
     // premier frame — la fenêtre n'apparaît jamais avec l'ancienne taille
     // ni avec la barre native.
     await windowManager.waitUntilReadyToShow(
-      linerDesktop
-          ? linerWindowOptions()
+      amDesktop
+          ? amWindowOptions()
           : const WindowOptions(
               titleBarStyle: TitleBarStyle.hidden,
-              title: 'Liner',
+              title: 'AnyMusic',
               center: true,
             ),
       () => runApp(appTree()),
@@ -444,7 +445,7 @@ class _AnymusicAppState extends State<AnymusicApp> {
   @override
   Widget build(BuildContext context) {
     return MaterialApp.router(
-      title: 'Liner',
+      title: 'AnyMusic',
       debugShowCheckedModeBanner: false,
       theme: buildAnymusicTheme(AnymusicAppearance.standard),
       routerConfig: _router,
@@ -456,7 +457,7 @@ class _AnymusicAppState extends State<AnymusicApp> {
       // sans Material plante au rendu). En production (`showSplash`), le
       // SplashGate prend place au-dessus du contenu routé.
       builder: (context, child) {
-        // _RootLinerBackground monté à la racine : Stack derrière l'arbre routé
+        // _RootAmBackground monté à la racine : Stack derrière l'arbre routé
         final routedTree = widget.withWindowTitleBar
             ? _WindowTitleFadeScaffold(
                 content: widget.showSplash && child != null
@@ -468,26 +469,29 @@ class _AnymusicAppState extends State<AnymusicApp> {
                 child: widget.showSplash ? SplashGate(child: child!) : child,
               );
         return Consumer(
-          // Portail des toasts Liner (E-19..E-21) : viewport `top-44`,
+          // Portail des toasts AnyMusic (E-19..E-21) : viewport `top-44`,
           // max 3, remplacement par id stable — au-dessus du contenu routé
           // et du chrome de fenêtre.
-          builder: (context, ref, _) => LinerToastPortal(
-            bus: ref.watch(linerToastBusProvider),
-            child: Stack(
-              children: [
-                Positioned.fill(child: _RootLinerBackground(router: _router)),
-                Positioned.fill(child: routedTree),
-                // Chrome de fenêtre Liner en superposition : les contrôles
-                // (réduire / agrandir ↔ restaurer / fermer) font partie de la
-                // fenêtre, pas de la coquille — ils doivent survivre aux routes
-                // de haut niveau qui démontent `LinerDesktopShell` (la barre
-                // disparaissait en ouvrant un détail, bug 2026-11-18).
-                const Positioned(
-                  top: linerWindowPillTop,
-                  right: linerWindowPillRight,
-                  child: LinerFloatingWindowControls(),
-                ),
-              ],
+          builder: (context, ref, _) => AmToastPortal(
+            bus: ref.watch(amToastBusProvider),
+            // Molette fluide pour toutes les listes de l'app.
+            child: SmoothWheelScroll(
+              child: Stack(
+                children: [
+                  Positioned.fill(child: _RootAmBackground(router: _router)),
+                  Positioned.fill(child: routedTree),
+                  // Chrome de fenêtre AnyMusic en superposition : les contrôles
+                  // (réduire / agrandir ↔ restaurer / fermer) font partie de la
+                  // fenêtre, pas de la coquille — ils doivent survivre aux routes
+                  // de haut niveau qui démontent `AmDesktopShell` (la barre
+                  // disparaissait en ouvrant un détail, bug 2026-11-18).
+                  const Positioned(
+                    top: amWindowPillTop,
+                    right: amWindowPillRight,
+                    child: AmFloatingWindowControls(),
+                  ),
+                ],
+              ),
             ),
           ),
         );
@@ -520,21 +524,21 @@ class _WindowTitleFadeScaffold extends StatelessWidget {
   }
 }
 
-/// Fond Liner monté à la racine du routeur : suit `linerRouteCoverUrlProvider`
-/// selon la localisation courante et rend un `LinerPageBackground`.
+/// Fond AnyMusic monté à la racine du routeur : suit `amRouteCoverUrlProvider`
+/// selon la localisation courante et rend un `AmPageBackground`.
 ///
 /// Utilise un `GoRouterStateNotifier` (provider) pour éviter le rebuild
 /// pendant la phase de build causé par `ListenableBuilder` sur le delegate.
-class _RootLinerBackground extends ConsumerWidget {
-  const _RootLinerBackground({required this.router});
+class _RootAmBackground extends ConsumerWidget {
+  const _RootAmBackground({required this.router});
 
   final GoRouter router;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final location = ref.watch(_goRouterLocationProvider(router));
-    return LinerPageBackground(
-      coverUrl: ref.watch(linerRouteCoverUrlProvider(location)),
+    return AmPageBackground(
+      coverUrl: ref.watch(amRouteCoverUrlProvider(location)),
     );
   }
 }

@@ -1,4 +1,4 @@
-// Tests du panneau file d'attente (Liner §6.8 / E-29).
+// Tests du panneau file d'attente (AnyMusic §6.8 / E-29).
 // TDD : écrit AVANT l'implémentation.
 import 'package:anymusic/core/theme/anymusic_theme.dart';
 import 'package:anymusic/domain/models/song.dart';

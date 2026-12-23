@@ -60,7 +60,7 @@ dependencies:
   # Socle Liquid Glass (tâche 1, plan refonte 2026-10-20) : widgets en verre
   # (témoin des signatures dans la source du package, pub.dev v1.14.0) +
   # path_provider pour le stockage privé à l'application (tâche 4).
-  liquid_glass_widgets: ^1.14.0
+  liquid_glass_widgets: ^1.31.0
   path_provider: ^2.1.5
   flutter_media_session: ^3.0.9
   flutter_sficon: ^1.3.0
@@ -133,9 +133,12 @@ flutter:
   # - Fredoka variable — l'axe `wght` couvre 300 à 700, les styles du thème
   #   sélectionnent leur graisse. Licence OFL (fichier `OFL.txt` du projet
   #   Fredoka, dans le dépôt).
-  # - Les 4 polices Liner (rapport §2.4) : Inter (UI), Roboto Flex (titres),
+  # - Les 4 polices AnyMusic (rapport §2.4) : Inter (UI), Roboto Flex (titres),
   #   Montserrat (lyrics), Geist Mono (mono) — variables, licence OFL.
   fonts:
+    - family: Outfit
+      fonts:
+        - asset: assets/fonts/Outfit-Variable.ttf
     - family: Fredoka
       fonts:
         - asset: assets/fonts/Fredoka-Variable.ttf

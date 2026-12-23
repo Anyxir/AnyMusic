@@ -54,7 +54,7 @@ Future<void> _openMenu(WidgetTester t) async {
 
 void main() {
   group('Intégration : openSongRowMenu → actions reelles', () {
-    shellTest('ouvre le menu aux 4 actions Liner', (t) async {
+    shellTest('ouvre le menu aux 4 actions AnyMusic', (t) async {
       await t.pumpWidget(_trigger());
 
       await _openMenu(t);

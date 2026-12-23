@@ -5,31 +5,16 @@ library;
 
 import 'dart:async';
 
+import 'package:anymusic/data/import/import_wiring.dart';
+import 'package:anymusic/features/playlists/playlists_controller.dart';
+import 'package:anymusic/features/search/search_controller.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:anymusic/domain/import/import_job.dart';
 import 'package:anymusic/domain/import/import_source.dart';
-import 'package:anymusic/domain/import/playlist_source_loader.dart';
 import 'package:anymusic/domain/import/track_matcher.dart';
 import 'package:anymusic/domain/models/song.dart';
-import 'package:anymusic/domain/repositories/music_catalog_repository.dart';
-import 'package:anymusic/domain/repositories/playlist_repository.dart';
 import 'package:anymusic/core/errors/failures.dart';
 import 'package:anymusic/core/errors/result.dart';
-
-/// Provider placeholder pour le loader de source (surchargé par le wiring).
-final importSourceLoaderProvider = Provider<ImportSourceRegistry>((ref) {
-  throw UnimplementedError('importSourceLoaderProvider must be overridden');
-});
-
-/// Provider placeholder pour le catalogue (existant, surchargé dans main.dart).
-final searchRepositoryProvider = Provider<MusicCatalogRepository>((ref) {
-  throw UnimplementedError('searchRepositoryProvider must be overridden');
-});
-
-/// Provider placeholder pour le dépôt playlists (existant, surchargé dans main.dart).
-final playlistRepositoryProvider = Provider<PlaylistRepository>((ref) {
-  throw UnimplementedError('playlistRepositoryProvider must be overridden');
-});
 
 /// Notifier du job d'import — non autoDispose (spec décision 0 : job survit fermeture).
 final importControllerProvider = NotifierProvider<ImportNotifier, ImportJob?>(
@@ -66,7 +51,7 @@ class ImportNotifier extends Notifier<ImportJob?> {
     );
 
     // Chargement via le loader approprié
-    final registry = ref.read(importSourceLoaderProvider);
+    final registry = ref.read(importSourceRegistryProvider);
     final loader = registry.get(source);
     if (loader == null) {
       state = state!.failInitial(

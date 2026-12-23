@@ -8,7 +8,7 @@
 // passthrough, trailing optionnel. Aucun débordement à 360 / 800 / 1440 px.
 import 'package:anymusic/core/theme/anymusic_theme.dart';
 import 'package:anymusic/core/theme/app_tokens.dart';
-import 'package:anymusic/core/theme/liner_tokens.dart';
+import 'package:anymusic/core/theme/am_tokens.dart';
 import 'package:anymusic/domain/models/song.dart';
 import 'package:anymusic/features/downloads/downloads_controller.dart';
 import 'package:anymusic/features/downloads/presentation/download_button.dart';
@@ -17,6 +17,7 @@ import 'package:anymusic/shared/widgets/song_cover.dart';
 import 'package:anymusic/shared/widgets/song_tile.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
+import 'package:anymusic/core/theme/design_tokens.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -48,12 +49,12 @@ AnymusicTokens tokensOfStandardTheme() =>
     buildAnymusicTheme(AnymusicAppearance.standard)
         .extension<AnymusicTokens>()!;
 
-/// Jeton Liner `borderWhiteAlpha14` lu dans le thème du harnais (§6.5
+/// Jeton AnyMusic `borderWhiteAlpha14` lu dans le thème du harnais (§6.5
 /// `bg-border-alpha-14` : état de survol des rangées, jamais une couleur
 /// libre hors jeton).
-Color contextLinerAlpha14(WidgetTester t) =>
+Color contextAmAlpha14(WidgetTester t) =>
     Theme.of(t.element(find.byType(SongTile)))
-        .extension<LinerTokens>()!
+        .extension<AmTokens>()!
         .borderWhiteAlpha14;
 
 void main() {
@@ -122,7 +123,7 @@ void main() {
   });
 
   group('composition', () {
-    testWidgets('pochette 40 jeton (densité Liner), titre 1 ligne ellipsis', (
+    testWidgets('pochette 40 jeton (densité AnyMusic), titre 1 ligne ellipsis', (
       t,
     ) async {
       await t.pumpWidget(harness(SongTile(song: kSong)));
@@ -131,13 +132,13 @@ void main() {
       expect(
         t.getSize(find.byType(SongCover)).shortestSide,
         tokensOfStandardTheme().size40,
-        reason: 'rangée dense Liner : vignette 40 px (E-16)',
+        reason: 'rangée dense AnyMusic : vignette 40 px (E-16)',
       );
       final title = t.widget<Text>(find.text('Skyfall'));
       expect(title.maxLines, 1);
       // ellipsis AUTORISÉ uniquement sur le titre :
       expect(title.overflow, TextOverflow.ellipsis);
-      // métadonnées : une seule ligne d'artistes (rangée Liner) :
+      // métadonnées : une seule ligne d'artistes (rangée AnyMusic) :
       expect(find.byType(ArtistLinks), findsOneWidget);
     });
 
@@ -153,12 +154,12 @@ void main() {
         lessThan(t.getTopLeft(artists).dy),
         reason: 'titre d’abord',
       );
-      // Rangée Liner : une seule ligne de métadonnées sous le titre,
+      // Rangée AnyMusic : une seule ligne de métadonnées sous le titre,
       // l’album n’apparaît plus dans les listes.
       expect(
         find.text('21'),
         findsNothing,
-        reason: 'aucune ligne album dans la rangée (look Liner)',
+        reason: 'aucune ligne album dans la rangée (look AnyMusic)',
       );
       expect(t.takeException(), isNull);
     });
@@ -170,7 +171,7 @@ void main() {
       expect(
         artist.style?.color,
         tokensOfStandardTheme().textSecondary,
-        reason: 'artiste = texte secondaire (Liner), accent = actions seules',
+        reason: 'artiste = texte secondaire (AnyMusic), accent = actions seules',
       );
     });
 
@@ -206,8 +207,8 @@ void main() {
     });
   });
 
-  group('survol (E-16 : rangée `hover:bg-border-alpha-14`)', () {
-    testWidgets('la ligne porte hoverColor = jeton borderWhiteAlpha14', (
+  group('survol (refonte noir et or : ligne teintée d or, coins arrondis)', () {
+    testWidgets('la ligne porte hoverColor = or translucide du jeton', (
       t,
     ) async {
       await t.pumpWidget(harness(SongTile(song: kSong, onPlay: () {})));
@@ -215,9 +216,10 @@ void main() {
       final ink = t.widget<InkWell>(find.byKey(const Key('song-tile')));
       expect(
         ink.hoverColor,
-        contextLinerAlpha14(t),
-        reason: 'survol = alpha-14 du jeton Liner, jamais une couleur libre',
+        AppPalette.goldFaint,
+        reason: 'survol = or translucide du jeton, jamais une couleur libre',
       );
+      expect(ink.borderRadius, AppRadius.brMd);
     });
   });
 

@@ -1,5 +1,5 @@
 // Transition de page bureau (rapport §5 / E-15, keyframe `page-enter`) :
-// le wrapper de route Liner est une **opacité** de 200 ms `ease-out` — pas
+// le wrapper de route AnyMusic est une **opacité** de 200 ms `ease-out` — pas
 // le slide 300 ms du thème Material. Reduced motion : durée nulle.
 // Android (`desktop: false`) garde `MaterialPage`.
 import 'package:anymusic/app/router.dart';
@@ -9,7 +9,7 @@ import 'package:go_router/go_router.dart';
 
 void main() {
   test('desktop : entrée page-enter 200 ms en opacité', () {
-    final page = linerTopLevelPage(
+    final page = amTopLevelPage(
       desktop: true,
       reduceMotion: false,
       pageKey: 'k',
@@ -25,7 +25,7 @@ void main() {
   });
 
   testWidgets('desktop : la transition est un fade, pas un slide', (t) async {
-    final page = linerTopLevelPage(
+    final page = amTopLevelPage(
       desktop: true,
       reduceMotion: false,
       pageKey: 'k',
@@ -62,7 +62,7 @@ void main() {
   });
 
   test('reduce motion : durée nulle', () {
-    final page = linerTopLevelPage(
+    final page = amTopLevelPage(
       desktop: true,
       reduceMotion: true,
       pageKey: 'k',
@@ -73,7 +73,7 @@ void main() {
   });
 
   test('Android : MaterialPage, jamais de CustomTransitionPage', () {
-    final page = linerTopLevelPage(
+    final page = amTopLevelPage(
       desktop: false,
       reduceMotion: false,
       pageKey: 'k',

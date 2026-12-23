@@ -24,7 +24,7 @@ import 'package:anymusic/domain/repositories/download_repository.dart';
 import 'package:anymusic/features/downloads/downloads_controller.dart';
 import 'package:anymusic/features/downloads/presentation/download_messages.dart';
 import 'package:anymusic/shared/widgets/failure_banner.dart';
-import 'package:anymusic/shared/widgets/liner_press_scale.dart';
+import 'package:anymusic/shared/widgets/am_press_scale.dart';
 import 'package:anymusic/shared/widgets/song_row_menu.dart';
 import 'package:anymusic/shared/widgets/song_tile.dart';
 import 'package:anymusic/shared/widgets/state_view.dart';
@@ -243,7 +243,7 @@ class _DownloadedTrackTile extends ConsumerWidget {
                   Semantics(
                     button: true,
                     label: 'Supprimer le téléchargement de ${track.title}',
-                    child: LinerPressScale(
+                    child: AmPressScale(
                       child: IconButton(
                         key: const Key('downloads-remove'),
                         tooltip: 'Supprimer le téléchargement',
@@ -306,7 +306,7 @@ class _QueueIndicator extends ConsumerWidget {
           key: const Key('downloads-queue-cancel-semantics'),
           button: true,
           label: 'Annuler la file de téléchargement',
-          child: LinerPressScale(
+          child: AmPressScale(
             child: IconButton(
               key: const Key('downloads-queue-cancel'),
               tooltip: 'Annuler la file de téléchargement',

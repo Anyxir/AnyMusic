@@ -35,7 +35,9 @@ library;
 
 import 'dart:math' as math;
 
-import 'package:anymusic/core/theme/liner_tokens.dart';
+import 'package:anymusic/core/theme/design_tokens.dart';
+import 'package:anymusic/core/theme/glass.dart';
+import 'package:anymusic/core/theme/am_tokens.dart';
 import 'package:anymusic/domain/models/player_state.dart';
 import 'package:anymusic/domain/models/song.dart';
 import 'package:anymusic/features/player/player_controller.dart';
@@ -43,7 +45,7 @@ import 'package:anymusic/shared/formats/clock_format.dart';
 import 'package:anymusic/shared/icons/app_icon.dart';
 import 'package:anymusic/shared/icons/control_icons.dart';
 import 'package:anymusic/shared/widgets/icon_control_button.dart';
-import 'package:anymusic/shared/widgets/liner_press_scale.dart';
+import 'package:anymusic/shared/widgets/am_press_scale.dart';
 import 'package:anymusic/shared/widgets/song_cover.dart';
 // `hide RepeatMode` : le seul `RepeatMode` utile ici est celui du domaine
 // (celui de Flutter concerne `RepeatingAnimationBuilder`) — même convention
@@ -92,7 +94,7 @@ class MiniPlayer extends ConsumerWidget {
   /// La mesure au rendu doit égaler cette valeur (test de mesure
   /// `mini_player_test.dart`) — [width] est la largeur EXTERNE de la barre
   /// (largeur de fenêtre, comme la lit le `LayoutBuilder` du rendu).
-  static double barHeight(LinerTokens tokens, double width) {
+  static double barHeight(AmTokens tokens, double width) {
     final wide = width >= _wideBreakpoint;
     return (wide ? math.max(_coverSide, _transportRowHeight) : _coverSide) +
         tokens.spaceSm * 2 +
@@ -130,7 +132,7 @@ class _MiniPlayerBar extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final tokens = context.linerTokens;
+    final tokens = context.amTokens;
     final notifier = ref.read(playerControllerProvider.notifier);
     final textTheme = Theme.of(context).textTheme;
 
@@ -160,8 +162,11 @@ class _MiniPlayerBar extends ConsumerWidget {
           tokens: tokens,
         );
 
+        // Barre flottante en liquid glass (AnyAnime) : coins généreux, verre
+        // clair, liseré lumineux — le contenu défile derrière.
         return GlassContainer(
           key: const Key('mini-player'),
+          shape: const LiquidRoundedSuperellipse(borderRadius: AppRadius.xl),
           margin: EdgeInsets.fromLTRB(
             tokens.spaceMd,
             0,
@@ -169,7 +174,11 @@ class _MiniPlayerBar extends ConsumerWidget {
             tokens.spaceSm,
           ),
           child: Material(
-            color: tokens.bgGlass,
+            type: MaterialType.transparency,
+            shape: const RoundedRectangleBorder(
+              borderRadius: AppRadius.brXl,
+              side: BorderSide(color: AppGlass.rim),
+            ),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
@@ -333,7 +342,7 @@ class _ProgressSlider extends StatefulWidget {
   /// Seek demandé au contrôleur (appui ou fin de glisser).
   final ValueChanged<Duration> onSeek;
 
-  final LinerTokens tokens;
+  final AmTokens tokens;
 
   @override
   State<_ProgressSlider> createState() => _ProgressSliderState();
@@ -526,7 +535,7 @@ class _TransportControls extends StatelessWidget {
   final VoidCallback onNext;
   final VoidCallback onRepeatToggle;
   final VoidCallback onShuffleToggle;
-  final LinerTokens tokens;
+  final AmTokens tokens;
 
   @override
   Widget build(BuildContext context) {
@@ -616,7 +625,7 @@ class _MuteButton extends StatelessWidget {
   /// Commande active (statut jouable) — sinon désactivé.
   final bool enabled;
   final VoidCallback onPressed;
-  final LinerTokens tokens;
+  final AmTokens tokens;
 
   @override
   Widget build(BuildContext context) {
@@ -647,7 +656,7 @@ class _PlayPauseButton extends StatelessWidget {
   final bool playing;
   final bool enabled;
   final VoidCallback onPressed;
-  final LinerTokens tokens;
+  final AmTokens tokens;
 
   @override
   Widget build(BuildContext context) {
@@ -656,14 +665,14 @@ class _PlayPauseButton extends StatelessWidget {
       container: true,
       button: true,
       label: playing ? 'Mettre en pause' : 'Lire',
-      child: LinerPressScale(
+      child: AmPressScale(
         tokens: tokens,
         enabled: enabled,
         child: IconButton(
           key: const Key('mini-player-play-toggle'),
           onPressed: enabled ? onPressed : null,
           iconSize: 28,
-          // Pastille `primary` Liner : fond clair, icône sombre — la
+          // Pastille `primary` AnyMusic : fond clair, icône sombre — la
           // commande de lecture n'est jamais peinte en accent (E-17).
           color: tokens.btnPrimaryText,
           style:

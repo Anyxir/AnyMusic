@@ -6,7 +6,7 @@
 // La déclaration `const IconData x = ControlIcons.y;` ci-dessous est elle-même
 // la preuve de contexte const : sans const, ce fichier ne compile plus.
 //
-// Familles (usage réel mesuré chez Liner, F-01/F-03/E-07) :
+// Familles (usage réel mesuré chez AnyMusic, F-01/F-03/E-07) :
 // - Solar Outline : transport (shuffle, repeat, repeatOne, previous, next)
 // - Solar Bold : volume (volumeOn, volumeOff)
 // - MingCute Fill : play/pause (poids visuel), dragHandle

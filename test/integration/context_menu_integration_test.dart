@@ -20,7 +20,7 @@ const Song kSong = Song(
 
 void main() {
   group('Intégration : showSongContextMenu → menu contextuel', () {
-    testWidgets('ouvre le menu avec 4 actions Liner', (t) async {
+    testWidgets('ouvre le menu avec 4 actions AnyMusic', (t) async {
       final actions = <String>[];
 
       await t.pumpWidget(app(

@@ -19,7 +19,8 @@ import 'package:anymusic/features/downloads/downloads_controller.dart';
 import 'package:anymusic/data/remote/lrclib_client.dart';
 import 'package:anymusic/features/player/lyrics_controller.dart';
 import 'package:anymusic/features/player/player_controller.dart';
-import 'package:anymusic/features/player/presentation/player_lyrics_panel.dart';
+import 'package:anymusic/features/player/presentation/lyrics_screen.dart';
+import 'package:anymusic/features/player/presentation/lyrics_view.dart';
 import 'package:anymusic/features/player/presentation/player_screen.dart';
 import 'package:anymusic/shared/widgets/song_cover.dart';
 import 'package:flutter/foundation.dart';
@@ -181,6 +182,7 @@ class _FakeLrclibClient extends LrclibClient {
   Future<Result<LrclibLyrics, Failure>> fetchLyrics({
     required String trackName,
     required String artistName,
+    int? durationSeconds,
   }) async => result;
 }
 
@@ -196,7 +198,8 @@ void main() {
         lyricsClient: _FakeLrclibClient(
           const Ok(
             LrclibLyrics(
-              syncedLyrics: '[00:00.15] Is this the real life?\n'
+              syncedLyrics:
+                  '[00:00.15] Is this the real life?\n'
                   '[00:07.13] Caught in a landslide',
             ),
           ),
@@ -212,8 +215,11 @@ void main() {
     await t.pump();
     await t.pump(const Duration(milliseconds: 300));
 
-    expect(find.byType(PlayerLyricsPanel), findsOneWidget);
-    expect(find.text('Is this the real life?'), findsOneWidget);
+    // Écran plein écran des paroles : chaque ligne est annoncée en entier
+    // (les mots sont rendus un à un pour le remplissage).
+    expect(find.byType(LyricsScreen), findsOneWidget);
+    expect(find.byType(LyricsView), findsOneWidget);
+    expect(find.bySemanticsLabel('Is this the real life?'), findsOneWidget);
     expect(t.takeException(), isNull);
   });
 
@@ -237,11 +243,8 @@ void main() {
     await t.pump();
     await t.pump(const Duration(milliseconds: 300));
 
-    expect(find.byType(PlayerLyricsPanel), findsNothing);
-    expect(
-      find.text('Paroles indisponibles pour ce morceau'),
-      findsOneWidget,
-    );
+    expect(find.byType(LyricsView), findsNothing);
+    expect(find.text('Paroles indisponibles pour ce morceau'), findsOneWidget);
     expect(t.takeException(), isNull);
   });
 
@@ -818,13 +821,13 @@ void main() {
 
   // ===========================================================================
   // Animations des boutons (retour 2026-11-18) : les boutons du lecteur
-  // portent la compression au press Liner (`.96`, rapport §6.1
+  // portent la compression au press AnyMusic (`.96`, rapport §6.1
   // `active:scale-0.96`) comme le rail et les contrôles de fenêtre — au
   // repos l'échelle vaut 1, pendant l'appui la cible descend à 0.96, et
   // `disableAnimations` ramène la durée à zéro.
   // ===========================================================================
 
-  uiTest('boutons du lecteur : compression au press style Liner', (t) async {
+  uiTest('boutons du lecteur : compression au press style AnyMusic', (t) async {
     final f = _fakes();
     await t.pumpWidget(_harness(f.engine, f.resolver));
     await _startPlaying(t);
@@ -850,12 +853,20 @@ void main() {
 
     // Appui maintenu : la cible de l'animation passe à 0.96.
     final previous = find.byKey(const Key('player-previous'));
+    // Typographie Outfit (refonte noir et or) : à 800×600 le transport passe
+    // sous le pli — on le fait défiler à l'écran avant l'appui.
+    await t.ensureVisible(previous);
+    await t.pumpAndSettle();
     final gesture = await t.startGesture(t.getCenter(previous));
     await t.pump();
     final pressed = t.widget<AnimatedScale>(
       find.descendant(of: previous, matching: find.byType(AnimatedScale)),
     );
-    expect(pressed.scale, closeTo(0.96, 0.001), reason: 'compression pendant l’appui');
+    expect(
+      pressed.scale,
+      closeTo(0.96, 0.001),
+      reason: 'compression pendant l’appui',
+    );
 
     await gesture.up();
     await t.pumpAndSettle();
@@ -874,7 +885,9 @@ void main() {
           playbackEngineProvider.overrideWithValue(f.engine),
           streamResolverProvider.overrideWithValue(f.resolver),
           ...buildPlaylistOverrides(database: database),
-          downloadsRepositoryProvider.overrideWithValue(FakeDownloadRepository()),
+          downloadsRepositoryProvider.overrideWithValue(
+            FakeDownloadRepository(),
+          ),
         ],
         child: app(
           const MediaQuery(

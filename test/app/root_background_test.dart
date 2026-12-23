@@ -1,6 +1,6 @@
-// Tests du montage racine du fond LinerPageBackground (design refonte 2026-11-16) :
-// _RootLinerBackground monté dans le builder de MaterialApp.router, et
-// background: des GlassScaffold opaques remplacé par LinerPageBackground.
+// Tests du montage racine du fond AmPageBackground (design refonte 2026-11-16) :
+// _RootAmBackground monté dans le builder de MaterialApp.router, et
+// background: des GlassScaffold opaques remplacé par AmPageBackground.
 //
 // Chaque test demonte l'arbre en fin de parcours : le watch Drift de la
 // playlist racine planifie un timer de fermeture au démontage, qui doit
@@ -8,7 +8,7 @@
 import 'package:anymusic/features/artist/presentation/artist_screen.dart';
 import 'package:anymusic/features/playlists/presentation/playlist_detail_screen.dart';
 import 'package:anymusic/features/player/presentation/player_screen.dart';
-import 'package:anymusic/shared/widgets/liner_page_background.dart';
+import 'package:anymusic/shared/widgets/am_page_background.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
@@ -34,14 +34,14 @@ void bgTest(String description, Future<void> Function(WidgetTester t) body) {
 }
 
 void main() {
-  group('Montage racine du fond LinerPageBackground', () {
-    bgTest("appAt('/playlists') : LinerPageBackground monte a la racine", (
+  group('Montage racine du fond AmPageBackground', () {
+    bgTest("appAt('/playlists') : AmPageBackground monte a la racine", (
       tester,
     ) async {
       await tester.pumpWidget(appAt('/playlists'));
       await tester.pumpAndSettle();
       // Le fond racine + celui du GlassScaffold = 2 instances
-      expect(find.byType(LinerPageBackground), findsWidgets);
+      expect(find.byType(AmPageBackground), findsWidgets);
     });
 
     bgTest("appAt('/settings') : fond neutre monte", (
@@ -49,12 +49,12 @@ void main() {
     ) async {
       await tester.pumpWidget(appAt('/settings'));
       await tester.pumpAndSettle();
-      expect(find.byType(LinerPageBackground), findsWidgets);
+      expect(find.byType(AmPageBackground), findsWidgets);
     });
   });
 
-  group('GlassScaffold background remplacé par LinerPageBackground', () {
-    bgTest("detail de playlist : background du GlassScaffold = LinerPageBackground", (
+  group('GlassScaffold background remplacé par AmPageBackground', () {
+    bgTest("detail de playlist : background du GlassScaffold = AmPageBackground", (
       tester,
     ) async {
       await tester.pumpWidget(appAt('/playlist/test-id'));
@@ -65,10 +65,10 @@ void main() {
       );
       expect(glassScaffoldFinder, findsOneWidget);
       final glassScaffold = tester.widget<GlassScaffold>(glassScaffoldFinder);
-      expect(glassScaffold.background, isA<LinerPageBackground>());
+      expect(glassScaffold.background, isA<AmPageBackground>());
     });
 
-    bgTest("ecran lecteur : background du GlassScaffold = LinerPageBackground (neutre)", (
+    bgTest("ecran lecteur : background du GlassScaffold = AmPageBackground (neutre)", (
       tester,
     ) async {
       await tester.pumpWidget(appAt('/player'));
@@ -79,10 +79,10 @@ void main() {
       );
       expect(glassScaffoldFinder, findsOneWidget);
       final glassScaffold = tester.widget<GlassScaffold>(glassScaffoldFinder);
-      expect(glassScaffold.background, isA<LinerPageBackground>());
+      expect(glassScaffold.background, isA<AmPageBackground>());
     });
 
-    bgTest("fiche artiste : background du GlassScaffold = LinerPageBackground", (
+    bgTest("fiche artiste : background du GlassScaffold = AmPageBackground", (
       tester,
     ) async {
       await tester.pumpWidget(appAt('/artist/test-id'));
@@ -93,7 +93,7 @@ void main() {
       );
       expect(glassScaffoldFinder, findsOneWidget);
       final glassScaffold = tester.widget<GlassScaffold>(glassScaffoldFinder);
-      expect(glassScaffold.background, isA<LinerPageBackground>());
+      expect(glassScaffold.background, isA<AmPageBackground>());
     });
   });
 }

@@ -137,7 +137,7 @@ class AnymusicTokens extends ThemeExtension<AnymusicTokens> {
   /// Espacement de page / respiration externe.
   final double spaceXl;
 
-  /// 40 px logiques — vignette d'une rangée dense (rangée Liner E-16).
+  /// 40 px logiques — vignette d'une rangée dense (rangée AnyMusic E-16).
   final double size40;
 
   /// 44 px logiques — cible interactive minimale (spec §10 : cibles ≥ 44 px).
