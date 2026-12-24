@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Splash de lancement AnyMusic (tâche 2, plan refonte Liquid Glass) :
-     fond de marque #101114, logo centré sur bitmap 288px (@drawable/launch_logo,
+     fond de marque #101114, logo centré sur bitmap 512px (@drawable/launch_logo,
      généré par tool/generate_app_icons.ps1); retiré au premier frame Flutter. -->
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
     <item android:drawable="@color/splash_background" />

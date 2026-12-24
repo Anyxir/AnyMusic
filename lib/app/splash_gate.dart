@@ -108,8 +108,7 @@ class _SplashGateState extends State<SplashGate> {
   /// La surface de splash reprend l'identité unique d'AnyMusic : le même
   /// [AmbientBackdrop], le logo seul en [AppLogo.sizeSplash] (refonte noir et or).
   Widget _buildSplash(BuildContext context) {
-    // Écran de lancement AnyAnime : le fond d'ambiance et le logo seul —
-    // le logo porte déjà le nom, il n'est jamais réécrit à côté.
+    // Écran de lancement AnyAnime : le fond d'ambiance et le logo seul.
     return const AmbientBackdrop(
       child: Center(child: AppLogo(size: AppLogo.sizeSplash)),
     );

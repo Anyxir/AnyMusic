@@ -16,7 +16,7 @@ Search, play and keep music in one clean interface: playlists, liked songs and a
 
 ## Brand Commitments
 
-- Name: **AnyMusic**. The logo (`assets/images/logo.png`, black and gold) already contains the name: never write it next to the logo.
+- Name: **AnyMusic**. The logo (`assets/images/logo.png`, black and gold) is a gold ribbon "A" with a sound wave as its crossbar, on a transparent background. It does not contain the name.
 - Identity: the same as **AnyAnime** — premium, dark, **black & gold**, liquid glass, font **Outfit**. Both apps must feel like the same family.
 - To avoid: loud colors, gaming RGB, excessive glassmorphism, generic Flutter UI.
 

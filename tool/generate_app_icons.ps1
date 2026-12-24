@@ -9,9 +9,10 @@
 #     ic_launcher.png                48/72/96/144/192  (logo SANS fond,
 #     coins transparents : l'icone mobile n'a aucun fond opaque) ;
 #   - foreground d'icone adaptative  mipmap-*/ic_launcher_foreground.png
-#     108/162/216/324/432          (logo redimensionne a 66% du canvas,
-#     centre, fond TRANSPARENT -- zone de sureillance iconographique OK) ;
-#   - lancement Android drawable-nodpi/launch_logo.png 288 (transparent) ;
+#     108/162/216/324/432          (logo redimensionne a 55% du canvas,
+#     centre, fond TRANSPARENT -- le A tient entier sous un masque rond) ;
+#   - lancement Android drawable-nodpi/launch_logo.png 512 (transparent, logo a
+#     55% : le splash Android 12+ masque aussi en rond) ;
 #   - Windows windows/runner/resources/app_icon.ico : ICO multi-tailles
 #     16/24/32/48/64/128/256, chaque image etant un PNG encapsule (entete
 #     6 octets + repertoire de 16 octets par entree, planes 1, bitCount 32).
@@ -86,12 +87,12 @@ function New-LogoBitmap {
     return $bitmap
 }
 
-# Variante foreground adaptative : logo a 66% du canvas, centre, transparent.
+# Variante foreground adaptative : logo a 55% du canvas, centre, transparent.
 function New-ForegroundBitmap {
     param(
         [System.Drawing.Image] $source,
         [int] $edge,
-        [double] $innerRatio = 0.66
+        [double] $innerRatio = 0.55
     )
     $bitmap = New-Object System.Drawing.Bitmap($edge, $edge)
     $graphics = [System.Drawing.Graphics]::FromImage($bitmap)
@@ -229,9 +230,9 @@ foreach ($dpi in @('mdpi', 'hdpi', 'xhdpi', 'xxhdpi', 'xxxhdpi')) {
 }
 
 $launchLogo = Join-Path $resRoot 'drawable-nodpi\launch_logo.png'
-$bitmap = New-LogoBitmap -source $source -edge 288
+$bitmap = New-ForegroundBitmap -source $source -edge 512
 try { Save-Png -bitmap $bitmap -path $launchLogo } finally { $bitmap.Dispose() }
-$written += , @{ Path = $launchLogo; Expected = 288 }
+$written += , @{ Path = $launchLogo; Expected = 512 }
 
 $icoPath = Join-Path $windowsDir 'app_icon.ico'
 Write-Ico -source $source -path $icoPath
