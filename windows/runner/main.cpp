@@ -26,6 +26,10 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
   // correctement l'interface — le moteur garde donc Skia sur Windows.
   project.set_impeller_switch(flutter::ImpellerSwitch::Disabled);
 
+  // Rendu sur la carte graphique dédiée quand la machine en a plusieurs.
+  project.set_gpu_preference(
+      flutter::GpuPreference::HighPerformancePreference);
+
   std::vector<std::string> command_line_arguments =
       GetCommandLineArguments();
 

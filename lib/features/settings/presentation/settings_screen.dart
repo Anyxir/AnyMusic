@@ -24,6 +24,7 @@ import 'package:anymusic/app/shell/desktop/am_desktop_mode.dart';
 import 'package:anymusic/core/theme/am_tokens.dart';
 import 'package:anymusic/features/downloads/download_preferences.dart';
 import 'package:anymusic/features/downloads/presentation/download_messages.dart';
+import 'package:anymusic/features/settings/presentation/lucid_appearance_panel.dart';
 import 'package:anymusic/shared/widgets/app_logo.dart';
 import 'package:anymusic/shared/widgets/glass_surface.dart';
 import 'package:anymusic/shared/widgets/state_view.dart';
@@ -101,6 +102,12 @@ class _AmSettingsBodyState extends ConsumerState<_AmSettingsBody> {
       description:
           'Vos fichiers hors-ligne restent dans l’app : lecture sans réseau.',
       panel: _DownloadsPanel(),
+    ),
+    (
+      title: 'Apparence',
+      description:
+          'Fond animé, couleurs et panneaux, d’après le thème Lucid.',
+      panel: LucidAppearancePanel(),
     ),
     (
       title: 'Activation',

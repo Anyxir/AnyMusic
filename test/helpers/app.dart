@@ -264,6 +264,23 @@ Widget appAtWithOverrides(String initialLocation, List<Override> overrides) =>
 /// Fausse couture de fenêtre : journalise les appels, ne touche jamais la
 /// fenêtre native (aucun plugin invoqué).
 class FakeWindowOps implements WindowOps {
+  int fullscreenCalls = 0;
+  bool _isFullscreen = false;
+  final StreamController<bool> _fullscreen = StreamController<bool>.broadcast();
+
+  @override
+  bool get fullscreen => _isFullscreen;
+
+  @override
+  Stream<bool> get fullscreenChanged => _fullscreen.stream;
+
+  @override
+  Future<void> setFullscreen(bool value) async {
+    fullscreenCalls++;
+    _isFullscreen = value;
+    _fullscreen.add(value);
+  }
+
   int minimizeCalls = 0;
   int maximizeCalls = 0;
   int closeCalls = 0;

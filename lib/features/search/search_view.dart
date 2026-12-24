@@ -28,6 +28,7 @@ library;
 
 import 'dart:async';
 
+import 'package:anymusic/shared/widgets/am_motion.dart';
 import 'package:anymusic/core/errors/failures.dart';
 import 'package:anymusic/core/theme/app_tokens.dart';
 import 'package:anymusic/domain/models/song.dart';
@@ -118,9 +119,13 @@ class SearchView extends ConsumerWidget {
     return ListView.separated(
       itemCount: songs.length,
       separatorBuilder: (context, index) => Divider(height: tokens.spaceXs),
-      itemBuilder: (context, index) => _SearchResultRow(
-        song: songs[index],
-        onPlay: () => _playSong(context, ref, songs[index]),
+      itemBuilder: (context, index) => AmEntrance(
+        index: index,
+        id: 'search-${songs[index].id}',
+        child: _SearchResultRow(
+          song: songs[index],
+          onPlay: () => _playSong(context, ref, songs[index]),
+        ),
       ),
     );
   }

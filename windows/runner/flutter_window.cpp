@@ -181,7 +181,8 @@ bool FlutterWindow::OnCreate() {
   // le drag + snap Windows 11. NE touche pas à WM_NCCALCSIZE ni
   // WM_ERASEBKGND (causait des bandes sombres — bug T14/T15).
   child_hwnd_ = flutter_controller_->view()->GetNativeWindow();
-  ::SetWindowSubclass(child_hwnd_, &FlutterWindow::ChildSubclassProc, 1, 0);
+  ::SetWindowSubclass(child_hwnd_, &FlutterWindow::ChildSubclassProc, 1,
+                      reinterpret_cast<DWORD_PTR>(this));
 
   // Canal « anymusic/window » : expose getWorkArea à Dart. La zone de
   // travail = écran moins barre des tâches — sans elle, agrandir
@@ -240,6 +241,10 @@ bool FlutterWindow::OnCreate() {
           result->Success();
         } else if (call.method_name() == "clearTaskbarNowPlaying") {
           ClearThumbNowPlaying();
+          result->Success();
+        } else if (call.method_name() == "setFullscreen") {
+          const auto* value = std::get_if<bool>(call.arguments());
+          SetFullscreen(value != nullptr && *value);
           result->Success();
         } else {
           result->NotImplemented();
@@ -415,6 +420,41 @@ void FlutterWindow::ClearThumbNowPlaying() {
   UpdateThumbPlayPause(false);
 }
 
+// Entre en plein écran sur l'écran qui porte la fenêtre, ou rend le style et
+// le placement d'origine (méthode documentée par Microsoft : style sans
+// cadre, puis fenêtre aux dimensions exactes du moniteur).
+void FlutterWindow::SetFullscreen(bool fullscreen) {
+  HWND hwnd = GetHandle();
+  if (!hwnd || fullscreen == fullscreen_) return;
+  if (fullscreen) {
+    MONITORINFO info = {};
+    info.cbSize = sizeof(info);
+    placement_before_fullscreen_.length = sizeof(WINDOWPLACEMENT);
+    if (!::GetWindowPlacement(hwnd, &placement_before_fullscreen_) ||
+        !::GetMonitorInfo(::MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST),
+                          &info)) {
+      return;
+    }
+    style_before_fullscreen_ = ::GetWindowLongPtr(hwnd, GWL_STYLE);
+    fullscreen_ = true;
+    ::SetWindowLongPtr(
+        hwnd, GWL_STYLE,
+        style_before_fullscreen_ & ~(WS_THICKFRAME | WS_MAXIMIZE));
+    const RECT& area = info.rcMonitor;
+    ::SetWindowPos(hwnd, HWND_TOP, area.left, area.top, area.right - area.left,
+                   area.bottom - area.top,
+                   SWP_NOOWNERZORDER | SWP_FRAMECHANGED);
+  } else {
+    fullscreen_ = false;
+    ::SetWindowLongPtr(hwnd, GWL_STYLE,
+                       style_before_fullscreen_ & ~WS_MAXIMIZE);
+    ::SetWindowPlacement(hwnd, &placement_before_fullscreen_);
+    ::SetWindowPos(hwnd, nullptr, 0, 0, 0, 0,
+                   SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOOWNERZORDER |
+                       SWP_FRAMECHANGED);
+  }
+}
+
 // Sous-classe minimale de la fenetre enfant Flutter : intercepte UNIQUEMENT
 // WM_NCHITTEST pour declarer "pas moi" (HTTRANSPARENT) sur les zones qui
 // appartiennent a la fenetre PARENTE — le hit-test retombe alors sur le
@@ -433,7 +473,9 @@ LRESULT CALLBACK FlutterWindow::ChildSubclassProc(HWND window, UINT message,
                                                     LPARAM lparam,
                                                     UINT_PTR subclass_id,
                                                     DWORD_PTR ref_data) {
-  if (message == WM_NCHITTEST) {
+  const auto* self = reinterpret_cast<const FlutterWindow*>(ref_data);
+  // Plein écran : ni titre ni bouton natif, tout revient à Flutter.
+  if (message == WM_NCHITTEST && !(self && self->fullscreen_)) {
     POINT pt = {GET_X_LPARAM(lparam), GET_Y_LPARAM(lparam)};
     ::ScreenToClient(window, &pt);
     RECT rc;
@@ -521,7 +563,7 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
   // - ailleurs : on laisse la chaine habituelle (HandleTopLevelWindowProc
   //   puis DefWindowProc) — HTCLIENT pour le contenu Flutter et bordures
   //   8px -> resize natif 4 bords / 4 coins, inchange.
-  if (message == WM_NCHITTEST) {
+  if (message == WM_NCHITTEST && !fullscreen_) {
     POINT pt = {GET_X_LPARAM(lparam), GET_Y_LPARAM(lparam)};
     ::ScreenToClient(hwnd, &pt);
     RECT rc;
@@ -633,7 +675,7 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
   // redimensionnement nativement — aucun subclass nécessaire. La barre
   // de titre native est supprimée (WS_CAPTION retiré à la création).
   if (message == WM_NCCALCSIZE) {
-    if (wparam == TRUE) {
+    if (wparam == TRUE && !fullscreen_) {
       auto* params = reinterpret_cast<NCCALCSIZE_PARAMS*>(lparam);
       // SM_CXFRAME + SM_CXPADDEDBORDER = largeur totale de la bordure
       // de redimensionnement (8px sur Windows 10/11).
@@ -656,6 +698,9 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
   // Peint la bordure non-cliente (8px réservés par WM_NCCALCSIZE) en
   // sombre. Sans cela, Windows peint en blanc par défaut → bordure
   // blanche + artefacts après redimensionnement (retour 2026-10-26).
+  if (message == WM_NCPAINT && fullscreen_) {
+    return 0;
+  }
   if (message == WM_NCPAINT) {
     HDC hdc = ::GetWindowDC(hwnd);
     if (hdc) {

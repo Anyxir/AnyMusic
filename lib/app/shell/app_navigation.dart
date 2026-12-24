@@ -18,6 +18,7 @@ import 'package:anymusic/core/theme/design_tokens.dart';
 import 'package:anymusic/core/theme/glass.dart';
 import 'package:anymusic/core/theme/typography.dart';
 import 'package:anymusic/shared/icons/app_icon.dart';
+import 'package:anymusic/shared/widgets/am_motion.dart';
 import 'package:anymusic/shared/widgets/app_logo.dart';
 import 'package:anymusic/shared/widgets/pressable.dart';
 import 'package:flutter/material.dart';
@@ -121,7 +122,7 @@ class AnymusicSideRail extends StatelessWidget {
         child: SizedBox(
           width: widthFor(extended: extended) - AppSpacing.sm,
           child: GlassPanel(
-            borderRadius: AppRadius.brXl,
+            borderRadius: AppRadius.brLg,
             child: LayoutBuilder(
               builder: (context, c) {
                 final short = c.maxHeight < 560;
@@ -269,6 +270,7 @@ class _RailItem extends StatelessWidget {
           );
           final iconWidget = AnimatedSwitcher(
             duration: d,
+            transitionBuilder: amFade,
             child: AppIcon(
               selected ? activeIcon : icon,
               key: ValueKey(selected),

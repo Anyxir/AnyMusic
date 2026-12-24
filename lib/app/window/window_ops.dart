@@ -9,6 +9,7 @@ library;
 
 import 'dart:async';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:window_manager/window_manager.dart';
 
@@ -25,6 +26,9 @@ abstract interface class WindowOps {
   /// Bascule agrandir ↔ restaurer.
   Future<void> toggleMaximize();
 
+  /// Entre en plein écran (barre des tâches couverte) ou en sort.
+  Future<void> setFullscreen(bool value);
+
   /// Ferme la fenêtre (et l'application avec).
   Future<void> close();
 
@@ -37,6 +41,10 @@ abstract interface class WindowOps {
 
   /// État agrandi diffusé (agrandi puis restauré, venu du système).
   Stream<bool> get maximizedChanged;
+
+  /// État plein écran, lu de façon synchrone, et ses changements.
+  bool get fullscreen;
+  Stream<bool> get fullscreenChanged;
 }
 
 /// Implémentation réelle déléguée à `window_manager`, montée **uniquement**
@@ -56,6 +64,27 @@ final class WindowManagerOps with WindowListener implements WindowOps {
       StreamController<bool>.broadcast();
 
   bool _maximized = false;
+
+  static const _channel = MethodChannel('anymusic/window');
+  final StreamController<bool> _fullscreenChanged =
+      StreamController<bool>.broadcast();
+  bool _fullscreen = false;
+
+  @override
+  bool get fullscreen => _fullscreen;
+
+  @override
+  Stream<bool> get fullscreenChanged => _fullscreenChanged.stream;
+
+  /// Géré par notre fenêtre native, pas par le plugin : celui-ci suppose une
+  /// barre de titre et laisserait la marge de redimensionnement visible.
+  @override
+  Future<void> setFullscreen(bool value) async {
+    if (value == _fullscreen) return;
+    await _channel.invokeMethod<void>('setFullscreen', value);
+    _fullscreen = value;
+    _fullscreenChanged.add(value);
+  }
 
   @override
   bool get maximized => _maximized;

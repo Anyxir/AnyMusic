@@ -1,6 +1,7 @@
 import 'package:anymusic/core/theme/app_tokens.dart';
 import 'package:anymusic/core/theme/design_tokens.dart';
 import 'package:anymusic/core/theme/typography.dart';
+import 'package:anymusic/shared/widgets/am_motion.dart';
 import 'package:flutter/material.dart';
 
 /// États transitoires partagés par tous les écrans : chargement, vide, erreur.
@@ -90,7 +91,11 @@ class StateView extends StatelessWidget {
     return Center(
       child: Padding(
         padding: EdgeInsets.all(tokens.spaceLg),
-        child: AnimatedSwitcher(duration: motion, child: _body(context)),
+        child: AnimatedSwitcher(
+          duration: motion,
+          transitionBuilder: amFade,
+          child: _body(context),
+        ),
       ),
     );
   }

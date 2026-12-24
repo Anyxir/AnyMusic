@@ -1,53 +1,59 @@
-/// Fond de page d'AnyMusic — refonte noir et or 2026-12.
+/// Fond de page d'AnyMusic : le fond vivant « Lucid » ([LucidBackdrop]).
 ///
-/// Toujours le fond d'ambiance d'AnyAnime ([AmbientBackdrop] : noir d'encre
-/// éclairé de halos dorés très doux, ancré sur l'écran). Quand la route
-/// affiche une pochette ([coverUrl]), sa teinte dominante ajoute un halo
-/// discret en haut de page — la couleur de l'album, jamais une bande vive.
+/// Il est monté une fois à la racine de l'app, derrière toutes les routes :
+/// le mouvement ne s'interrompt donc pas en changeant de page. Les écrans de
+/// haut niveau hors bureau montent leur propre instance.
 library;
 
-import 'package:anymusic/core/backdrop/cover_palette.dart';
-import 'package:anymusic/core/theme/design_tokens.dart';
-import 'package:anymusic/core/theme/glass.dart';
+import 'package:anymusic/app/shell/desktop/am_desktop_mode.dart';
+import 'package:anymusic/core/theme/lucid_appearance.dart';
+import 'package:anymusic/shared/widgets/lucid_backdrop.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 class AmPageBackground extends ConsumerWidget {
-  const AmPageBackground({super.key, this.coverUrl});
+  const AmPageBackground({
+    super.key,
+    this.coverUrl,
+    this.ambientUrl,
+    this.root = false,
+  });
 
-  /// Pochette de la route courante (`null` : ambiance seule).
+  /// Pochette de la route courante.
   final String? coverUrl;
+
+  /// Pochette du morceau en cours.
+  final String? ambientUrl;
+
+  /// Instance montée à la racine. En bureau, elle seule peint : celles des
+  /// écrans restent transparentes pour laisser voir le même fond en
+  /// mouvement d'une page à l'autre.
+  final bool root;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final url = coverUrl;
-    final Color? tint = url == null || url.isEmpty
-        ? null
-        : ref.watch(coverColorProvider(url)).value;
-
+    if (!root && ref.watch(amDesktopModeProvider)) {
+      return const SizedBox.expand();
+    }
+    final look = LucidAppearanceScope.of(context);
+    final page = _nonEmpty(coverUrl);
+    final track = _nonEmpty(ambientUrl);
+    final url = switch (look.imageSource) {
+      LucidImageSource.track => track ?? page,
+      LucidImageSource.page => page ?? track,
+    };
     return IgnorePointer(
       child: ExcludeSemantics(
-        child: AmbientBackdrop(
-          child: AnimatedOpacity(
-            opacity: tint == null ? 0 : 1,
-            duration: AppMotion.of(context, AppMotion.slow),
-            curve: AppMotion.enter,
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: RadialGradient(
-                  center: const Alignment(0, -1.1),
-                  radius: 1.25,
-                  colors: [
-                    (tint ?? AppPalette.gold).withValues(alpha: 0.30),
-                    (tint ?? AppPalette.gold).withValues(alpha: 0),
-                  ],
-                ),
-              ),
-              child: const SizedBox.expand(),
-            ),
-          ),
+        child: LucidBackdrop(
+          image: url == null
+              ? null
+              : ResizeImage(NetworkImage(url), width: 256),
+          appearance: look,
+          animate: ref.watch(ambientMotionProvider),
         ),
       ),
     );
   }
+
+  static String? _nonEmpty(String? s) => s == null || s.isEmpty ? null : s;
 }

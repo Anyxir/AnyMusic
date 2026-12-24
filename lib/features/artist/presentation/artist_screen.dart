@@ -27,6 +27,7 @@ library;
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:anymusic/shared/widgets/am_motion.dart';
 import 'package:anymusic/core/theme/typography.dart';
 import 'package:anymusic/core/errors/failures.dart';
 import 'package:anymusic/core/theme/am_tokens.dart';
@@ -34,6 +35,7 @@ import 'package:anymusic/domain/models/song.dart';
 import 'package:anymusic/features/artist/artist_controller.dart';
 import 'package:anymusic/features/artist/liked_artists_controller.dart';
 import 'package:anymusic/domain/repositories/liked_artists_repository.dart';
+import 'package:anymusic/features/artist/presentation/lucid_artist_view.dart';
 import 'package:anymusic/features/downloads/downloads_controller.dart';
 import 'package:anymusic/features/player/player_controller.dart';
 import 'package:anymusic/features/player/presentation/mini_player.dart';
@@ -45,6 +47,8 @@ import 'package:anymusic/app/am_background_source.dart';
 import 'package:anymusic/shared/widgets/app_logo.dart';
 import 'package:anymusic/shared/widgets/am_page_background.dart';
 import 'package:anymusic/shared/widgets/am_press_scale.dart';
+import 'package:anymusic/shared/widgets/lucid_cards.dart';
+import 'package:anymusic/shared/widgets/lucid_scope.dart';
 import 'package:anymusic/shared/widgets/song_row_menu.dart';
 import 'package:anymusic/shared/widgets/song_tile.dart';
 import 'package:anymusic/shared/widgets/state_view.dart';
@@ -75,6 +79,15 @@ class ArtistScreen extends ConsumerWidget {
     // Présence du mini-lecteur : suivi de l'état lecture (spec mini-lecteur
     // 2026-10-25 — partout sauf /player ; sans morceau, pas de barre).
     final hasMini = ref.watch(playerControllerProvider).song != null;
+
+    // Bureau : la coquille porte déjà fond, retour et lecteur.
+    if (LucidShellScope.isActive(context)) {
+      return Material(
+        key: const Key('artist-screen'),
+        type: MaterialType.transparency,
+        child: _Body(artistId: artistId, state: detail),
+      );
+    }
 
     // Écran de HAUT niveau : il porte son propre chrome en verre (refonte
     // T6, spec §3). `Material(transparency)` : ancêtre d'encrage des
@@ -233,6 +246,17 @@ class _Body extends ConsumerWidget {
     final isLiked = ref
         .watch(likedArtistsControllerProvider)
         .any((a) => a.id == detail.id);
+
+    if (LucidShellScope.isActive(context)) {
+      return LucidArtistView(
+        detail: detail,
+        avatar: _ArtistAvatar(
+          imageUrl: detail.imageUrl,
+          size: LucidPageBanner.artworkSide,
+        ),
+        notices: [if (queue != null) _QueueIndicator(queue: queue)],
+      );
+    }
 
     return CustomScrollView(
       slivers: [
@@ -421,17 +445,25 @@ class _Body extends ConsumerWidget {
                   ],
                 ),
                 for (var index = 0; index < 5; index++)
-                  _ArtistSongTile(
-                    song: songs[index],
-                    position: index,
-                    songs: songs,
+                  AmEntrance(
+                    index: index,
+                    id: 'artist-top-${songs[index].id}',
+                    child: _ArtistSongTile(
+                      song: songs[index],
+                      position: index,
+                      songs: songs,
+                    ),
                   ),
               ] else ...[
                 for (var index = 0; index < songs.length; index++)
-                  _ArtistSongTile(
-                    song: songs[index],
-                    position: index,
-                    songs: songs,
+                  AmEntrance(
+                    index: index,
+                    id: 'artist-all-${songs[index].id}',
+                    child: _ArtistSongTile(
+                      song: songs[index],
+                      position: index,
+                      songs: songs,
+                    ),
                   ),
               ],
             ],

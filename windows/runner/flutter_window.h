@@ -53,6 +53,14 @@ class FlutterWindow : public Win32Window {
   // comme le bouton natif). Remis à false à chaque capture perdue.
   bool max_button_pressed_ = false;
 
+  // Plein écran : la fenêtre couvre l'écran entier, sans bordure de
+  // redimensionnement ni zone de titre. Style et placement d'origine sont
+  // rendus à la sortie (fenêtre agrandie comprise).
+  bool fullscreen_ = false;
+  LONG_PTR style_before_fullscreen_ = 0;
+  WINDOWPLACEMENT placement_before_fullscreen_ = {sizeof(WINDOWPLACEMENT)};
+  void SetFullscreen(bool fullscreen);
+
   static LRESULT CALLBACK ChildSubclassProc(HWND window, UINT message,
                                              WPARAM wparam, LPARAM lparam,
                                              UINT_PTR subclass_id,

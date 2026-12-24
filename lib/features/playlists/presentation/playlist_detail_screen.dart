@@ -35,6 +35,7 @@ library;
 
 import 'dart:async';
 
+import 'package:anymusic/shared/widgets/am_motion.dart';
 import 'package:anymusic/core/theme/typography.dart';
 import 'package:anymusic/core/errors/failures.dart';
 import 'package:anymusic/core/errors/result.dart';
@@ -47,6 +48,7 @@ import 'package:anymusic/features/playlists/playlists_controller.dart';
 import 'package:anymusic/features/playlists/presentation/add_to_playlist_sheet.dart';
 import 'package:anymusic/features/playlists/presentation/playlists_screen.dart'
     show PlaylistCover;
+import 'package:anymusic/features/playlists/presentation/lucid_playlist_view.dart';
 import 'package:anymusic/features/playlists/presentation/playlist_delete_confirm.dart';
 import 'package:anymusic/features/playlists/presentation/playlist_failure_banner.dart';
 import 'package:anymusic/features/playlists/presentation/playlist_messages.dart';
@@ -56,6 +58,8 @@ import 'package:anymusic/shared/icons/app_icon.dart';
 import 'package:anymusic/shared/icons/control_icons.dart';
 import 'package:anymusic/shared/widgets/am_page_background.dart';
 import 'package:anymusic/shared/widgets/am_press_scale.dart';
+import 'package:anymusic/shared/widgets/lucid_cards.dart';
+import 'package:anymusic/shared/widgets/lucid_scope.dart';
 import 'package:anymusic/shared/widgets/song_metadata_line.dart';
 import 'package:anymusic/shared/widgets/song_row_menu.dart';
 import 'package:anymusic/shared/widgets/song_tile.dart';
@@ -91,7 +95,14 @@ String _headerMeta(List<Song> songs) {
 
 /// Nom de playlist éditable au double-clic : Entrée valide, Échap annule.
 class _EditablePlaylistName extends StatefulWidget {
-  const _EditablePlaylistName({required this.playlist, required this.onRename});
+  const _EditablePlaylistName({
+    required this.playlist,
+    required this.onRename,
+    this.style,
+  });
+
+  /// Style du nom ; `null` → titre du thème.
+  final TextStyle? style;
 
   final Playlist playlist;
   final Future<void> Function(String name) onRename;
@@ -134,6 +145,11 @@ class _EditablePlaylistNameState extends State<_EditablePlaylistName> {
 
   @override
   Widget build(BuildContext context) {
+    final style =
+        widget.style ??
+        Theme.of(
+          context,
+        ).textTheme.titleLarge?.copyWith(color: context.amTokens.textPrimary);
     if (!_editing) {
       return GestureDetector(
         onDoubleTap: () => setState(() => _editing = true),
@@ -141,8 +157,8 @@ class _EditablePlaylistNameState extends State<_EditablePlaylistName> {
           widget.playlist.name,
           key: const Key('playlist-detail-name'),
           maxLines: 2,
-          style: Theme.of(context).textTheme.titleLarge
-              ?.copyWith(color: context.amTokens.textPrimary),
+          overflow: TextOverflow.ellipsis,
+          style: style,
         ),
       );
     }
@@ -166,8 +182,7 @@ class _EditablePlaylistNameState extends State<_EditablePlaylistName> {
         controller: _controller,
         autofocus: true,
         focusNode: _focusNode,
-        style: Theme.of(context).textTheme.titleLarge
-            ?.copyWith(color: context.amTokens.textPrimary),
+        style: style,
         maxLines: 2,
         decoration: const InputDecoration(
           isDense: true,
@@ -195,6 +210,15 @@ class PlaylistDetailScreen extends ConsumerWidget {
     // 2026-10-25 — partout sauf /player ; sans morceau, pas de barre).
     final hasMini = ref.watch(playerControllerProvider).song != null;
     final playlist = state.byId(playlistId);
+
+    // Bureau : la coquille porte déjà fond, retour et lecteur.
+    if (LucidShellScope.isActive(context)) {
+      return Material(
+        key: const Key('playlist-detail-screen'),
+        type: MaterialType.transparency,
+        child: _body(context, ref),
+      );
+    }
 
     // Écran de HAUT niveau : il porte son propre chrome en verre (refonte
     // T6, spec §3). `Material(transparency)` : ancêtre d'encrage des
@@ -356,6 +380,26 @@ class PlaylistDetailScreen extends ConsumerWidget {
     final queue = ref.watch(
       downloadsControllerProvider.select((state) => state.queue),
     );
+
+    if (LucidShellScope.isActive(context)) {
+      final editable = !playlist.isLikedSongs;
+      return LucidPlaylistView(
+        playlist: playlist,
+        title: _EditablePlaylistName(
+          playlist: playlist,
+          style: LucidPageBanner.titleStyle(playlist.name),
+          onRename: (name) => notifier.rename(playlist.id, name),
+        ),
+        meta: _headerMeta(songs),
+        onRename: editable ? () => _rename(context, ref, playlist) : null,
+        onDelete: editable ? () => _delete(context, ref, playlist.name) : null,
+        notices: [
+          if (state.failure != null)
+            PlaylistFailureBanner(failure: state.failure!),
+          if (queue != null) _QueueIndicator(queue: queue, tokens: tokens),
+        ],
+      );
+    }
 
     return CustomScrollView(
       slivers: [
@@ -534,10 +578,14 @@ class PlaylistDetailScreen extends ConsumerWidget {
               itemBuilder: (context, position) => Padding(
                 key: ValueKey(songs[position].id),
                 padding: EdgeInsets.only(top: tokens.spaceMd),
-                child: PlaylistSongTile(
-                  playlistId: playlistId,
-                  song: songs[position],
-                  position: position,
+                child: AmEntrance(
+                  index: position,
+                  id: 'playlist-$playlistId-${songs[position].id}',
+                  child: PlaylistSongTile(
+                    playlistId: playlistId,
+                    song: songs[position],
+                    position: position,
+                  ),
                 ),
               ),
             ),
@@ -572,10 +620,9 @@ class PlaylistDetailScreen extends ConsumerWidget {
     WidgetRef ref,
     String playlistName,
   ) async {
-    // Capturés avant le dialogue : leur lecture ne doit pas dépendre d'un
+    // Capturé avant le dialogue : sa lecture ne doit pas dépendre d'un
     // `context` valide après l'asynchrone (gap de confirmation).
     final notifier = ref.read(playlistsControllerProvider.notifier);
-    final navigator = Navigator.of(context);
     final confirmed = await confirmPlaylistDeletion(
       context,
       name: playlistName,
@@ -584,7 +631,7 @@ class PlaylistDetailScreen extends ConsumerWidget {
     final result = await notifier.remove(playlistId);
     switch (result) {
       case Ok<bool, Failure>():
-        navigator.pop();
+        if (context.mounted) _back(context);
       case Err<bool, Failure>():
         // L'échec est publié dans l'état ET rendu par le bandeau ; rien à
         // fermer.

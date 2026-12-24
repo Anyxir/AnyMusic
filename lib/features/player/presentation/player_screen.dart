@@ -24,6 +24,7 @@
 /// [StateView] qui réduit déjà sa motion à zéro.
 library;
 
+import 'package:anymusic/shared/widgets/am_motion.dart';
 import 'package:anymusic/core/errors/failures.dart';
 import 'package:anymusic/core/theme/am_tokens.dart';
 import 'package:anymusic/core/theme/design_tokens.dart';
@@ -40,6 +41,7 @@ import 'package:anymusic/shared/formats/clock_format.dart';
 import 'package:anymusic/shared/icons/app_icon.dart';
 import 'package:anymusic/shared/icons/control_icons.dart';
 import 'package:anymusic/app/am_background_source.dart';
+import 'package:anymusic/app/window/window_fullscreen.dart';
 
 import 'package:anymusic/shared/widgets/am_page_background.dart';
 import 'package:anymusic/shared/widgets/icon_control_button.dart';
@@ -80,6 +82,9 @@ class PlayerScreen extends ConsumerWidget {
       type: MaterialType.transparency,
       child: GlassScaffold(
         background: AmPageBackground(
+          ambientUrl: ref.watch(
+            playerControllerProvider.select((s) => s.song?.coverUrl),
+          ),
           coverUrl: ref.watch(
             amRouteCoverUrlProvider(
               GoRouter.maybeOf(context)?.routerDelegate.currentConfiguration.uri
@@ -118,7 +123,22 @@ class PlayerScreen extends ConsumerWidget {
                     title: 'Aucun morceau en lecture',
                     message: 'Choisissez un morceau depuis la Recherche.',
                   )
-                : _PlayerBody(state: state, song: song, tokens: tokens),
+                : Stack(
+                    children: [
+                      Positioned.fill(
+                        child: _PlayerBody(
+                          state: state,
+                          song: song,
+                          tokens: tokens,
+                        ),
+                      ),
+                      const Positioned(
+                        right: AppSpacing.md,
+                        bottom: AppSpacing.md,
+                        child: WindowFullscreenButton(),
+                      ),
+                    ],
+                  ),
           ),
         ),
       ),
@@ -203,7 +223,11 @@ class _PlayerBody extends ConsumerWidget {
                   children: [
                     Row(
                       children: [
-                        _Cover(song: song, side: coverSide.toDouble()),
+                        _Cover(
+                          song: song,
+                          side: coverSide.toDouble(),
+                          playing: state.status == PlayerStatus.playing,
+                        ),
                         const SizedBox(width: AppSpacing.xxxl),
                         Expanded(child: details),
                       ],
@@ -235,6 +259,7 @@ class _PlayerBody extends ConsumerWidget {
                     builder: (context, c) => _Cover(
                       song: song,
                       side: c.maxWidth.clamp(160.0, 340.0),
+                      playing: state.status == PlayerStatus.playing,
                     ),
                   ),
                   const SizedBox(height: AppSpacing.xl),
@@ -277,12 +302,16 @@ class _PlayerBody extends ConsumerWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    song.title,
-                    key: const Key('player-title'),
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: AppText.h2.copyWith(color: AppPalette.textPrimary),
+                  AmSwap(
+                    switchKey: song.id,
+                    alignment: AlignmentDirectional.centerStart,
+                    child: Text(
+                      song.title,
+                      key: const Key('player-title'),
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppText.h2.copyWith(color: AppPalette.textPrimary),
+                    ),
                   ),
                   const SizedBox(height: AppSpacing.xs),
                   // Artistes cliquables + album + année ; segment absent
@@ -395,27 +424,39 @@ class _PlayerBody extends ConsumerWidget {
 
 /// Pochette grand format : coins arrondis, ombre douce.
 class _Cover extends StatelessWidget {
-  const _Cover({required this.song, required this.side});
+  const _Cover({required this.song, required this.side, this.playing = true});
 
   final Song song;
   final double side;
 
+  /// En pause, la pochette recule légèrement (respiration lecture/pause).
+  final bool playing;
+
   @override
   Widget build(BuildContext context) {
-    return Container(
-      width: side,
-      height: side,
-      decoration: const BoxDecoration(
-        borderRadius: AppRadius.brLg,
-        boxShadow: AppElevation.strong,
-      ),
-      child: ClipRRect(
-        borderRadius: AppRadius.brLg,
-        child: SongCover(
-          key: const Key('player-cover'),
-          url: song.coverUrl,
-          title: song.title,
-          size: side,
+    return AnimatedScale(
+      scale: playing ? 1 : 0.94,
+      duration: AppMotion.of(context, AppMotion.slow),
+      curve: AppMotion.emphasized,
+      child: Container(
+        width: side,
+        height: side,
+        decoration: const BoxDecoration(
+          borderRadius: AppRadius.brLg,
+          boxShadow: AppElevation.strong,
+        ),
+        child: ClipRRect(
+          borderRadius: AppRadius.brLg,
+          // Nouvelle piste : fondu enchaîné des pochettes.
+          child: AmSwap(
+            switchKey: song.id,
+            child: SongCover(
+              key: const Key('player-cover'),
+              url: song.coverUrl,
+              title: song.title,
+              size: side,
+            ),
+          ),
         ),
       ),
     );
@@ -770,7 +811,10 @@ class _PlayPauseButton extends StatelessWidget {
                   : tokens.btnPrimaryText,
             ),
           ),
-          icon: AppIcon(playing ? ControlIcons.pause : ControlIcons.play),
+          icon: AmIconSwap(
+            switchKey: playing,
+            child: AppIcon(playing ? ControlIcons.pause : ControlIcons.play),
+          ),
         ),
       ),
     );

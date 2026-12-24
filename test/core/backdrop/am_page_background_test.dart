@@ -1,175 +1,184 @@
-// Tests de AmPageBackground (refonte noir et or 2026-12) : fond
-// d'ambiance AnyAnime, halo de pochette (coverColorProvider) en fondu qui
-// respecte MediaQuery.disableAnimationsOf, IgnorePointer.
-import 'package:anymusic/core/backdrop/cover_palette.dart';
+// Tests du fond vivant (habillage Lucid, 2026-12-24) : choix de la pochette
+// source, un seul fond peint en bureau, réglages, mouvement et arrêt.
+import 'dart:typed_data';
+import 'dart:ui' as ui;
+
+import 'package:anymusic/app/shell/desktop/am_desktop_mode.dart';
+import 'package:anymusic/core/theme/lucid_appearance.dart';
 import 'package:anymusic/shared/widgets/am_page_background.dart';
-import 'package:anymusic/core/theme/anymusic_theme.dart';
-import 'package:anymusic/core/theme/design_tokens.dart';
-import 'package:anymusic/core/theme/glass.dart';
+import 'package:anymusic/shared/widgets/lucid_backdrop.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-/// Faux extracteur sans réseau.
-class _NeutralExtractor implements CoverPaletteExtractor {
-  @override
-  Future<Color?> extract(String imageUrl) async => null;
+/// Image unie rouge de 40 × 40, produite sur place.
+Future<ui.Image> _red() {
+  final recorder = ui.PictureRecorder();
+  Canvas(recorder).drawRect(
+    const Rect.fromLTWH(0, 0, 40, 40),
+    Paint()..color = const Color(0xFFFF0000),
+  );
+  return recorder.endRecording().toImage(40, 40);
 }
 
-/// Faux extracteur qui renvoie une teinte fixe.
-class _FixedExtractor implements CoverPaletteExtractor {
-  _FixedExtractor(this.color);
-  final Color color;
-  @override
-  Future<Color?> extract(String imageUrl) async => color;
+LucidBackdrop _backdrop(WidgetTester t) =>
+    t.widget<LucidBackdrop>(find.byType(LucidBackdrop));
+
+String? _url(WidgetTester t) {
+  final image = _backdrop(t).image as ResizeImage?;
+  return (image?.imageProvider as NetworkImage?)?.url;
 }
+
+LucidBackdropPainter _painter(WidgetTester t) =>
+    t.widget<CustomPaint>(find.byKey(const Key('lucid-backdrop'))).painter!
+        as LucidBackdropPainter;
 
 void main() {
+  Widget page(
+    AmPageBackground child, {
+    LucidAppearance look = const LucidAppearance(),
+    bool desktop = false,
+  }) => ProviderScope(
+    overrides: [if (desktop) amDesktopModeProvider.overrideWithValue(true)],
+    child: MaterialApp(
+      home: LucidAppearanceScope(appearance: look, child: child),
+    ),
+  );
+
   group('AmPageBackground', () {
-    Widget buildApp({
-      required String? coverUrl,
-      bool disableAnimations = false,
-      CoverPaletteExtractor? extractor,
-    }) {
-      return ProviderScope(
-        overrides: [
-          if (extractor != null)
-            coverPaletteExtractorProvider.overrideWithValue(extractor),
-        ],
-        child: MaterialApp(
-          theme: buildAnymusicTheme(AnymusicAppearance.standard),
-          home: Directionality(
-            textDirection: TextDirection.ltr,
-            child: MediaQuery(
-              data: MediaQueryData(disableAnimations: disableAnimations)
-                  .copyWith(textScaler: TextScaler.noScaling),
-              child: AmPageBackground(coverUrl: coverUrl),
-            ),
-          ),
+    const both = AmPageBackground(
+      coverUrl: 'https://cdn.test/page.jpg',
+      ambientUrl: 'https://cdn.test/track.jpg',
+    );
+
+    testWidgets('le morceau en cours donne ses couleurs par défaut', (t) async {
+      await t.pumpWidget(page(both));
+      expect(_url(t), 'https://cdn.test/track.jpg');
+    });
+
+    testWidgets('réglage « page ouverte » : la pochette de la page', (t) async {
+      await t.pumpWidget(
+        page(
+          both,
+          look: const LucidAppearance(imageSource: LucidImageSource.page),
         ),
       );
+      expect(_url(t), 'https://cdn.test/page.jpg');
+    });
+
+    testWidgets('sans pochette : lueurs seules, aucune image', (t) async {
+      await t.pumpWidget(page(const AmPageBackground(coverUrl: '')));
+      expect(_backdrop(t).image, isNull);
+      expect(_painter(t).texture, isNull);
+    });
+
+    testWidgets('bureau : seule l instance racine peint', (t) async {
+      await t.pumpWidget(page(const AmPageBackground(), desktop: true));
+      expect(find.byType(LucidBackdrop), findsNothing);
+      await t.pumpWidget(
+        page(const AmPageBackground(root: true), desktop: true),
+      );
+      expect(find.byType(LucidBackdrop), findsOneWidget);
+    });
+
+    testWidgets('fond noir uni : rien n est animé ni dessiné', (t) async {
+      await t.pumpWidget(
+        page(
+          both,
+          look: const LucidAppearance(background: LucidBackground.solid),
+        ),
+      );
+      expect(find.byKey(const Key('lucid-backdrop')), findsNothing);
+    });
+
+    testWidgets('le fond ne capte aucun geste', (t) async {
+      await t.pumpWidget(page(both));
+      final ignore = t.widget<IgnorePointer>(
+        find
+            .ancestor(
+              of: find.byType(LucidBackdrop),
+              matching: find.byType(IgnorePointer),
+            )
+            .first,
+      );
+      expect(ignore.ignoring, isTrue);
+    });
+  });
+
+  group('LucidBackdrop : mouvement', () {
+    Widget backdrop({
+      bool animate = true,
+      bool reduce = false,
+      LucidAppearance look = const LucidAppearance(),
+    }) => MediaQuery(
+      data: MediaQueryData(disableAnimations: reduce),
+      child: Directionality(
+        textDirection: TextDirection.ltr,
+        child: LucidBackdrop(image: null, animate: animate, appearance: look),
+      ),
+    );
+
+    Future<double> elapsed(WidgetTester t) async {
+      final time = _painter(t).time;
+      final before = time.value;
+      // Le fond mesure le temps réel : attente réelle, puis minuteries.
+      await t.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 30)),
+      );
+      await t.pump(const Duration(milliseconds: 100));
+      return time.value - before;
     }
 
-    RadialGradient haloOf(WidgetTester tester) {
-      final box = tester.widget<DecoratedBox>(
-        find.descendant(
-          of: find.byType(AnimatedOpacity),
-          matching: find.byType(DecoratedBox),
+    testWidgets('animé : le temps avance ; figé : non', (t) async {
+      await t.pumpWidget(backdrop());
+      expect(await elapsed(t), greaterThan(0));
+
+      await t.pumpWidget(
+        backdrop(
+          look: const LucidAppearance(background: LucidBackground.still),
         ),
       );
-      return (box.decoration as BoxDecoration).gradient! as RadialGradient;
-    }
+      expect(await elapsed(t), 0);
+    });
 
-    double haloOpacity(WidgetTester tester) =>
-        tester.widget<AnimatedOpacity>(find.byType(AnimatedOpacity)).opacity;
+    testWidgets('animations réduites : immobile', (t) async {
+      await t.pumpWidget(backdrop(reduce: true));
+      expect(await elapsed(t), 0);
+    });
 
-    testWidgets('coverUrl nul → fond d ambiance seul, halo éteint', (
-      tester,
+    testWidgets('fenêtre masquée : arrêt ; sans focus : selon le réglage', (
+      t,
     ) async {
-      await tester.pumpWidget(buildApp(coverUrl: null));
-      expect(find.byType(AmbientBackdrop), findsOneWidget);
-      expect(haloOpacity(tester), 0);
-    });
+      addTearDown(
+        () =>
+            t.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed),
+      );
+      await t.pumpWidget(backdrop());
+      t.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      expect(await elapsed(t), greaterThan(0));
 
-    testWidgets('coverUrl present mais extraction null → halo éteint', (
-      tester,
-    ) async {
-      await tester.pumpWidget(
-        buildApp(
-          coverUrl: 'https://cdn.test/cover.jpg',
-          extractor: _NeutralExtractor(),
-        ),
+      await t.pumpWidget(
+        backdrop(look: const LucidAppearance(pauseWhenInactive: true)),
       );
-      await tester.pumpAndSettle();
-      expect(find.byType(AmbientBackdrop), findsOneWidget);
-      expect(haloOpacity(tester), 0, reason: 'jamais une teinte inventée');
-    });
+      expect(await elapsed(t), 0);
 
-    testWidgets('extraction coloree → halo haut = teinte extraite, fondu', (
-      tester,
-    ) async {
-      const custom = Color.fromARGB(255, 170, 68, 0);
-      await tester.pumpWidget(
-        buildApp(
-          coverUrl: 'https://cdn.test/cover.jpg',
-          extractor: _FixedExtractor(custom),
-        ),
-      );
-      await tester.pumpAndSettle();
-      expect(haloOpacity(tester), 1);
-      final gradient = haloOf(tester);
-      // Halo dérivé de la pochette AU SOMMET, fondu vers la transparence.
-      expect(gradient.center, const Alignment(0, -1.1));
-      expect(
-        gradient.colors.first.toARGB32(),
-        custom.withValues(alpha: 0.30).toARGB32(),
-      );
-      expect(gradient.colors.last.a, 0, reason: 'fondu vers l ambiance');
+      await t.pumpWidget(backdrop());
+      t.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+      expect(await elapsed(t), 0);
     });
+  });
 
-    testWidgets('disableAnimations true → duration == Duration.zero', (
-      tester,
-    ) async {
-      await tester.pumpWidget(
-        buildApp(
-          coverUrl: 'https://cdn.test/cover.jpg',
-          disableAnimations: true,
-          extractor: _FixedExtractor(const Color.fromARGB(255, 170, 68, 0)),
-        ),
-      );
-      await tester.pumpAndSettle();
-      final fade = tester.widget<AnimatedOpacity>(find.byType(AnimatedOpacity));
-      expect(fade.duration, Duration.zero);
-    });
+  test('texture : disque de la couleur de la pochette, coins vides', () async {
+    final cover = await _red();
+    final texture = await renderCoverTexture(cover, const LucidAppearance());
+    final ByteData bytes = (await texture.toByteData())!;
+    int at(int x, int y, int channel) =>
+        bytes.getUint8((y * texture.width + x) * 4 + channel);
 
-    testWidgets('disableAnimations false → fondu lent (AppMotion.slow)', (
-      tester,
-    ) async {
-      await tester.pumpWidget(
-        buildApp(
-          coverUrl: 'https://cdn.test/cover.jpg',
-          disableAnimations: false,
-          extractor: _FixedExtractor(const Color.fromARGB(255, 170, 68, 0)),
-        ),
-      );
-      await tester.pumpAndSettle();
-      final fade = tester.widget<AnimatedOpacity>(find.byType(AnimatedOpacity));
-      expect(fade.duration, AppMotion.slow);
-      expect(fade.curve, AppMotion.enter);
-    });
-
-    testWidgets('le fond est IgnorePointer + ExcludeSemantics', (tester) async {
-      await tester.pumpWidget(
-        ProviderScope(
-          overrides: [
-            coverPaletteExtractorProvider.overrideWithValue(
-              _FixedExtractor(const Color.fromARGB(255, 170, 68, 0)),
-            ),
-          ],
-          child: MaterialApp(
-            theme: buildAnymusicTheme(AnymusicAppearance.standard),
-            home: Directionality(
-              textDirection: TextDirection.ltr,
-              child: AmPageBackground(
-                coverUrl: 'https://cdn.test/cover.jpg',
-              ),
-            ),
-          ),
-        ),
-      );
-      await tester.pumpAndSettle();
-      // Verify the AmPageBackground has an IgnorePointer wrapper with ignoring=true
-      // (not counting framework ones which have ignoring=false).
-      final ignorePointers = tester.widgetList<IgnorePointer>(
-        find.byType(IgnorePointer),
-      );
-      final amIgnore = ignorePointers
-          .where((w) => w.ignoring == true)
-          .toList();
-      expect(amIgnore, hasLength(1));
-      // ExcludeSemantics may appear multiple times in the tree; verify at least one
-      // comes from our AmPageBackground (it's a direct child of IgnorePointer).
-      expect(find.byType(ExcludeSemantics), findsWidgets);
-    });
+    final c = texture.width ~/ 2;
+    expect(at(c, c, 3), 255, reason: 'centre opaque');
+    expect(at(c, c, 0), greaterThan(100), reason: 'rouge conservé');
+    expect(at(c, c, 1), lessThan(20));
+    expect(at(0, 0, 3), 0, reason: 'coin transparent');
   });
 }

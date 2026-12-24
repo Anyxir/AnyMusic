@@ -29,6 +29,7 @@ library;
 
 import 'dart:async';
 
+import 'package:anymusic/shared/widgets/am_motion.dart';
 import 'package:anymusic/app/shell/desktop/am_desktop_mode.dart';
 import 'package:anymusic/core/theme/am_tokens.dart';
 import 'package:anymusic/domain/models/song.dart';
@@ -347,9 +348,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     if (_viewMode == LibraryViewMode.grid) {
       return [
         SliverPadding(
-          padding: EdgeInsets.symmetric(
-            horizontal: context.amTokens.spaceMd,
-          ),
+          padding: EdgeInsets.symmetric(horizontal: context.amTokens.spaceMd),
           sliver: SliverGrid.builder(
             gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
               maxCrossAxisExtent: 180,
@@ -358,9 +357,13 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
               childAspectRatio: 0.82,
             ),
             itemCount: songs.length,
-            itemBuilder: (context, index) => _LibraryGridCard(
-              song: songs[index],
-              onPlay: () => _playSection(songs, index),
+            itemBuilder: (context, index) => AmEntrance(
+              index: index,
+              id: 'library-grid-${songs[index].id}',
+              child: _LibraryGridCard(
+                song: songs[index],
+                onPlay: () => _playSection(songs, index),
+              ),
             ),
           ),
         ),
@@ -376,11 +379,15 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
           separatorBuilder: (_, _) => SizedBox(height: tokens.spaceXs),
           itemBuilder: (context, index) {
             final song = songs[index];
-            return _LibraryTile(
-              song: song,
-              itemKey: itemKey,
-              likedSection: likedSection,
-              onPlay: () => _playSection(songs, index),
+            return AmEntrance(
+              index: index,
+              id: 'library-${likedSection ? 'liked' : 'all'}-${song.id}',
+              child: _LibraryTile(
+                song: song,
+                itemKey: itemKey,
+                likedSection: likedSection,
+                onPlay: () => _playSection(songs, index),
+              ),
             );
           },
         ),

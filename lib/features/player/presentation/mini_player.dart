@@ -22,7 +22,7 @@
 /// hauteur annoncée à la coquille suit la même contrainte
 /// ([MiniPlayer.barHeight]).
 ///
-/// Matière : un [GlassContainer] unique — et DEDANS des contrôles standards
+/// Matière : une barre de verre Lucid unique ([LucidPanel]) — et DEDANS des contrôles standards
 /// (`IconButton`, `InkWell`) : jamais de verre dans verre (spec §4).
 ///
 /// Sémantique et cibles : la cible d'ouverture est un rôle `button`, chaque
@@ -35,6 +35,7 @@ library;
 
 import 'dart:math' as math;
 
+import 'package:anymusic/shared/widgets/am_motion.dart';
 import 'package:anymusic/core/theme/design_tokens.dart';
 import 'package:anymusic/core/theme/glass.dart';
 import 'package:anymusic/core/theme/am_tokens.dart';
@@ -53,7 +54,6 @@ import 'package:anymusic/shared/widgets/song_cover.dart';
 import 'package:flutter/material.dart' hide RepeatMode;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 
 /// Hauteur de la zone de geste de la progression (px) — cible tactile
 /// ≥ 44 px pour appui et glisser (spec §10).
@@ -107,12 +107,35 @@ class MiniPlayer extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final state = ref.watch(playerControllerProvider);
     final song = state.song;
-    if (song == null) {
-      // Aucun morceau : rien n'est peint — aucun faux contrôle au-dessus de
-      // la barre de navigation.
-      return const SizedBox.shrink();
-    }
-    return _MiniPlayerBar(state: state, song: song);
+    // Aucun morceau : rien n'est peint — aucun faux contrôle au-dessus de
+    // la barre de navigation. Premier morceau : la barre monte en se
+    // dépliant (et redescend quand la lecture est vidée).
+    return AnimatedSwitcher(
+      duration: AppMotion.of(context, AppMotion.slow),
+      switchInCurve: AppMotion.emphasized,
+      switchOutCurve: AppMotion.exit,
+      transitionBuilder: (child, animation) => SizeTransition(
+        sizeFactor: animation,
+        axisAlignment: 1,
+        child: FadeTransition(
+          opacity: animation,
+          child: SlideTransition(
+            position: Tween<Offset>(
+              begin: const Offset(0, 0.35),
+              end: Offset.zero,
+            ).animate(animation),
+            child: child,
+          ),
+        ),
+      ),
+      child: song == null
+          ? const SizedBox.shrink(key: ValueKey('mini-player-empty'))
+          : _MiniPlayerBar(
+              key: const ValueKey('mini-player-bar'),
+              state: state,
+              song: song,
+            ),
+    );
   }
 }
 
@@ -120,7 +143,7 @@ class MiniPlayer extends ConsumerWidget {
 /// d'ouverture), barre de progression interactive et transport — mise en
 /// page choisie par la contrainte de largeur (2 ou 3 lignes).
 class _MiniPlayerBar extends ConsumerWidget {
-  const _MiniPlayerBar({required this.state, required this.song});
+  const _MiniPlayerBar({required this.state, required this.song, super.key});
 
   final PlayerState state;
   final Song song;
@@ -145,7 +168,7 @@ class _MiniPlayerBar extends ConsumerWidget {
     return LayoutBuilder(
       builder: (context, constraints) {
         final wide = constraints.maxWidth >= _wideBreakpoint;
-        final controls = _TransportControls(
+        final controls = PlayerTransportControls(
           state: state,
           enabled: _controlsEnabled,
           onPlayPause: notifier.togglePlayPause,
@@ -155,139 +178,138 @@ class _MiniPlayerBar extends ConsumerWidget {
           onShuffleToggle: () => notifier.setShuffle(!state.shuffle),
           tokens: tokens,
         );
-        final mute = _MuteButton(
+        final mute = PlayerMuteButton(
           muted: state.muted,
           enabled: _controlsEnabled,
           onPressed: notifier.toggleMute,
           tokens: tokens,
         );
 
-        // Barre flottante en liquid glass (AnyAnime) : coins généreux, verre
-        // clair, liseré lumineux — le contenu défile derrière.
-        return GlassContainer(
+        // Barre flottante « Lucid » : verre sombre flouté, liseré 1 px,
+        // écart de panneau tout autour — le contenu défile derrière.
+        return Padding(
           key: const Key('mini-player'),
-          shape: const LiquidRoundedSuperellipse(borderRadius: AppRadius.xl),
-          margin: EdgeInsets.fromLTRB(
-            tokens.spaceMd,
+          padding: EdgeInsets.fromLTRB(
+            AppGlass.panelGap,
             0,
-            tokens.spaceMd,
+            AppGlass.panelGap,
             tokens.spaceSm,
           ),
-          child: Material(
-            type: MaterialType.transparency,
-            shape: const RoundedRectangleBorder(
-              borderRadius: AppRadius.brXl,
-              side: BorderSide(color: AppGlass.rim),
-            ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Padding(
-                  padding: EdgeInsets.all(tokens.spaceSm),
-                  child: Row(
-                    children: [
-                      // La zone métadonnées (pochette + titre) est la cible
-                      // d'ouverture du lecteur complet ; les boutons de
-                      // transport, FRÈRES de cette cible, gagnent leur
-                      // propre détection de hit et n'ouvrent jamais le
-                      // lecteur (jamais de commande dans la cible).
-                      Expanded(
-                        child: Semantics(
-                          key: const Key('mini-player-open'),
-                          container: true,
-                          button: true,
-                          label: 'Ouvrir le lecteur complet',
-                          child: InkWell(
-                            onTap: () {
-                              final router = GoRouter.maybeOf(context);
-                              if (router != null) router.pushNamed('player');
-                            },
-                            // Survoll E-16 : `hover:bg-border-alpha-14`.
-                            hoverColor: tokens.borderWhiteAlpha14,
-                            child: Row(
-                              children: [
-                                _Cover(song: song),
-                                SizedBox(width: tokens.spaceSm),
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      Text(
-                                        song.title,
-                                        key: const Key('mini-player-title'),
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: textTheme.titleMedium?.copyWith(
-                                          color: tokens.textPrimary,
-                                        ),
-                                      ),
-                                      Text(
-                                        song.artists.join(', '),
-                                        key: const Key('mini-player-artist'),
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: textTheme.bodySmall?.copyWith(
-                                          color: tokens.textSecondary,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ),
-                      // Layout 2 lignes : transport au centre geometrique de
-                      // la barre (retour 2026-10-25) — les deux colonnes flex
-                      // encadrent le groupe [transport] de part égale ; le
-                      // muet s'aligne en bout de colonne droite.
-                      if (wide) ...[
-                        controls,
-                        Expanded(
-                          child: Align(
-                            alignment: Alignment.centerRight,
-                            child: mute,
-                          ),
-                        ),
-                      ],
-                    ],
-                  ),
-                ),
-                _ProgressSlider(
-                  position: state.position,
-                  duration: state.duration,
-                  enabled: _controlsEnabled,
-                  onSeek: notifier.seekTo,
-                  tokens: tokens,
-                ),
-                // Layout 3 lignes (téléphone) : le transport a sa propre
-                // ligne sous la progression — le muet rejoint le cluster
-                // centré (retour 2026-10-25 : le muet hors du `Center`
-                // décalait visuellement le groupe).
-                if (!wide)
-                  SizedBox(
-                    height: _transportRowHeight,
+          child: LucidPanel(
+            opacityScale: 1.4,
+            child: Material(
+              type: MaterialType.transparency,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Padding(
+                    padding: EdgeInsets.all(tokens.spaceSm),
                     child: Row(
                       children: [
+                        // La zone métadonnées (pochette + titre) est la cible
+                        // d'ouverture du lecteur complet ; les boutons de
+                        // transport, FRÈRES de cette cible, gagnent leur
+                        // propre détection de hit et n'ouvrent jamais le
+                        // lecteur (jamais de commande dans la cible).
                         Expanded(
-                          child: Center(
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                controls,
-                                SizedBox(width: tokens.spaceSm),
-                                mute,
-                              ],
+                          child: Semantics(
+                            key: const Key('mini-player-open'),
+                            container: true,
+                            button: true,
+                            label: 'Ouvrir le lecteur complet',
+                            child: InkWell(
+                              onTap: () {
+                                final router = GoRouter.maybeOf(context);
+                                if (router != null) router.pushNamed('player');
+                              },
+                              // Survoll E-16 : `hover:bg-border-alpha-14`.
+                              hoverColor: tokens.borderWhiteAlpha14,
+                              child: Row(
+                                children: [
+                                  _Cover(song: song),
+                                  SizedBox(width: tokens.spaceSm),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Text(
+                                          song.title,
+                                          key: const Key('mini-player-title'),
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: textTheme.titleMedium
+                                              ?.copyWith(
+                                                color: tokens.textPrimary,
+                                              ),
+                                        ),
+                                        Text(
+                                          song.artists.join(', '),
+                                          key: const Key('mini-player-artist'),
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: textTheme.bodySmall?.copyWith(
+                                            color: tokens.textSecondary,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ],
+                              ),
                             ),
                           ),
                         ),
+                        // Layout 2 lignes : transport au centre geometrique de
+                        // la barre (retour 2026-10-25) — les deux colonnes flex
+                        // encadrent le groupe [transport] de part égale ; le
+                        // muet s'aligne en bout de colonne droite.
+                        if (wide) ...[
+                          controls,
+                          Expanded(
+                            child: Align(
+                              alignment: Alignment.centerRight,
+                              child: mute,
+                            ),
+                          ),
+                        ],
                       ],
                     ),
                   ),
-              ],
+                  PlayerProgressSlider(
+                    position: state.position,
+                    duration: state.duration,
+                    enabled: _controlsEnabled,
+                    onSeek: notifier.seekTo,
+                    tokens: tokens,
+                  ),
+                  // Layout 3 lignes (téléphone) : le transport a sa propre
+                  // ligne sous la progression — le muet rejoint le cluster
+                  // centré (retour 2026-10-25 : le muet hors du `Center`
+                  // décalait visuellement le groupe).
+                  if (!wide)
+                    SizedBox(
+                      height: _transportRowHeight,
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Center(
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  controls,
+                                  SizedBox(width: tokens.spaceSm),
+                                  mute,
+                                ],
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                ],
+              ),
             ),
           ),
         );
@@ -309,7 +331,11 @@ class _Cover extends StatelessWidget {
     return ExcludeSemantics(
       child: KeyedSubtree(
         key: const Key('mini-player-cover'),
-        child: SongCover(url: song.coverUrl, size: _coverSide),
+        // Nouvelle piste : fondu enchaîné des pochettes.
+        child: AmSwap(
+          switchKey: song.id,
+          child: SongCover(url: song.coverUrl, size: _coverSide),
+        ),
       ),
     );
   }
@@ -324,13 +350,19 @@ class _Cover extends StatelessWidget {
 /// Sémantique : nœud `slider` annonçant « position sur durée ». Durée
 /// inconnue → texte total vide, aucune durée fabriquée, zone inerte (aucun
 /// seek sans borne à viser).
-class _ProgressSlider extends StatefulWidget {
-  const _ProgressSlider({
+/// Écart entre la barre et les temps qui l'encadrent.
+const double _timeGap = AppSpacing.md;
+
+class PlayerProgressSlider extends StatefulWidget {
+  const PlayerProgressSlider({
+    super.key,
     required this.position,
     required this.duration,
     required this.enabled,
     required this.onSeek,
     required this.tokens,
+    this.zoneHeight = _seekRowHeight,
+    this.gutter,
   });
 
   final Duration position;
@@ -344,11 +376,20 @@ class _ProgressSlider extends StatefulWidget {
 
   final AmTokens tokens;
 
+  /// Hauteur de la zone de geste : 44 px au doigt, moins à la souris.
+  final double zoneHeight;
+
+  /// Marge latérale ; `null` → gouttière du mini-lecteur.
+  final double? gutter;
+
   @override
-  State<_ProgressSlider> createState() => _ProgressSliderState();
+  State<PlayerProgressSlider> createState() => _PlayerProgressSliderState();
 }
 
-class _ProgressSliderState extends State<_ProgressSlider> {
+class _PlayerProgressSliderState extends State<PlayerProgressSlider> {
+  /// Survol de la zone : la barre s'épaissit et montre sa poignée.
+  bool _hover = false;
+
   /// Aperçu local pendant un geste : la position affichée suit le doigt,
   /// `null` = l'état réel du moteur.
   Duration? _dragPosition;
@@ -393,7 +434,9 @@ class _ProgressSliderState extends State<_ProgressSlider> {
     final announced = duration == null
         ? ''
         : '${formatClockDuration(shown)} sur ${formatClockDuration(duration)}';
-    final trackTop = (_seekRowHeight - _progressHeight) / 2;
+    final active = seekable && (_hover || _dragPosition != null);
+    final trackHeight = active ? _progressHeight + 2 : _progressHeight;
+    final motion = AppMotion.of(context, AppMotion.fast);
 
     return Semantics(
       key: const Key('mini-player-progress'),
@@ -405,7 +448,9 @@ class _ProgressSliderState extends State<_ProgressSlider> {
         // Gouttière interne `spaceLg` (retour 2026-10-25, P3) : les temps
         // ne frôlent plus le cadre du verre, la barre est naturellement
         // centrée — la zone de geste garde ses 44 px de hauteur.
-        padding: EdgeInsets.symmetric(horizontal: tokens.spaceLg),
+        padding: EdgeInsets.symmetric(
+          horizontal: widget.gutter ?? tokens.spaceLg,
+        ),
         child: Row(
           children: [
             // Les temps sont décoratifs : le nœud slider annonce déjà
@@ -419,6 +464,7 @@ class _ProgressSliderState extends State<_ProgressSlider> {
                 ),
               ),
             ),
+            const SizedBox(width: _timeGap),
             Expanded(
               child: LayoutBuilder(
                 builder: (context, constraints) {
@@ -452,42 +498,65 @@ class _ProgressSliderState extends State<_ProgressSlider> {
                             if (finger != null) _commit(_at(finger, width));
                           }
                         : null,
-                    child: SizedBox(
-                      key: const Key('mini-player-seek-zone'),
-                      height: _seekRowHeight,
-                      child: Stack(
-                        children: [
-                          Positioned(
-                            left: 0,
-                            right: 0,
-                            top: trackTop,
-                            height: _progressHeight,
-                            child: ColoredBox(color: tokens.bgPanel),
-                          ),
-                          Positioned(
-                            left: 0,
-                            right: 0,
-                            top: trackTop,
-                            height: _progressHeight,
-                            child: Align(
+                    child: MouseRegion(
+                      cursor: seekable
+                          ? SystemMouseCursors.click
+                          : MouseCursor.defer,
+                      onEnter: (_) => setState(() => _hover = true),
+                      onExit: (_) => setState(() => _hover = false),
+                      child: SizedBox(
+                        key: const Key('mini-player-seek-zone'),
+                        height: widget.zoneHeight,
+                        child: Stack(
+                          clipBehavior: Clip.none,
+                          alignment: Alignment.centerLeft,
+                          children: [
+                            AnimatedContainer(
+                              duration: motion,
+                              height: trackHeight,
+                              clipBehavior: Clip.antiAlias,
+                              decoration: const BoxDecoration(
+                                color: Color(0x2EF5F2EC),
+                                borderRadius: AppRadius.brPill,
+                              ),
                               alignment: Alignment.centerLeft,
                               child: FractionallySizedBox(
                                 widthFactor: fraction,
                                 heightFactor: 1,
                                 child: ColoredBox(
                                   key: const Key('mini-player-progress-fill'),
-                                  color: tokens.accentPrimary,
+                                  color: active
+                                      ? AppPalette.goldBright
+                                      : tokens.accentPrimary,
                                 ),
                               ),
                             ),
-                          ),
-                        ],
+                            Positioned(
+                              left: width * fraction - 6,
+                              child: IgnorePointer(
+                                child: AnimatedScale(
+                                  scale: active ? 1 : 0,
+                                  duration: motion,
+                                  child: const DecoratedBox(
+                                    decoration: BoxDecoration(
+                                      color: AppPalette.textPrimary,
+                                      shape: BoxShape.circle,
+                                      boxShadow: AppElevation.subtle,
+                                    ),
+                                    child: SizedBox.square(dimension: 12),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
                     ),
                   );
                 },
               ),
             ),
+            const SizedBox(width: _timeGap),
             ExcludeSemantics(
               child: Text(
                 duration == null ? '' : formatClockDuration(duration),
@@ -514,8 +583,9 @@ class _ProgressSliderState extends State<_ProgressSlider> {
 /// libellé d'état explicite, cible 48 px, pastille d'accent or sur l'état
 /// actif — jamais la couleur seule). Contrôles standards dans la barre :
 /// aucun verre ici (spec §4).
-class _TransportControls extends StatelessWidget {
-  const _TransportControls({
+class PlayerTransportControls extends StatelessWidget {
+  const PlayerTransportControls({
+    super.key,
     required this.state,
     required this.enabled,
     required this.onPlayPause,
@@ -612,8 +682,9 @@ class _TransportControls extends StatelessWidget {
 
 /// Bouton muet, tiersce zone à droite des deux branches de mise en page :
 /// icône redondante (forme), libellé d'état explicite, cible 48 px.
-class _MuteButton extends StatelessWidget {
-  const _MuteButton({
+class PlayerMuteButton extends StatelessWidget {
+  const PlayerMuteButton({
+    super.key,
     required this.muted,
     required this.enabled,
     required this.onPressed,
@@ -688,7 +759,10 @@ class _PlayPauseButton extends StatelessWidget {
                       : tokens.btnPrimaryText,
                 ),
               ),
-          icon: AppIcon(playing ? ControlIcons.pause : ControlIcons.play),
+          icon: AmIconSwap(
+            switchKey: playing,
+            child: AppIcon(playing ? ControlIcons.pause : ControlIcons.play),
+          ),
         ),
       ),
     );

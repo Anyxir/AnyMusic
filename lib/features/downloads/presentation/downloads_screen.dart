@@ -19,6 +19,7 @@ library;
 
 import 'dart:async';
 
+import 'package:anymusic/shared/widgets/am_motion.dart';
 import 'package:anymusic/core/theme/app_tokens.dart';
 import 'package:anymusic/domain/repositories/download_repository.dart';
 import 'package:anymusic/features/downloads/downloads_controller.dart';
@@ -174,8 +175,11 @@ class _DownloadsScreenState extends ConsumerState<DownloadsScreen> {
                     itemCount: state.tracks.length,
                     separatorBuilder: (_, _) =>
                         SizedBox(height: tokens.spaceSm),
-                    itemBuilder: (context, index) =>
-                        _DownloadedTrackTile(track: state.tracks[index]),
+                    itemBuilder: (context, index) => AmEntrance(
+                      index: index,
+                      id: 'download-${state.tracks[index].id}',
+                      child: _DownloadedTrackTile(track: state.tracks[index]),
+                    ),
                   ),
                 ),
             ],

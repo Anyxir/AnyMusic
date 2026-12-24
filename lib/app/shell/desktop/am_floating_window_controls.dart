@@ -19,6 +19,7 @@ library;
 
 import 'package:anymusic/app/shell/desktop/am_desktop_mode.dart';
 import 'package:anymusic/app/shell/desktop/am_window_header.dart';
+import 'package:anymusic/app/window/window_fullscreen.dart';
 import 'package:anymusic/app/window/window_ops.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -38,6 +39,11 @@ class AmFloatingWindowControls extends ConsumerWidget {
 
     // Aucun fondu d'animation (retour 2026-11-18) : la fermeture et la
     // réduction sont des opérations natives Windows, jouées par le système.
-    return AmWindowControls(ops: ops);
+    // Plein écran : aucun chrome (sortie par F11, Échap ou le bouton).
+    return WindowFullscreenBuilder(
+      ops: ops,
+      builder: (context, fullscreen) =>
+          fullscreen ? const SizedBox.shrink() : AmWindowControls(ops: ops),
+    );
   }
 }

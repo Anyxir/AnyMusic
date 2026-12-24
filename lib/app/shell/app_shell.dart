@@ -1,7 +1,10 @@
 import 'package:anymusic/app/shell/app_navigation.dart';
 import 'package:anymusic/app/window/window_drag_area.dart';
 import 'package:anymusic/core/theme/design_tokens.dart';
+import 'package:anymusic/core/theme/glass.dart';
+import 'package:anymusic/shared/widgets/am_motion.dart';
 import 'package:anymusic/shared/widgets/app_page.dart';
+import 'package:anymusic/shared/widgets/lucid_scope.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
@@ -74,11 +77,76 @@ class AppShell extends StatelessWidget {
       ),
     );
 
+    // Bureau : [LucidShell] porte déjà le rail, le panneau et le lecteur.
+    if (LucidShellScope.isActive(context)) {
+      return Material(
+        type: MaterialType.transparency,
+        child: AmBranchFade(
+          index: shell.currentIndex,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              header,
+              Expanded(child: content),
+            ],
+          ),
+        ),
+      );
+    }
+
+    // Large : en-tête et contenu vivent dans un panneau « Lucid » flottant
+    // (surface à 30 %, liseré 1 px, rayon 16, écart de 8 px) posé sur la
+    // pochette floutée. Pas de flou ici : l'arrière-plan l'est déjà.
+    final mainView = useRail
+        ? Padding(
+            padding: EdgeInsets.fromLTRB(
+              AppGlass.panelGap,
+              AppGlass.panelGap,
+              AppGlass.panelGap,
+              bottomSlot == null ? AppGlass.panelGap : 0,
+            ),
+            child: DecoratedBox(
+              key: const Key('shell-main-panel'),
+              position: DecorationPosition.foreground,
+              decoration: BoxDecoration(
+                borderRadius: AppRadius.brLg,
+                border: Border.all(color: AppGlass.rim),
+              ),
+              child: ClipRRect(
+                borderRadius: AppRadius.brLg,
+                child: ColoredBox(
+                  color: AppGlass.mainBg,
+                  // Changement d'onglet : fondu + glissement, sans remonter
+                  // les branches (états conservés).
+                  child: AmBranchFade(
+                    index: shell.currentIndex,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        header,
+                        Expanded(child: content),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          )
+        : null;
+
     final column = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        header,
-        Expanded(child: content),
+        if (mainView != null)
+          Expanded(child: mainView)
+        else ...[
+          header,
+          Expanded(
+            child: AmBranchFade(index: shell.currentIndex, child: content),
+          ),
+        ],
+        if (useRail && bottomSlot != null)
+          const SizedBox(height: AppGlass.panelGap),
         if (bottomSlot != null)
           SafeArea(top: false, bottom: useRail, child: bottomSlot!),
         if (!useRail)

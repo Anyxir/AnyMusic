@@ -22,6 +22,9 @@ Future<bool> confirmPlaylistDeletion(
   BuildContext context, {
   required String name,
 }) async {
+  // Le dialogue vit sur le navigateur racine : le fermer par le navigateur
+  // le plus proche dépilerait la page de la coquille à sa place.
+  final navigator = Navigator.of(context, rootNavigator: true);
   final confirmed = await showAmDialog<bool>(
     context: context,
     title: 'Supprimer la playlist ?',
@@ -31,12 +34,12 @@ Future<bool> confirmPlaylistDeletion(
     actions: [
       GlassDialogAction(
         label: 'Annuler',
-        onPressed: () => Navigator.of(context).pop(false),
+        onPressed: () => navigator.pop(false),
       ),
       GlassDialogAction(
         label: 'Supprimer',
         isDestructive: true,
-        onPressed: () => Navigator.of(context).pop(true),
+        onPressed: () => navigator.pop(true),
       ),
     ],
   );

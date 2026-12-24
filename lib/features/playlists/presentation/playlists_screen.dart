@@ -85,6 +85,12 @@ class _PlaylistsScreenState extends ConsumerState<PlaylistsScreen> {
   @override
   Widget build(BuildContext context) {
     final tokens = context.amTokens;
+    // Bureau : la page porte elle-même ses boutons Créer et Importer.
+    final showFabs =
+        !ref.watch(amDesktopModeProvider) ||
+        ref.watch(
+          playlistsControllerProvider.select((s) => s.playlists.isEmpty),
+        );
 
     // Chrome T6 : le Scaffold/AppBar ont disparu (ils vivent sur la
     // coquille) — l'écran est un contenu nu (liste + bandeau d'échec) avec
@@ -98,51 +104,52 @@ class _PlaylistsScreenState extends ConsumerState<PlaylistsScreen> {
         fit: StackFit.expand,
         children: [
           SafeArea(child: _body(context)),
-          Align(
-            alignment: Alignment.bottomRight,
-            child: Padding(
-              padding: EdgeInsets.all(tokens.spaceMd),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  // Bouton Importer
-                  Semantics(
-                    key: const Key('playlists-import'),
-                    button: true,
-                    label: 'Importer une playlist',
-                    child: FloatingActionButton(
-                      heroTag: 'import-playlist',
-                      tooltip: 'Importer une playlist',
-                      foregroundColor: tokens.btnPrimaryText,
-                      backgroundColor: tokens.btnPrimaryBg,
-                      onPressed: () => _showImportSheet(context),
-                      child: const AppIcon(MingCuteIcons.downloadLine),
-                    ),
-                  ),
-                  SizedBox(height: tokens.spaceSm),
-                  // Bouton Créer
-                  Semantics(
-                    key: const Key('playlists-create'),
-                    button: true,
-                    label: 'Créer une playlist',
-                    child: FloatingActionButton(
-                      heroTag: 'create-playlist',
-                      tooltip: 'Créer une playlist',
-                      foregroundColor: tokens.btnPrimaryText,
-                      backgroundColor: tokens.btnPrimaryBg,
-                      onPressed: () => _showNameSheet(
-                        context,
-                        title: 'Créer une playlist',
-                        initialName: '',
+          if (showFabs)
+            Align(
+              alignment: Alignment.bottomRight,
+              child: Padding(
+                padding: EdgeInsets.all(tokens.spaceMd),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    // Bouton Importer
+                    Semantics(
+                      key: const Key('playlists-import'),
+                      button: true,
+                      label: 'Importer une playlist',
+                      child: FloatingActionButton(
+                        heroTag: 'import-playlist',
+                        tooltip: 'Importer une playlist',
+                        foregroundColor: tokens.btnPrimaryText,
+                        backgroundColor: tokens.btnPrimaryBg,
+                        onPressed: () => _showImportSheet(context),
+                        child: const AppIcon(MingCuteIcons.downloadLine),
                       ),
-                      child: const AppIcon(MingCuteIcons.addLine),
                     ),
-                  ),
-                ],
+                    SizedBox(height: tokens.spaceSm),
+                    // Bouton Créer
+                    Semantics(
+                      key: const Key('playlists-create'),
+                      button: true,
+                      label: 'Créer une playlist',
+                      child: FloatingActionButton(
+                        heroTag: 'create-playlist',
+                        tooltip: 'Créer une playlist',
+                        foregroundColor: tokens.btnPrimaryText,
+                        backgroundColor: tokens.btnPrimaryBg,
+                        onPressed: () => _showNameSheet(
+                          context,
+                          title: 'Créer une playlist',
+                          initialName: '',
+                        ),
+                        child: const AppIcon(MingCuteIcons.addLine),
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
-          ),
         ],
       ),
     );
@@ -199,7 +206,16 @@ class _PlaylistsScreenState extends ConsumerState<PlaylistsScreen> {
 
     // Desktop : grille de cartes ; Mobile : liste existante
     if (isDesktop) {
-      return PlaylistsGrid(playlists: state.playlists, failure: failure);
+      return PlaylistsGrid(
+        playlists: state.playlists,
+        failure: failure,
+        onCreate: () => _showNameSheet(
+          context,
+          title: 'Créer une playlist',
+          initialName: '',
+        ),
+        onImport: () => _showImportSheet(context),
+      );
     }
 
     return CustomScrollView(

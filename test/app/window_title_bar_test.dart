@@ -23,6 +23,23 @@ import '../helpers/app.dart';
 /// Faux de poche : journal des appels + flux `maximizedChanged` piloté
 /// par le test (aucun plugin de fenêtre n'est monté).
 class FakeWindowOps implements WindowOps {
+  int fullscreenCalls = 0;
+  bool _isFullscreen = false;
+  final StreamController<bool> _fullscreen = StreamController<bool>.broadcast();
+
+  @override
+  bool get fullscreen => _isFullscreen;
+
+  @override
+  Stream<bool> get fullscreenChanged => _fullscreen.stream;
+
+  @override
+  Future<void> setFullscreen(bool value) async {
+    fullscreenCalls++;
+    _isFullscreen = value;
+    _fullscreen.add(value);
+  }
+
   /// Appels reçus, dans l'ordre.
   final List<String> calls = <String>[];
 

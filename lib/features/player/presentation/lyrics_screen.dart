@@ -9,6 +9,7 @@ library;
 import 'dart:ui';
 
 import 'package:anymusic/app/window/window_drag_area.dart';
+import 'package:anymusic/app/window/window_fullscreen.dart';
 import 'package:anymusic/core/theme/design_tokens.dart';
 import 'package:anymusic/core/theme/glass.dart';
 import 'package:anymusic/core/theme/typography.dart';
@@ -18,6 +19,7 @@ import 'package:anymusic/features/player/lyrics_controller.dart';
 import 'package:anymusic/features/player/player_controller.dart';
 import 'package:anymusic/features/player/presentation/lyrics_view.dart';
 import 'package:anymusic/shared/icons/app_icon.dart';
+import 'package:anymusic/shared/widgets/am_pulse.dart';
 import 'package:anymusic/shared/widgets/song_cover.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_mingcute/flutter_mingcute.dart';
@@ -25,7 +27,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 /// Ouvre l'écran des paroles par-dessus le lecteur (fondu).
 Future<void> showLyricsScreen(BuildContext context) {
-  return Navigator.of(context).push(
+  return Navigator.of(context, rootNavigator: true).push(
     PageRouteBuilder<void>(
       settings: const RouteSettings(name: 'lyrics'),
       transitionDuration: AppMotion.of(context, AppMotion.slow),
@@ -112,6 +114,11 @@ class LyricsScreen extends ConsumerWidget {
                           color: AppPalette.textPrimary,
                         ),
                       ),
+                    ),
+                    const Positioned(
+                      right: AppSpacing.md,
+                      bottom: AppSpacing.md,
+                      child: WindowFullscreenButton(),
                     ),
                   ],
                 );
@@ -371,25 +378,24 @@ class _CoverBackdrop extends StatefulWidget {
   State<_CoverBackdrop> createState() => _CoverBackdropState();
 }
 
-class _CoverBackdropState extends State<_CoverBackdrop>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _spin = AnimationController(
-    vsync: this,
-    duration: const Duration(seconds: 90),
-  );
+class _CoverBackdropState extends State<_CoverBackdrop> {
+  /// Durée d'un tour (s) et part du tour accomplie (0 → 1).
+  static const double _turn = 90;
+  final ValueNotifier<double> _spin = ValueNotifier(0);
+
+  void _onPulse(double dt) => _spin.value = (_spin.value + dt / _turn) % 1;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (AppMotion.reduced(context)) {
-      _spin.stop();
-    } else if (!_spin.isAnimating) {
-      _spin.repeat();
-    }
+    final still =
+        AppMotion.reduced(context) || !TickerMode.valuesOf(context).enabled;
+    still ? AmPulse.instance.remove(_onPulse) : AmPulse.instance.add(_onPulse);
   }
 
   @override
   void dispose() {
+    AmPulse.instance.remove(_onPulse);
     _spin.dispose();
     super.dispose();
   }

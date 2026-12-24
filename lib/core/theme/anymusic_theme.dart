@@ -388,8 +388,16 @@ ThemeData buildAnymusicTheme(AnymusicAppearance appearance) {
       ),
     ),
 
+    // Barre de défilement Lucid : fine, blanc 25 % → 50 % survol → 75 %
+    // en glisser.
     scrollbarTheme: ScrollbarThemeData(
-      thumbColor: const WidgetStatePropertyAll(AppPalette.outline),
+      thumbColor: WidgetStateProperty.resolveWith(
+        (states) => states.contains(WidgetState.dragged)
+            ? const Color(0xBFF5F2EC)
+            : states.contains(WidgetState.hovered)
+            ? const Color(0x80F5F2EC)
+            : const Color(0x40F5F2EC),
+      ),
       radius: const Radius.circular(AppRadius.pill),
       thickness: const WidgetStatePropertyAll(6),
     ),

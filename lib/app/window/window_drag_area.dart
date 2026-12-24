@@ -23,8 +23,11 @@ class WindowDragArea extends ConsumerWidget {
     final ops = ref.watch(windowOpsProvider);
     return GestureDetector(
       behavior: HitTestBehavior.translucent,
-      onPanStart: (_) => ops.startDragging(),
-      onDoubleTap: ops.toggleMaximize,
+      onPanStart: (_) {
+        if (!ops.fullscreen) ops.startDragging();
+      },
+      onDoubleTap: () =>
+          ops.fullscreen ? ops.setFullscreen(false) : ops.toggleMaximize(),
       child: child,
     );
   }

@@ -12,6 +12,7 @@ import 'package:anymusic/app/shell/desktop/am_metrics.dart';
 import 'package:anymusic/app/splash_gate.dart';
 import 'package:anymusic/shared/widgets/am_page_background.dart';
 import 'package:anymusic/app/window/am_window_config.dart';
+import 'package:anymusic/app/window/window_fullscreen.dart';
 import 'package:anymusic/app/window/window_ops.dart';
 import 'package:anymusic/app/window/window_title_bar.dart';
 import 'package:anymusic/core/toast/am_toast.dart';
@@ -39,6 +40,7 @@ import 'package:anymusic/features/player/player_controller.dart';
 import 'package:anymusic/features/player/taskbar_listener.dart';
 import 'package:anymusic/features/search/search_controller.dart';
 import 'package:anymusic/core/theme/glass_theme.dart';
+import 'package:anymusic/core/theme/lucid_appearance.dart';
 import 'package:anymusic/sync/sync_feature.dart';
 import 'package:anymusic/shared/widgets/smooth_wheel_scroll.dart';
 import 'package:flutter/material.dart';
@@ -197,7 +199,11 @@ Future<void> main() async {
         windowOpsProvider.overrideWithValue(WindowManagerOps()),
       // Mode bureau AnyMusic : la coquille frameless remplace le chrome
       // Liquid Glass (décision de plateforme, prise au montage).
-      if (amDesktop) amDesktopModeProvider.overrideWithValue(true),
+      if (amDesktop) ...[
+        amDesktopModeProvider.overrideWithValue(true),
+        // Fond vivant : bureau seulement (batterie sur téléphone).
+        ambientMotionProvider.overrideWithValue(true),
+      ],
     ],
   );
 
@@ -432,6 +438,10 @@ class _AnymusicAppState extends State<AnymusicApp> {
   // Une seule instance de routeur pour toute la vie du widget : la créer dans
   // `build()` réinitialiserait la position de navigation à chaque rebuild.
   late final GoRouter _router = AnymusicRouter.create(
+    desktop: ProviderScope.containerOf(
+      context,
+      listen: false,
+    ).read(amDesktopModeProvider),
     initialLocation: widget.initialLocation ?? '/',
     navigatorKey: widget.navigatorKey,
   );
@@ -472,25 +482,30 @@ class _AnymusicAppState extends State<AnymusicApp> {
           // Portail des toasts AnyMusic (E-19..E-21) : viewport `top-44`,
           // max 3, remplacement par id stable — au-dessus du contenu routé
           // et du chrome de fenêtre.
-          builder: (context, ref, _) => AmToastPortal(
-            bus: ref.watch(amToastBusProvider),
-            // Molette fluide pour toutes les listes de l'app.
-            child: SmoothWheelScroll(
-              child: Stack(
-                children: [
-                  Positioned.fill(child: _RootAmBackground(router: _router)),
-                  Positioned.fill(child: routedTree),
-                  // Chrome de fenêtre AnyMusic en superposition : les contrôles
-                  // (réduire / agrandir ↔ restaurer / fermer) font partie de la
-                  // fenêtre, pas de la coquille — ils doivent survivre aux routes
-                  // de haut niveau qui démontent `AmDesktopShell` (la barre
-                  // disparaissait en ouvrant un détail, bug 2026-11-18).
-                  const Positioned(
-                    top: amWindowPillTop,
-                    right: amWindowPillRight,
-                    child: AmFloatingWindowControls(),
-                  ),
-                ],
+          builder: (context, ref, _) => LucidAppearanceScope(
+            appearance: ref.watch(lucidAppearanceProvider),
+            child: AmToastPortal(
+              bus: ref.watch(amToastBusProvider),
+              // Molette fluide pour toutes les listes de l'app.
+              child: SmoothWheelScroll(
+                child: Stack(
+                  children: [
+                    Positioned.fill(child: _RootAmBackground(router: _router)),
+                    Positioned.fill(
+                      child: WindowFullscreenKeys(child: routedTree),
+                    ),
+                    // Chrome de fenêtre AnyMusic en superposition : les contrôles
+                    // (réduire / agrandir ↔ restaurer / fermer) font partie de la
+                    // fenêtre, pas de la coquille — ils doivent survivre aux routes
+                    // de haut niveau qui démontent `AmDesktopShell` (la barre
+                    // disparaissait en ouvrant un détail, bug 2026-11-18).
+                    const Positioned(
+                      top: amWindowPillTop,
+                      right: amWindowPillRight,
+                      child: AmFloatingWindowControls(),
+                    ),
+                  ],
+                ),
               ),
             ),
           ),
@@ -538,9 +553,23 @@ class _RootAmBackground extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final location = ref.watch(_goRouterLocationProvider(router));
     return AmPageBackground(
+      root: true,
       coverUrl: ref.watch(amRouteCoverUrlProvider(location)),
+      // Lucid : la pochette du morceau en cours habille toute l'app.
+      ambientUrl: ref.watch(
+        playerControllerProvider.select((s) => s.song?.coverUrl),
+      ),
     );
   }
+}
+
+/// Chemin de la page affichée. Après un `push`, l'URI du routeur reste celle
+/// de la page de base : la page poussée se lit sur la dernière correspondance.
+String _visibleLocation(GoRouter router) {
+  final config = router.routerDelegate.currentConfiguration;
+  final last = config.lastOrNull;
+  final uri = last is ImperativeRouteMatch ? last.matches.uri : config.uri;
+  return uri.toString();
 }
 
 /// Provider qui expose la localisation courante du router sans déclencher
@@ -552,7 +581,7 @@ final _goRouterLocationProvider = Provider.family<String, GoRouter>((
   // On écoute les changements de route via le stream du router
   final asyncLocation = ref.watch(_goRouterLocationStreamProvider(router));
   return asyncLocation.value ??
-      router.routerDelegate.currentConfiguration.uri.toString();
+      _visibleLocation(router);
 });
 
 /// Stream provider qui émet la localisation à chaque changement de route.
@@ -563,7 +592,7 @@ final _goRouterLocationStreamProvider = StreamProvider.family<String, GoRouter>(
     void listener() {
       if (!controller.isClosed) {
         controller.add(
-          router.routerDelegate.currentConfiguration.uri.toString(),
+          _visibleLocation(router),
         );
       }
     }
@@ -574,7 +603,7 @@ final _goRouterLocationStreamProvider = StreamProvider.family<String, GoRouter>(
       controller.close();
     });
     // Émission initiale
-    controller.add(router.routerDelegate.currentConfiguration.uri.toString());
+    controller.add(_visibleLocation(router));
     return controller.stream;
   },
 );

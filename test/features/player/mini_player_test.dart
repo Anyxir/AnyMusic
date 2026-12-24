@@ -6,6 +6,7 @@
 // faux (jamais media_kit, jamais réseau).
 import 'dart:async';
 
+import 'package:anymusic/core/theme/glass.dart';
 import 'package:anymusic/app/composition.dart';
 import 'package:anymusic/core/theme/am_tokens.dart';
 import 'package:anymusic/data/local/app_database.dart';
@@ -100,6 +101,9 @@ Future<void> _startPlaying(WidgetTester t) async {
   engine.emitProcessingState(PlaybackProcessingState.ready);
   engine.emitPlaying(true);
   await t.pump();
+  // La barre monte en se dépliant (AppMotion.slow) : on attend la fin de
+  // son entrée avant de viser ses commandes.
+  await t.pump(const Duration(milliseconds: 500));
 }
 
 void main() {
@@ -259,6 +263,8 @@ void main() {
     engine.emitProcessingState(PlaybackProcessingState.ready);
     engine.emitPlaying(true);
     await t.pump();
+    // Fin de l'entrée dépliée de la barre (AppMotion.slow).
+    await t.pump(const Duration(milliseconds: 500));
 
     final bar = t.getSemantics(find.byKey(const Key('mini-player-progress')));
     expect(bar.label, 'Progression de la lecture');
@@ -412,6 +418,8 @@ void main() {
     engine.emitProcessingState(PlaybackProcessingState.ready);
     engine.emitPlaying(true);
     await t.pump();
+    // Fin de l'entrée dépliée de la barre (AppMotion.slow).
+    await t.pump(const Duration(milliseconds: 500));
     expect(container.read(playerControllerProvider).song, _song);
 
     await t.tap(find.byKey(const Key('mini-player-next')));
@@ -787,12 +795,12 @@ void main() {
     final dur = t.getRect(find.byKey(const Key('mini-player-duration')));
     expect(
       pos.left - bar.left,
-      greaterThanOrEqualTo(tokens.spaceMd + tokens.spaceLg - 0.1),
+      greaterThanOrEqualTo(AppGlass.panelGap + tokens.spaceLg - 0.1),
       reason: 'temps ecoule a gouttiere spaceLg du cadre',
     );
     expect(
       bar.right - dur.right,
-      greaterThanOrEqualTo(tokens.spaceMd + tokens.spaceLg - 0.1),
+      greaterThanOrEqualTo(AppGlass.panelGap + tokens.spaceLg - 0.1),
       reason: 'duree a gouttiere spaceLg du cadre',
     );
     expect(t.takeException(), isNull);
@@ -1091,6 +1099,8 @@ void main() {
       container.read(playerControllerProvider.notifier).playSong(_song),
     );
     await t.pump();
+    // Fin de l'entrée dépliée de la barre (AppMotion.slow).
+    await t.pump(const Duration(milliseconds: 500));
 
     await t.tap(find.byKey(const Key('mini-player-open')));
     await t.pump();

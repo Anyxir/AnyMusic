@@ -28,7 +28,7 @@ import 'package:anymusic/features/player/lyrics_controller.dart';
 import 'package:anymusic/features/player/player_controller.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/scheduler.dart';
+import 'package:anymusic/shared/widgets/am_pulse.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 /// Ivoire des mots non chantés.
@@ -47,16 +47,15 @@ class LyricsView extends ConsumerStatefulWidget {
   ConsumerState<LyricsView> createState() => _LyricsViewState();
 }
 
-class _LyricsViewState extends ConsumerState<LyricsView>
-    with SingleTickerProviderStateMixin {
+class _LyricsViewState extends ConsumerState<LyricsView> {
   final ScrollController _scroll = ScrollController();
 
   /// Horloge lissée : position du lecteur extrapolée image par image.
   final ValueNotifier<Duration> _clock = ValueNotifier(Duration.zero);
-  late final Ticker _ticker;
   Duration _basePosition = Duration.zero;
   DateTime _baseAt = DateTime.now();
   bool _playing = false;
+  bool _visible = true;
 
   List<LyricItem> _items = const [];
   List<GlobalKey> _keys = const [];
@@ -70,7 +69,6 @@ class _LyricsViewState extends ConsumerState<LyricsView>
   void initState() {
     super.initState();
     _rebuildItems();
-    _ticker = createTicker(_onTick)..start();
     final s = ref.read(playerControllerProvider);
     _sync(s.position, s.status == PlayerStatus.playing);
     _clock.value = _basePosition;
@@ -79,11 +77,28 @@ class _LyricsViewState extends ConsumerState<LyricsView>
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // Muette sous une page qui la recouvre, comme un `Ticker`.
+    _visible = TickerMode.valuesOf(context).enabled;
+    _syncPulse();
+  }
+
+  /// L'horloge ne bat que pendant la lecture d'un texte synchronisé.
+  void _syncPulse() => _playing && _visible && widget.lyrics.synced
+      ? AmPulse.instance.add(_onPulse)
+      : AmPulse.instance.remove(_onPulse);
+
+  void _onPulse(double _) => _advance();
+
+  @override
   void didUpdateWidget(covariant LyricsView oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (!identical(oldWidget.lyrics, widget.lyrics)) {
       _rebuildItems();
       _active = -1;
+      _syncPulse();
+      _advanceSoon();
     }
   }
 
@@ -99,7 +114,13 @@ class _LyricsViewState extends ConsumerState<LyricsView>
     _playing = playing;
   }
 
-  void _onTick(Duration _) {
+  /// En pause, l'horloge est arrêtée : un seul rattrapage après un saut,
+  /// hors de la phase de construction.
+  void _advanceSoon() => scheduleMicrotask(() {
+    if (mounted) _advance();
+  });
+
+  void _advance() {
     var t = _basePosition;
     if (_playing) {
       final elapsed = DateTime.now().difference(_baseAt);
@@ -120,10 +141,13 @@ class _LyricsViewState extends ConsumerState<LyricsView>
   void _follow({bool jump = false}) {
     if (_userScrolling || _active < 0 || _active >= _keys.length) return;
     final ctx = _keys[_active].currentContext;
-    if (ctx == null) return;
+    final line = ctx?.findRenderObject();
+    if (ctx == null || line == null || !_scroll.hasClients) return;
     final reduced = AppMotion.reduced(context);
-    Scrollable.ensureVisible(
-      ctx,
+    // Cette liste seulement : `Scrollable.ensureVisible` ferait aussi défiler
+    // les listes parentes (panneau « À l'écoute »).
+    _scroll.position.ensureVisible(
+      line,
       alignment: 0.33,
       duration: jump || reduced
           ? Duration.zero
@@ -151,11 +175,12 @@ class _LyricsViewState extends ConsumerState<LyricsView>
     _userScrolling = false;
     ref.read(playerControllerProvider.notifier).seekTo(item.start);
     _sync(item.start, _playing);
+    _advanceSoon();
   }
 
   @override
   void dispose() {
-    _ticker.dispose();
+    AmPulse.instance.remove(_onPulse);
     _resumeFollow?.cancel();
     _clock.dispose();
     _scroll.dispose();
@@ -168,6 +193,8 @@ class _LyricsViewState extends ConsumerState<LyricsView>
       final playing = next.status == PlayerStatus.playing;
       if (prev?.position != next.position || prev?.status != next.status) {
         _sync(next.position, playing);
+        _syncPulse();
+        _advanceSoon();
       }
     });
 

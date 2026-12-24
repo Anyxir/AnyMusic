@@ -1,584 +1,411 @@
-/// Grille de cartes playlists (design refonte 2026-11-16) :
-/// Carte "Titres aimes" + cartes playlists (collage 2x2) + section Artistes.
-/// Desktop uniquement ; mobile garde la liste existante.
+/// Page Playlists du bureau : accès rapides, playlists en cartes, derniers
+/// titres aimés et artistes. Le mobile garde sa liste.
 library;
 
+import 'dart:async';
+import 'dart:math' as math;
+
+import 'package:anymusic/core/errors/failures.dart';
 import 'package:anymusic/core/theme/design_tokens.dart';
 import 'package:anymusic/core/theme/glass.dart';
 import 'package:anymusic/core/theme/typography.dart';
-import 'package:anymusic/core/errors/failures.dart';
-import 'package:anymusic/core/theme/am_tokens.dart';
+import 'package:anymusic/domain/models/player_state.dart';
 import 'package:anymusic/domain/models/song.dart';
 import 'package:anymusic/domain/repositories/liked_artists_repository.dart';
 import 'package:anymusic/features/artist/liked_artists_controller.dart';
-
+import 'package:anymusic/features/artist/presentation/artist_screen.dart';
+import 'package:anymusic/features/player/player_controller.dart';
+import 'package:anymusic/features/playlists/playlist_playback.dart';
+import 'package:anymusic/features/playlists/playlists_controller.dart';
 import 'package:anymusic/features/playlists/presentation/playlist_detail_screen.dart';
+import 'package:anymusic/features/playlists/presentation/playlist_failure_banner.dart';
 import 'package:anymusic/shared/icons/app_icon.dart';
+import 'package:anymusic/shared/widgets/am_motion.dart';
+import 'package:anymusic/shared/widgets/lucid_cards.dart';
+import 'package:anymusic/shared/widgets/playlist_mosaic.dart';
+import 'package:anymusic/shared/widgets/pressable.dart';
 import 'package:anymusic/shared/widgets/song_cover.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_mingcute/flutter_mingcute.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
-/// Grille de playlists : Liked + playlists + section Artistes.
+const double _gap = AppSpacing.md;
+const int _maxQuickTiles = 8;
+
 class PlaylistsGrid extends ConsumerWidget {
-  const PlaylistsGrid({super.key, required this.playlists, this.failure});
+  const PlaylistsGrid({
+    required this.playlists,
+    required this.onCreate,
+    required this.onImport,
+    super.key,
+    this.failure,
+  });
 
   final List<Playlist> playlists;
+  final VoidCallback onCreate;
+  final VoidCallback onImport;
   final Failure? failure;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final tokens = context.amTokens;
+    final liked = playlists.where((p) => p.isLikedSongs).firstOrNull;
+    final others = playlists.where((p) => !p.isLikedSongs).toList();
+    final artists = ref.watch(likedArtistsControllerProvider);
+    final quick = [?liked, ...others].take(_maxQuickTiles).toList();
 
-    final likedPlaylist = playlists.where((p) => p.isLikedSongs).firstOrNull;
-    final otherPlaylists = playlists.where((p) => !p.isLikedSongs).toList();
-    final likedArtists = ref.watch(likedArtistsControllerProvider);
+    return LayoutBuilder(
+      builder: (context, c) {
+        final width = c.maxWidth - 2 * AppSpacing.lg;
+        final tileColumns = (width / 230).floor().clamp(1, 4);
+        // Cartes d'environ 190 px : une rangée remplit toujours la largeur.
+        final columns = math.max(2, (width / 190).floor());
+        final cardWidth = (width - (columns - 1) * _gap) / columns;
+        final cardGrid = SliverGridDelegateWithFixedCrossAxisCount(
+          crossAxisCount: columns,
+          mainAxisExtent: cardWidth + LucidMediaCard.textHeight,
+          crossAxisSpacing: _gap,
+          mainAxisSpacing: _gap,
+        );
 
-    final slivers = <Widget>[];
-
-    if (failure != null) {
-      slivers.add(
-        SliverToBoxAdapter(
-          child: Padding(
-            padding: EdgeInsets.all(tokens.spaceMd),
-            child: _FailureBanner(failure: failure!),
-          ),
-        ),
-      );
-      slivers.add(SliverToBoxAdapter(child: SizedBox(height: tokens.spaceMd)));
-    }
-
-    slivers.add(
-      SliverPadding(
-        padding: EdgeInsets.fromLTRB(
-          tokens.spaceMd,
-          tokens.spaceMd,
-          tokens.spaceMd,
-          tokens.spaceXl * 4,
-        ),
-        sliver: _buildContentSliver(
-          tokens: tokens,
-          likedPlaylist: likedPlaylist,
-          otherPlaylists: otherPlaylists,
-          likedArtists: likedArtists,
-        ),
-      ),
-    );
-
-    return CustomScrollView(slivers: slivers);
-  }
-
-  Widget _buildContentSliver({
-    required AmTokens tokens,
-    required Playlist? likedPlaylist,
-    required List<Playlist> otherPlaylists,
-    required List<LikedArtist> likedArtists,
-  }) {
-    final hasPlaylists = likedPlaylist != null || otherPlaylists.isNotEmpty;
-    final hasArtists = likedArtists.isNotEmpty;
-
-    if (!hasPlaylists && !hasArtists) {
-      return SliverToBoxAdapter(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            SizedBox(height: 100),
-            _SectionHeader(title: 'Artistes', count: 0),
-            const SizedBox(height: 8),
-            const Center(child: Text('Aucun artiste aime pour l\'instant.')),
-          ],
-        ),
-      );
-    }
-
-    if (hasPlaylists && hasArtists) {
-      return SliverList(
-        delegate: SliverChildListDelegate([
-          _buildPlaylistsGrid(likedPlaylist, otherPlaylists),
-          const SizedBox(height: 32),
-          _buildArtistsSection(likedArtists),
-        ]),
-      );
-    }
-
-    if (hasPlaylists) {
-      return _buildPlaylistsGrid(likedPlaylist, otherPlaylists);
-    }
-
-    return SliverToBoxAdapter(child: _buildArtistsSection(likedArtists));
-  }
-
-  Widget _buildPlaylistsGrid(
-    Playlist? likedPlaylist,
-    List<Playlist> otherPlaylists,
-  ) {
-    return SliverPadding(
-      padding: const EdgeInsets.symmetric(vertical: 16),
-      sliver: SliverGrid(
-        delegate: SliverChildBuilderDelegate((context, index) {
-          if (index == 0 && likedPlaylist != null) {
-            return _LikedCard(
-              playlist: likedPlaylist,
-              key: const Key('liked-card'),
-            );
-          }
-          final playlistIndex = likedPlaylist != null ? index - 1 : index;
-          if (playlistIndex < otherPlaylists.length) {
-            return _PlaylistCard(
-              playlist: otherPlaylists[playlistIndex],
-              key: Key('playlist-card-${otherPlaylists[playlistIndex].id}'),
-            );
-          }
-          return const SizedBox.shrink();
-        }, childCount: (likedPlaylist != null ? 1 : 0) + otherPlaylists.length),
-        gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-          maxCrossAxisExtent: 260,
-          mainAxisExtent: 300,
-          crossAxisSpacing: 16,
-          mainAxisSpacing: 16,
-        ),
-      ),
-    );
-  }
-
-  Widget _buildArtistsSection(List<LikedArtist> likedArtists) {
-    return SliverToBoxAdapter(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const SizedBox(height: 32),
-          _SectionHeader(title: 'Artistes', count: likedArtists.length),
-          const SizedBox(height: 8),
-          Wrap(
-            spacing: 16,
-            runSpacing: 16,
-            children: [
-              for (int i = 0; i < likedArtists.length; i++)
-                _ArtistCard(
-                  artist: likedArtists[i],
-                  key: Key('artist-card-${likedArtists[i].id}'),
-                ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// Carte "Titres aimes" -- coeur sur degrade.
-class _LikedCard extends StatelessWidget {
-  const _LikedCard({super.key, required this.playlist});
-
-  final Playlist playlist;
-
-  @override
-  Widget build(BuildContext context) {
-    final tokens = context.amTokens;
-
-    return _HoverCard(
-      onTap: () => _openPlaylist(context, playlist),
-      child: Container(
-        // Titres aimés : la carte vedette, dorée (AnyAnime : l'or marque
-        // ce qui compte, jamais le décor).
-        decoration: BoxDecoration(
-          borderRadius: AppRadius.brMd,
-          gradient: const LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: [Color(0x47E6B04A), Color(0x0DB07F24)],
-          ),
-          border: Border.all(color: AppGlass.rimHighlighted),
-        ),
-        child: Stack(
-          children: [
-            Positioned.fill(
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  AppIcon(
-                    MingCuteIcons.heartFill,
-                    fontSize: 48,
-                    color: tokens.accentPrimary,
+        return CustomScrollView(
+          slivers: [
+            SliverPadding(
+              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
+              sliver: SliverMainAxisGroup(
+                slivers: [
+                  SliverList.list(
+                    children: [
+                      if (failure != null)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: AppSpacing.md),
+                          child: PlaylistFailureBanner(failure: failure!),
+                        ),
+                      Wrap(
+                        spacing: AppSpacing.sm,
+                        runSpacing: AppSpacing.sm,
+                        children: [
+                          _Chip(
+                            key: const Key('playlists-create'),
+                            icon: MingCuteIcons.addLine,
+                            label: 'Créer une playlist',
+                            onTap: onCreate,
+                          ),
+                          _Chip(
+                            key: const Key('playlists-import'),
+                            icon: MingCuteIcons.downloadLine,
+                            label: 'Importer une playlist',
+                            onTap: onImport,
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: AppSpacing.lg),
+                    ],
                   ),
-                  SizedBox(height: tokens.spaceSm),
-                  Text(
-                    playlist.name,
-                    style: TextStyle(
-                      color: tokens.textPrimary,
-                      fontFamily: tokens.fontHeading,
-                      fontSize: tokens.textSizeLg,
-                      fontWeight: tokens.weightSemiBold,
+                  SliverGrid.builder(
+                    itemCount: quick.length,
+                    gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                      crossAxisCount: tileColumns,
+                      mainAxisExtent: LucidQuickTile.height,
+                      crossAxisSpacing: AppSpacing.sm,
+                      mainAxisSpacing: AppSpacing.sm,
                     ),
-                    textAlign: TextAlign.center,
+                    itemBuilder: (context, i) => AmEntrance(
+                      key: ValueKey('quick-${quick[i].id}'),
+                      index: i,
+                      id: 'quick-${quick[i].id}',
+                      child: _QuickPlaylist(quick[i]),
+                    ),
                   ),
-                  SizedBox(height: tokens.spaceXs),
-                  Text(
-                    _countLabel(playlist.songs.length),
-                    style: TextStyle(
-                      color: tokens.textSecondary,
-                      fontFamily: tokens.fontDefault,
-                      fontSize: tokens.textSizeSm,
+                  if (others.isNotEmpty) ...[
+                    const _Heading('Vos playlists'),
+                    SliverGrid.builder(
+                      itemCount: others.length,
+                      gridDelegate: cardGrid,
+                      itemBuilder: (context, i) => AmEntrance(
+                        key: ValueKey('card-${others[i].id}'),
+                        index: i + 2,
+                        id: 'playlists-${others[i].id}',
+                        child: _PlaylistCard(others[i]),
+                      ),
                     ),
+                  ],
+                  if (liked != null && liked.songs.isNotEmpty) ...[
+                    _Heading(
+                      'Vos titres aimés',
+                      onShowAll: () => _openPlaylist(context, liked),
+                    ),
+                    SliverGrid.builder(
+                      itemCount: math.min(columns, liked.songs.length),
+                      gridDelegate: cardGrid,
+                      itemBuilder: (context, i) => AmEntrance(
+                        key: ValueKey('liked-${liked.songs[i].id}'),
+                        index: i + 3,
+                        id: 'liked-song-${liked.songs[i].id}',
+                        child: _SongCard(playlist: liked, index: i),
+                      ),
+                    ),
+                  ],
+                  if (artists.isNotEmpty) ...[
+                    const _Heading('Vos artistes'),
+                    SliverGrid.builder(
+                      itemCount: artists.length,
+                      gridDelegate: cardGrid,
+                      itemBuilder: (context, i) => AmEntrance(
+                        key: ValueKey('artist-${artists[i].id}'),
+                        index: i + 4,
+                        id: 'liked-artist-${artists[i].id}',
+                        child: LucidMediaCard(
+                          key: Key('artist-card-${artists[i].id}'),
+                          artwork: (side) =>
+                              _ArtistImage(artist: artists[i], side: side),
+                          title: artists[i].name,
+                          subtitle: 'Artiste',
+                          onTap: () => _openArtist(context, artists[i]),
+                        ),
+                      ),
+                    ),
+                  ],
+                  const SliverToBoxAdapter(
+                    child: SizedBox(height: AppSpacing.xxl),
                   ),
                 ],
               ),
             ),
-            Positioned(
-              top: tokens.spaceSm,
-              right: tokens.spaceSm,
-              child: AppIcon(
-                MingCuteIcons.heartFill,
-                fontSize: 20,
-                color: tokens.accentPrimary,
-              ),
-            ),
           ],
-        ),
-      ),
+        );
+      },
     );
-  }
-
-  String _countLabel(int count) {
-    return count == 1 ? '1 morceau' : '$count morceaux';
   }
 }
 
-/// Carte playlist -- collage 2x2 de pochettes.
-class _PlaylistCard extends StatelessWidget {
-  const _PlaylistCard({super.key, required this.playlist});
+String _countLabel(int count) =>
+    count <= 1 ? '$count morceau' : '$count morceaux';
+
+/// Lit [playlist], ou bascule lecture / pause si elle est déjà en cours.
+void _togglePlaylist(
+  WidgetRef ref,
+  Playlist playlist, {
+  required bool current,
+}) {
+  unawaited(
+    current
+        ? ref.read(playerControllerProvider.notifier).togglePlayPause()
+        : ref
+              .read(playlistsControllerProvider.notifier)
+              .playPlaylist(playlist.id),
+  );
+}
+
+(bool current, bool playing) _watchPlayback(WidgetRef ref, Playlist playlist) =>
+    ref.watch(
+      playerControllerProvider.select(
+        (s) =>
+            (isPlaylistCurrent(s, playlist), s.status == PlayerStatus.playing),
+      ),
+    );
+
+class _QuickPlaylist extends ConsumerWidget {
+  const _QuickPlaylist(this.playlist);
 
   final Playlist playlist;
 
   @override
-  Widget build(BuildContext context) {
-    final tokens = context.amTokens;
-
-    return _HoverCard(
-      onTap: () => _openPlaylist(context, playlist),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          AspectRatio(
-            aspectRatio: 1,
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(tokens.radiusLg),
-              child: GridView.count(
-                physics: const NeverScrollableScrollPhysics(),
-                crossAxisCount: 2,
-                children: _buildCollage(context),
-              ),
-            ),
-          ),
-          SizedBox(height: tokens.spaceSm),
-          Text(
-            playlist.name,
-            style: TextStyle(
-              color: tokens.textPrimary,
-              fontFamily: tokens.fontHeading,
-              fontSize: tokens.textSizeMd,
-              fontWeight: tokens.weightSemiBold,
-            ),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-          ),
-          SizedBox(height: tokens.spaceXs),
-          Text(
-            _countLabel(playlist.songs.length),
-            style: TextStyle(
-              color: tokens.textSecondary,
-              fontFamily: tokens.fontDefault,
-              fontSize: tokens.textSizeSm,
-            ),
-          ),
-        ],
+  Widget build(BuildContext context, WidgetRef ref) {
+    final (current, playing) = _watchPlayback(ref, playlist);
+    return LucidQuickTile(
+      key: playlist.isLikedSongs ? const Key('liked-card') : null,
+      artwork: PlaylistMosaic(
+        playlist: playlist,
+        size: LucidQuickTile.height,
+        borderRadius: BorderRadius.zero,
       ),
+      title: playlist.name,
+      current: current,
+      playing: playing,
+      onTap: () => _openPlaylist(context, playlist),
+      onPlay: playlist.songs.isEmpty
+          ? null
+          : () => _togglePlaylist(ref, playlist, current: current),
     );
-  }
-
-  List<Widget> _buildCollage(BuildContext context) {
-    final songs = playlist.songs.take(4).toList();
-
-    if (songs.isEmpty) {
-      return List.generate(4, (_) => _MonogramPlaceholder());
-    }
-
-    return List.generate(4, (i) {
-      if (i < songs.length && songs[i].coverUrl != null) {
-        return SongCover(url: songs[i].coverUrl!, size: double.infinity);
-      }
-      return _MonogramPlaceholder(playlist.name);
-    });
-  }
-
-  String _countLabel(int count) {
-    return count == 1 ? '1 morceau' : '$count morceaux';
   }
 }
 
-/// Placeholder monogramme quand pas de pochette.
-class _MonogramPlaceholder extends StatelessWidget {
-  const _MonogramPlaceholder([this.text]);
+class _PlaylistCard extends ConsumerWidget {
+  const _PlaylistCard(this.playlist);
 
-  final String? text;
+  final Playlist playlist;
 
   @override
-  Widget build(BuildContext context) {
-    final tokens = context.amTokens;
-    final letter = (text?.isNotEmpty == true)
-        ? text!.trim().substring(0, 1).toUpperCase()
-        : 'L';
-
-    return Container(
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [tokens.bgCanvas, tokens.bgPanel],
-        ),
-      ),
-      child: Center(
-        child: Text(
-          letter,
-          style: TextStyle(
-            color: tokens.textSecondary,
-            fontFamily: tokens.fontHeading,
-            fontSize: tokens.textSize3xl,
-            fontWeight: FontWeight.w300,
-          ),
-        ),
-      ),
+  Widget build(BuildContext context, WidgetRef ref) {
+    final (current, playing) = _watchPlayback(ref, playlist);
+    return LucidMediaCard(
+      key: Key('playlist-card-${playlist.id}'),
+      artwork: (side) => PlaylistMosaic(playlist: playlist, size: side),
+      title: playlist.name,
+      subtitle: _countLabel(playlist.songs.length),
+      current: current,
+      playing: playing,
+      onTap: () => _openPlaylist(context, playlist),
+      onPlay: playlist.songs.isEmpty
+          ? null
+          : () => _togglePlaylist(ref, playlist, current: current),
     );
   }
 }
 
-/// Carte artiste -- photo ronde + nom.
-class _ArtistCard extends StatelessWidget {
-  const _ArtistCard({super.key, required this.artist});
+/// Morceau aimé : le lancer lit les titres aimés à partir de lui.
+class _SongCard extends ConsumerWidget {
+  const _SongCard({required this.playlist, required this.index});
+
+  final Playlist playlist;
+  final int index;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final song = playlist.songs[index];
+    final (current, playing) = ref.watch(
+      playerControllerProvider.select(
+        (s) => (s.song?.id == song.id, s.status == PlayerStatus.playing),
+      ),
+    );
+    void play() => unawaited(
+      current
+          ? ref.read(playerControllerProvider.notifier).togglePlayPause()
+          : ref
+                .read(playlistsControllerProvider.notifier)
+                .playPlaylist(playlist.id, startIndex: index),
+    );
+    return LucidMediaCard(
+      artwork: (side) => SongCover(url: song.coverUrl, size: side),
+      title: song.title,
+      subtitle: song.artists.join(', '),
+      current: current,
+      playing: playing,
+      onTap: play,
+      onPlay: play,
+    );
+  }
+}
+
+class _ArtistImage extends StatelessWidget {
+  const _ArtistImage({required this.artist, required this.side});
 
   final LikedArtist artist;
+  final double side;
 
   @override
-  Widget build(BuildContext context) {
-    final tokens = context.amTokens;
-
-    return _HoverCard(
-      onTap: () => _openArtist(context, artist),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Hero(
-            tag: 'artist-cover-${artist.id}',
-            child: ClipOval(
-              child: artist.imageUrl != null
-                  ? Image.network(
-                      artist.imageUrl!,
-                      width: 100,
-                      height: 100,
-                      fit: BoxFit.cover,
-                      cacheWidth: 100,
-                      cacheHeight: 100,
-                      errorBuilder: (_, _, _) => _ArtistFallback(),
-                    )
-                  : _ArtistFallback(),
-            ),
-          ),
-          SizedBox(height: tokens.spaceSm),
-          Text(
-            artist.name,
-            style: TextStyle(
-              color: tokens.textPrimary,
-              fontFamily: tokens.fontDefault,
-              fontSize: tokens.textSizeBase,
-            ),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            textAlign: TextAlign.center,
-          ),
-          SizedBox(height: tokens.spaceXs),
-          Text(
-            'Artiste',
-            style: TextStyle(
-              color: tokens.textSecondary,
-              fontFamily: tokens.fontDefault,
-              fontSize: tokens.textSizeSm,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
+  Widget build(BuildContext context) => ClipOval(
+    child: SongCover(url: artist.imageUrl, size: side),
+  );
 }
 
-class _ArtistFallback extends StatelessWidget {
-  @override
-  Widget build(BuildContext context) {
-    final tokens = context.amTokens;
-    return Container(
-      width: 100,
-      height: 100,
-      decoration: BoxDecoration(
-        gradient: LinearGradient(colors: [tokens.bgCanvas, tokens.bgPanel]),
-      ),
-      child: Center(
-        child: AppIcon(
-          MingCuteIcons.musicFill,
-          color: tokens.textSecondary,
-          fontSize: 32,
-        ),
-      ),
-    );
-  }
-}
-
-/// Wrapper hover + scale animation.
-class _HoverCard extends StatefulWidget {
-  const _HoverCard({required this.child, this.onTap});
-
-  final Widget child;
-  final VoidCallback? onTap;
-
-  @override
-  State<_HoverCard> createState() => _HoverCardState();
-}
-
-class _HoverCardState extends State<_HoverCard> {
-  bool _hovered = false;
-
-  @override
-  Widget build(BuildContext context) {
-    final tokens = context.amTokens;
-    final reduce = MediaQuery.disableAnimationsOf(context);
-
-    return MouseRegion(
-      cursor: SystemMouseCursors.click,
-      onEnter: (_) => reduce ? null : setState(() => _hovered = true),
-      onExit: (_) => reduce ? null : setState(() => _hovered = false),
-      child: GestureDetector(
-        onTap: widget.onTap,
-        child: Semantics(
-          button: true,
-          child: AnimatedScale(
-            scale: _hovered ? 1.02 : 1.0,
-            duration: reduce ? Duration.zero : tokens.durationDefault,
-            curve: Curves.easeOutCubic,
-            child: AnimatedContainer(
-              duration: reduce ? Duration.zero : tokens.durationDefault,
-              curve: Curves.easeOutCubic,
-              // Carte en verre (AnyAnime) : liseré lumineux, teinte d'or et
-              // halo doré au survol.
-              decoration: AppGlass.decoration(
-                borderRadius: AppRadius.brLg,
-                highlighted: _hovered,
-              ).copyWith(boxShadow: _hovered ? AppElevation.goldGlow : null),
-              padding: const EdgeInsets.all(AppSpacing.sm),
-              child: widget.child,
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// En-tete de section.
-class _SectionHeader extends StatelessWidget {
-  const _SectionHeader({required this.title, required this.count});
+class _Heading extends StatelessWidget {
+  const _Heading(this.title, {this.onShowAll});
 
   final String title;
-  final int count;
+  final VoidCallback? onShowAll;
 
   @override
-  Widget build(BuildContext context) {
-    final tokens = context.amTokens;
-    return Row(
-      children: [
-        Semantics(header: true, child: Text(title, style: AppText.section)),
-        if (count > 0) ...[
-          SizedBox(width: tokens.spaceSm),
-          Container(
-            padding: EdgeInsets.symmetric(
-              horizontal: tokens.spaceSm,
-              vertical: 2,
-            ),
-            decoration: BoxDecoration(
-              color: tokens.accentPrimary.withValues(alpha: 0.15),
-              borderRadius: BorderRadius.circular(tokens.radiusFull),
-            ),
-            child: Text(
-              '$count',
-              style: TextStyle(
-                color: tokens.accentPrimary,
-                fontFamily: tokens.fontDefault,
-                fontSize: tokens.textSizeSm,
-                fontWeight: tokens.weightSemiBold,
-              ),
-            ),
-          ),
-        ],
-      ],
-    );
-  }
-}
-
-/// Banniere d'echec.
-class _FailureBanner extends StatelessWidget {
-  const _FailureBanner({required this.failure});
-
-  final Failure failure;
-
-  @override
-  Widget build(BuildContext context) {
-    final tokens = context.amTokens;
-    return Container(
-      padding: EdgeInsets.all(tokens.spaceMd),
-      decoration: BoxDecoration(
-        color: tokens.bgOverlay,
-        borderRadius: BorderRadius.circular(tokens.radiusMd),
-        border: Border.all(color: tokens.borderPrimary),
-      ),
+  Widget build(BuildContext context) => SliverToBoxAdapter(
+    child: Padding(
+      padding: const EdgeInsets.only(top: AppSpacing.xl, bottom: AppSpacing.md),
       child: Row(
         children: [
-          AppIcon(MingCuteIcons.alertFill, color: tokens.accentWarning),
-          SizedBox(width: tokens.spaceSm),
           Expanded(
-            child: Text(
-              failure.toString(),
-              style: TextStyle(
-                color: tokens.textPrimary,
-                fontFamily: tokens.fontDefault,
-                fontSize: tokens.textSizeBase,
-              ),
+            child: Semantics(
+              header: true,
+              child: Text(title, style: AppText.h2),
             ),
           ),
+          if (onShowAll != null)
+            TextButton(
+              onPressed: onShowAll,
+              child: const Text('Tout afficher'),
+            ),
         ],
       ),
-    );
-  }
+    ),
+  );
 }
 
-/// Ouvre le detail de playlist (avec ou sans routeur).
+class _Chip extends StatelessWidget {
+  const _Chip({
+    required this.icon,
+    required this.label,
+    required this.onTap,
+    super.key,
+  });
+
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    button: true,
+    label: label,
+    excludeSemantics: true,
+    onTap: onTap,
+    child: Pressable(
+      onTap: onTap,
+      builder: (context, highlighted) => AnimatedContainer(
+        duration: AppMotion.of(context, AppMotion.normal),
+        height: 36,
+        padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
+        decoration: BoxDecoration(
+          color: highlighted ? AppPalette.goldSubtle : const Color(0x17F5F2EC),
+          borderRadius: AppRadius.brSm,
+          border: Border.all(
+            color: highlighted ? AppGlass.rimHighlighted : AppGlass.rim,
+          ),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            AppIcon(
+              icon,
+              fontSize: 18,
+              color: highlighted ? AppPalette.gold : AppPalette.textPrimary,
+            ),
+            const SizedBox(width: AppSpacing.sm),
+            Text(label, style: AppText.label),
+          ],
+        ),
+      ),
+    ),
+  );
+}
+
+/// Ouvre une playlist, avec ou sans routeur (montage isolé).
 void _openPlaylist(BuildContext context, Playlist playlist) {
   final router = GoRouter.maybeOf(context);
   if (router != null) {
-    router.pushNamed('playlist', pathParameters: {'id': playlist.id});
-  } else {
+    unawaited(
+      router.pushNamed('playlist', pathParameters: {'id': playlist.id}),
+    );
+    return;
+  }
+  unawaited(
     Navigator.of(context).push(
-      MaterialPageRoute(
+      MaterialPageRoute<void>(
         builder: (_) => PlaylistDetailScreen(playlistId: playlist.id),
       ),
-    );
-  }
+    ),
+  );
 }
 
-/// Ouvre la fiche artiste (avec ou sans routeur).
 void _openArtist(BuildContext context, LikedArtist artist) {
   final router = GoRouter.maybeOf(context);
   if (router != null) {
-    router.pushNamed('artist', pathParameters: {'id': artist.id});
-  } else {
-    Navigator.of(context)
-        .push(MaterialPageRoute(builder: (_) => const Placeholder()));
+    unawaited(router.pushNamed('artist', pathParameters: {'id': artist.id}));
+    return;
   }
+  unawaited(
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => ArtistScreen(artistId: artist.id),
+      ),
+    ),
+  );
 }
