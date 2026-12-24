@@ -41,6 +41,18 @@ constexpr int kButtonsZoneInset = 130;
 // reste un titre natif — deplacement + Snap 11 inchanges.
 constexpr int kBackButtonZoneInset = 64;
 
+// Bordure de redimensionnement native (8 px sur Windows 10/11).
+int ResizeFrame() {
+  return ::GetSystemMetrics(SM_CXFRAME) + ::GetSystemMetrics(SM_CXPADDEDBORDER);
+}
+
+// Bord haut redimensionnable : contrairement aux trois autres, Windows ne le
+// rend pas invisible (bande noire au-dessus de l'app). Il est donc pris dans
+// le contenu, sauf agrandi, où la fenêtre ne se redimensionne pas.
+bool IsInTopResizeZone(HWND top_level, const POINT& pt) {
+  return pt.y < ResizeFrame() && !::IsZoomed(top_level);
+}
+
 bool IsInMaxButtonZone(const POINT& pt, const RECT& rc) {
   return pt.y >= 0 && pt.y < kTitleBarHeight &&
          pt.x >= rc.right - kMaxButtonLeftInset &&
@@ -481,6 +493,10 @@ LRESULT CALLBACK FlutterWindow::ChildSubclassProc(HWND window, UINT message,
     RECT rc;
     ::GetClientRect(window, &rc);
 
+    if (IsInTopResizeZone(::GetAncestor(window, GA_ROOT), pt)) {
+      return HTTRANSPARENT;
+    }
+
     // Zone barre de titre : haut 48px, sauf la zone des boutons
     // (droite 130px : minimiser Right-110, agrandir Right-66,
     // fermer Right-22) et la zone du bouton retour (gauche 64px,
@@ -568,6 +584,12 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
     ::ScreenToClient(hwnd, &pt);
     RECT rc;
     ::GetClientRect(hwnd, &rc);
+    if (IsInTopResizeZone(hwnd, pt)) {
+      const int frame = ResizeFrame();
+      if (pt.x < frame) return HTTOPLEFT;
+      if (pt.x >= rc.right - frame) return HTTOPRIGHT;
+      return HTTOP;
+    }
     // Meme carve que l'enfant (ChildSubclassProc) : la bande du bouton
     // retour (gauche 64px) n'est jamais un titre — le clic va a Flutter.
     if (pt.y < kTitleBarHeight && pt.x >= kBackButtonZoneInset &&
@@ -677,12 +699,11 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
   if (message == WM_NCCALCSIZE) {
     if (wparam == TRUE && !fullscreen_) {
       auto* params = reinterpret_cast<NCCALCSIZE_PARAMS*>(lparam);
-      // SM_CXFRAME + SM_CXPADDEDBORDER = largeur totale de la bordure
-      // de redimensionnement (8px sur Windows 10/11).
-      const int frame =
-          ::GetSystemMetrics(SM_CXFRAME) + ::GetSystemMetrics(SM_CXPADDEDBORDER);
+      const int frame = ResizeFrame();
       params->rgrc[0].left += frame;
-      params->rgrc[0].top += frame;
+      // Agrandie, la fenêtre déborde de l'écran de [frame] : à retirer aussi
+      // en haut. Sinon le contenu va jusqu'au bord (pas de bande noire).
+      if (::IsZoomed(hwnd)) params->rgrc[0].top += frame;
       params->rgrc[0].right -= frame;
       params->rgrc[0].bottom -= frame;
     }
@@ -706,13 +727,15 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
     if (hdc) {
       RECT wr;
       ::GetWindowRect(hwnd, &wr);
-      const int frame =
-          ::GetSystemMetrics(SM_CXFRAME) + ::GetSystemMetrics(SM_CXPADDEDBORDER);
+      const int frame = ResizeFrame();
       const int w = wr.right - wr.left;
       const int h = wr.bottom - wr.top;
       HBRUSH brush = ::CreateSolidBrush(RGB(18, 18, 18));
       RECT border;
-      border = {0, 0, w, frame}; ::FillRect(hdc, &border, brush);
+      // Le haut appartient au contenu tant que la fenêtre n'est pas agrandie.
+      if (::IsZoomed(hwnd)) {
+        border = {0, 0, w, frame}; ::FillRect(hdc, &border, brush);
+      }
       border = {0, h - frame, w, h}; ::FillRect(hdc, &border, brush);
       border = {0, 0, frame, h}; ::FillRect(hdc, &border, brush);
       border = {w - frame, 0, w, h}; ::FillRect(hdc, &border, brush);
