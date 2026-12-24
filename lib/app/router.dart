@@ -10,6 +10,7 @@ import 'package:anymusic/features/playlists/presentation/playlist_detail_screen.
 import 'package:anymusic/features/playlists/presentation/playlists_screen.dart';
 import 'package:anymusic/features/player/presentation/mini_player.dart';
 import 'package:anymusic/features/player/presentation/player_screen.dart';
+import 'package:anymusic/features/search/presentation/catalog_playlist_screen.dart';
 import 'package:anymusic/features/search/presentation/search_screen.dart';
 import 'package:anymusic/features/settings/presentation/settings_screen.dart';
 import 'package:flutter/material.dart';
@@ -76,6 +77,17 @@ class AnymusicRouter {
           context,
           state,
           ArtistScreen(artistId: state.pathParameters['id']!),
+        ),
+      ),
+      // Playlist publique trouvée par la recherche : sous `/search`, pour
+      // que le rail garde l'onglet Recherche allumé.
+      GoRoute(
+        name: 'catalog-playlist',
+        path: '/search/playlist/:id',
+        pageBuilder: (context, state) => _page(
+          context,
+          state,
+          CatalogPlaylistScreen(playlistId: state.pathParameters['id']!),
         ),
       ),
       StatefulShellRoute.indexedStack(

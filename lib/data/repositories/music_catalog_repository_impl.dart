@@ -16,8 +16,11 @@ import 'package:anymusic/data/remote/mappers.dart';
 import 'package:anymusic/domain/models/song.dart';
 import 'package:anymusic/domain/repositories/music_catalog_repository.dart';
 
+/// Nombre d'artistes et de playlists demandés par recherche.
+const int _discoveryLimit = 20;
+
 /// Implémentation réseau du catalogue musical.
-class ListenFreeMusicCatalogRepository implements MusicCatalogRepository {
+class ListenFreeMusicCatalogRepository implements CatalogDiscovery {
   /// Repository adossé au [client] fourni (MockClient en test, client HTTP
   /// réel en production — le repli de bases y est déjà borné).
   ListenFreeMusicCatalogRepository(this._client);
@@ -73,6 +76,34 @@ class ListenFreeMusicCatalogRepository implements MusicCatalogRepository {
     '/albums?id=${Uri.encodeQueryComponent(id)}',
     resourceId: id,
     parse: mapAlbum,
+  );
+
+  @override
+  Future<Result<List<ArtistSummary>, Failure>> searchArtists(String query) =>
+      _read(
+        '/search/artists?query=${Uri.encodeQueryComponent(query)}'
+        '&page=0&limit=$_discoveryLimit',
+        resourceId: query,
+        parse: mapArtistSummaries,
+      );
+
+  @override
+  Future<Result<List<PlaylistSummary>, Failure>> searchPlaylists(
+    String query,
+  ) => _read(
+    '/search/playlists?query=${Uri.encodeQueryComponent(query)}'
+    '&page=0&limit=$_discoveryLimit',
+    resourceId: query,
+    parse: mapPlaylistSummaries,
+  );
+
+  @override
+  Future<Result<Playlist, Failure>> playlist(String id) => _read(
+    // 50 : maximum servi, la source ne donne pas la suite (mesuré le
+    // 2026-12-24 : page 2 vide pour une playlist de 100 morceaux).
+    '/playlists?id=${Uri.encodeQueryComponent(id)}&page=0&limit=50',
+    resourceId: id,
+    parse: mapCatalogPlaylist,
   );
 
   /// Une seule requête réseau par opération :

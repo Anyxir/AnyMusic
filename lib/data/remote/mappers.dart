@@ -122,6 +122,47 @@ AlbumDetail mapAlbum(Map<String, dynamic> json) {
   );
 }
 
+/// `GET /search/artists` → artistes trouvés.
+List<ArtistSummary> mapArtistSummaries(Map<String, dynamic> json) => [
+  for (final entry in _resultEntries(json))
+    ArtistSummary(
+      id: dtoRequiredString(entry, 'id', 'artiste'),
+      name: dtoPlainText(dtoRequiredString(entry, 'name', 'artiste')),
+      imageUrl: dtoImageUrl(entry['image']),
+    ),
+];
+
+/// `GET /search/playlists` → playlists trouvées.
+List<PlaylistSummary> mapPlaylistSummaries(Map<String, dynamic> json) => [
+  for (final entry in _resultEntries(json))
+    PlaylistSummary(
+      id: dtoRequiredString(entry, 'id', 'playlist'),
+      name: dtoPlainText(dtoRequiredString(entry, 'name', 'playlist')),
+      coverUrl: dtoImageUrl(entry['image']),
+    ),
+];
+
+/// `GET /playlists?id=…` → playlist avec ses morceaux.
+Playlist mapCatalogPlaylist(Map<String, dynamic> json) {
+  final data = _bodyData(json);
+  final songs = data['songs'];
+  return Playlist(
+    id: dtoRequiredString(data, 'id', 'playlist'),
+    name: dtoPlainText(dtoRequiredString(data, 'name', 'playlist')),
+    coverUrl: dtoImageUrl(data['image']),
+    songs: songs == null ? const [] : mapSongList(songs),
+  );
+}
+
+List<Map<String, dynamic>> _resultEntries(Map<String, dynamic> json) {
+  final results = _bodyData(json)['results'];
+  if (results == null) return const [];
+  if (results is! List) {
+    throw FormatException('results doit être une liste', json);
+  }
+  return [for (final item in results) dtoJsonMap(item, 'results[]')];
+}
+
 /// `downloadUrl` brut → flux exploitables, dans l'ordre de la réponse
 /// (audit §4 : 12/48/96/160/320 kbps, URLs `.mp4`).
 ///

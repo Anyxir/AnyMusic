@@ -165,6 +165,44 @@ class SearchPage {
   int get hashCode => Object.hash(Object.hashAll(songs), total, page);
 }
 
+/// Artiste trouvé par une recherche.
+class ArtistSummary {
+  const ArtistSummary({required this.id, required this.name, this.imageUrl});
+
+  final String id;
+  final String name;
+  final String? imageUrl;
+
+  @override
+  bool operator ==(Object other) =>
+      other is ArtistSummary &&
+      other.id == id &&
+      other.name == name &&
+      other.imageUrl == imageUrl;
+
+  @override
+  int get hashCode => Object.hash(id, name, imageUrl);
+}
+
+/// Playlist du catalogue trouvée par une recherche, sans ses morceaux.
+class PlaylistSummary {
+  const PlaylistSummary({required this.id, required this.name, this.coverUrl});
+
+  final String id;
+  final String name;
+  final String? coverUrl;
+
+  @override
+  bool operator ==(Object other) =>
+      other is PlaylistSummary &&
+      other.id == id &&
+      other.name == name &&
+      other.coverUrl == coverUrl;
+
+  @override
+  int get hashCode => Object.hash(id, name, coverUrl);
+}
+
 /// Fiche artiste avec ses morceaux les plus écoutés.
 class ArtistDetail {
   /// La fiche de l'artiste [id].

@@ -29,3 +29,16 @@ abstract interface class MusicCatalogRepository {
   /// Fiche de l'album [id] avec sa liste de morceaux.
   Future<Result<AlbumDetail, Failure>> album(String id);
 }
+
+/// Catalogue qui sait aussi chercher des artistes et des playlists (lecture
+/// seule, comme le reste).
+abstract interface class CatalogDiscovery implements MusicCatalogRepository {
+  /// Artistes dont le nom correspond à [query].
+  Future<Result<List<ArtistSummary>, Failure>> searchArtists(String query);
+
+  /// Playlists publiques qui correspondent à [query].
+  Future<Result<List<PlaylistSummary>, Failure>> searchPlaylists(String query);
+
+  /// Playlist publique [id] avec ses morceaux.
+  Future<Result<Playlist, Failure>> playlist(String id);
+}

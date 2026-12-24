@@ -63,7 +63,12 @@ class SearchCancelToken {
 @immutable
 class SearchResults {
   /// Résultats de [query] : la page [page] renvoyée par le repository.
-  const SearchResults({required this.query, required this.page});
+  const SearchResults({
+    required this.query,
+    required this.page,
+    this.artists = const AsyncData([]),
+    this.playlists = const AsyncData([]),
+  });
 
   /// Requête réellement émise (trimmée) ; `''` = aucune recherche en cours.
   final String query;
@@ -71,15 +76,22 @@ class SearchResults {
   /// Page de résultats — vide tant qu'aucune recherche n'a abouti.
   final SearchPage page;
 
+  /// Artistes et playlists trouvés. Ils arrivent à leur rythme et leur échec
+  /// ne masque pas les morceaux.
+  final AsyncValue<List<ArtistSummary>> artists;
+  final AsyncValue<List<PlaylistSummary>> playlists;
+
   @override
   bool operator ==(Object other) =>
       other is SearchResults &&
       runtimeType == other.runtimeType &&
       other.query == query &&
-      other.page == page;
+      other.page == page &&
+      other.artists == artists &&
+      other.playlists == playlists;
 
   @override
-  int get hashCode => Object.hash(query, page);
+  int get hashCode => Object.hash(query, page, artists, playlists);
 }
 
 /// Provider du contrôleur de recherche — non autoDispose : l'état survit au
@@ -183,6 +195,41 @@ class SearchController extends AsyncNotifier<SearchResults> {
       return;
     }
 
+    // Les trois recherches partent ensemble ; la page s'affiche dès que les
+    // morceaux sont là et se complète ensuite.
+    SearchPage? page;
+    var artists = const AsyncValue<List<ArtistSummary>>.data([]);
+    var playlists = const AsyncValue<List<PlaylistSummary>>.data([]);
+    void publish() {
+      final songs = page;
+      if (songs == null || !_isCurrent(generation, token)) return;
+      state = AsyncData(
+        SearchResults(
+          query: query,
+          page: songs,
+          artists: artists,
+          playlists: playlists,
+        ),
+      );
+    }
+
+    if (repository case final CatalogDiscovery discovery) {
+      artists = const AsyncLoading();
+      playlists = const AsyncLoading();
+      unawaited(
+        _settle(() => discovery.searchArtists(query)).then((value) {
+          artists = value;
+          publish();
+        }),
+      );
+      unawaited(
+        _settle(() => discovery.searchPlaylists(query)).then((value) {
+          playlists = value;
+          publish();
+        }),
+      );
+    }
+
     final Result<SearchPage, Failure> result;
     try {
       result = await repository.search(query);
@@ -194,9 +241,26 @@ class SearchController extends AsyncNotifier<SearchResults> {
     if (!_isCurrent(generation, token)) return;
     switch (result) {
       case Ok<SearchPage, Failure>(:final value):
-        state = AsyncData(SearchResults(query: query, page: value));
+        page = value;
+        publish();
       case Err<SearchPage, Failure>(:final failure):
         state = AsyncError(failure, StackTrace.current);
+    }
+  }
+
+  static Future<AsyncValue<T>> _settle<T>(
+    Future<Result<T, Failure>> Function() search,
+  ) async {
+    try {
+      return switch (await search()) {
+        Ok<T, Failure>(:final value) => AsyncData(value),
+        Err<T, Failure>(:final failure) => AsyncError(
+          failure,
+          StackTrace.current,
+        ),
+      };
+    } catch (error, stackTrace) {
+      return AsyncError(error, stackTrace);
     }
   }
 
@@ -213,3 +277,15 @@ class SearchController extends AsyncNotifier<SearchResults> {
       generation == _generation &&
       (token == null || !token.isCancelled);
 }
+
+/// Playlist publique du catalogue, avec ses morceaux. Pas de nouvel essai
+/// automatique : seul « Réessayer » relance.
+final catalogPlaylistProvider = FutureProvider.autoDispose
+    .family<Playlist, String>((ref, id) async {
+      final repository = ref.watch(searchRepositoryProvider);
+      if (repository is! CatalogDiscovery) throw NotFoundFailure(id);
+      return switch (await repository.playlist(id)) {
+        Ok<Playlist, Failure>(:final value) => value,
+        Err<Playlist, Failure>(:final failure) => throw failure,
+      };
+    }, retry: (_, _) => null);

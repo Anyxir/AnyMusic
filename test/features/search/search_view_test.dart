@@ -100,13 +100,20 @@ class _FakeCatalogRepository implements MusicCatalogRepository {
 
 /// Montage SANS routeur (comportement du motif d'origine) : lecture sans
 /// navigation (nav conditionnée à `GoRouter.maybeOf`).
-Widget _harness(MusicCatalogRepository repo) => ProviderScope(
-  overrides: [
-    searchRepositoryProvider.overrideWithValue(repo),
-    downloadsRepositoryProvider.overrideWithValue(FakeDownloadRepository()),
-  ],
-  child: app(const SearchView()),
-);
+Widget _harness(MusicCatalogRepository repo) {
+  final database = AppDatabase(memoryConnection());
+  addTearDown(database.close);
+  return ProviderScope(
+    overrides: [
+      searchRepositoryProvider.overrideWithValue(repo),
+      downloadsRepositoryProvider.overrideWithValue(FakeDownloadRepository()),
+      playlistRepositoryProvider.overrideWithValue(
+        DriftPlaylistRepository(database),
+      ),
+    ],
+    child: app(const SearchView()),
+  );
+}
 
 /// Routeur de TEST : uniquement l'hôte, une route `player` factice et une
 /// route `artist` factice (la vraie arrive en tâche 9 — pattern de

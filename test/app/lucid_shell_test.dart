@@ -1,12 +1,16 @@
 // Coquille de bureau Lucid : rail, pages playlist dans la coquille, retour,
 // panneau « À l'écoute », lecteur, réglages d'apparence — sans débordement.
 import 'package:anymusic/app/window/window_ops.dart';
+import 'package:anymusic/core/errors/failures.dart';
+import 'package:anymusic/core/errors/result.dart';
 import 'package:anymusic/domain/models/song.dart';
+import 'package:anymusic/domain/repositories/music_catalog_repository.dart';
 import 'package:anymusic/features/player/player_controller.dart';
 import 'package:anymusic/features/player/presentation/lucid_player_bar.dart';
 import 'package:anymusic/features/player/presentation/mini_player.dart';
 import 'package:anymusic/features/player/presentation/now_playing_panel.dart';
 import 'package:anymusic/features/playlists/playlists_controller.dart';
+import 'package:anymusic/features/search/search_controller.dart';
 import 'package:anymusic/shared/widgets/artist_links.dart';
 import 'package:anymusic/shared/widgets/lucid_song_table.dart';
 import 'package:flutter/gestures.dart';
@@ -26,6 +30,49 @@ Song _song(int i) => Song(
   durationSeconds: 200 + i,
   coverUrl: 'https://cdn.test/$i.jpg',
 );
+
+class _Catalog implements CatalogDiscovery {
+  @override
+  Future<Result<SearchPage, Failure>> search(
+    String query, {
+    int page = 0,
+  }) async => Ok(
+    SearchPage(
+      songs: [for (var i = 0; i < 8; i++) _song(i)],
+      total: 8,
+      page: 0,
+    ),
+  );
+
+  @override
+  Future<Result<List<ArtistSummary>, Failure>> searchArtists(
+    String query,
+  ) async => const Ok([
+    ArtistSummary(id: 'a1', name: 'Routine'),
+    ArtistSummary(id: 'a2', name: 'Un nom d artiste vraiment très long'),
+  ]);
+
+  @override
+  Future<Result<List<PlaylistSummary>, Failure>> searchPlaylists(
+    String query,
+  ) async => const Ok([PlaylistSummary(id: 'p1', name: 'En route')]);
+
+  @override
+  Future<Result<Playlist, Failure>> playlist(String id) async => Ok(
+    Playlist(
+      id: id,
+      name: 'En route',
+      songs: [for (var i = 0; i < 3; i++) _song(i)],
+    ),
+  );
+
+  @override
+  Future<Result<ArtistDetail, Failure>> artist(String id) async =>
+      Ok(ArtistDetail(id: id, name: 'Routine', topSongs: [_song(1)]));
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
 
 void main() {
   Future<ProviderContainer> open(
@@ -61,16 +108,15 @@ void main() {
     return id;
   }
 
-  shellTest('le rail change de page et la recherche s ouvre en haut', (
-    t,
-  ) async {
+  shellTest('le rail change de page, recherche comprise', (t) async {
     await open(t);
     expect(find.byKey(const Key('playlists-screen')), findsOneWidget);
     await t.tap(find.byKey(const Key('nav-settings')));
     await t.pumpAndSettle();
     expect(find.byKey(const Key('am-settings-aside')), findsOneWidget);
-    await t.tap(find.byKey(const Key('lucid-search')));
+    await t.tap(find.byKey(const Key('nav-search')));
     await t.pumpAndSettle();
+    expect(find.byKey(const Key('search-field')), findsOneWidget);
     expect(find.byKey(const Key('am-settings-aside')), findsNothing);
     expect(t.takeException(), isNull);
   });
@@ -170,7 +216,12 @@ void main() {
     expect(t.takeException(), isNull);
   });
 
-  for (final size in const [Size(1100, 705), Size(1600, 900)]) {
+  for (final size in const [
+    Size(800, 600),
+    Size(960, 705),
+    Size(1100, 705),
+    Size(1600, 900),
+  ]) {
     shellTest('playlist dans la coquille puis retour (${size.width})', (
       t,
     ) async {
@@ -288,6 +339,75 @@ void main() {
     expect(find.byKey(const Key('player-back')), findsOneWidget);
     expect(t.takeException(), isNull);
   });
+
+  for (final size in const [Size(800, 600), Size(1100, 705)]) {
+    shellTest('recherche : titres, artistes et playlists (${size.width})', (
+      t,
+    ) async {
+      t.view
+        ..physicalSize = size
+        ..devicePixelRatio = 1;
+      addTearDown(t.view.reset);
+      final catalog = _Catalog();
+      await t.pumpWidget(
+        appAtWithOverrides('/search', [
+          ...amDesktopOverrides(),
+          searchRepositoryProvider.overrideWithValue(catalog),
+        ]),
+      );
+      await t.pumpAndSettle();
+      final c = ProviderScope.containerOf(
+        t.element(find.byKey(const Key('nav-rail'))),
+      );
+      await seed(t, c, 1);
+      expect(find.byKey(const Key('search-filter-all')), findsNothing);
+
+      await t.enterText(find.byKey(const Key('search-field')), 'rout');
+      await t.pump(const Duration(milliseconds: 250));
+      await t.pumpAndSettle();
+      expect(find.byType(LucidSongRow), findsWidgets);
+      expect(t.takeException(), isNull);
+
+      // Un titre se lit sans quitter la recherche.
+      await t.tap(find.text('Un titre plutôt long numéro 0'));
+      await t.pumpAndSettle();
+      expect(c.read(playerControllerProvider).song?.id, 's0');
+      expect(find.byKey(const Key('search-field')), findsOneWidget);
+
+      await t.tap(find.byKey(const Key('search-filter-artists')));
+      await t.pumpAndSettle();
+      expect(find.byType(LucidSongRow), findsNothing);
+      await t.ensureVisible(find.byKey(const Key('search-artist-a1')));
+      await t.pumpAndSettle();
+      await t.tap(find.byKey(const Key('search-artist-a1')));
+      await t.pumpAndSettle();
+      expect(find.byKey(const Key('artist-screen')), findsOneWidget);
+      await t.tap(find.byKey(const Key('lucid-back')));
+      await t.pumpAndSettle();
+
+      // La playlist de l'utilisateur, puis celle du catalogue.
+      await t.tap(find.byKey(const Key('search-filter-playlists')));
+      await t.pumpAndSettle();
+      expect(find.text('Votre playlist'), findsOneWidget);
+      await t.ensureVisible(find.byKey(const Key('search-playlist-p1')));
+      await t.pumpAndSettle();
+      await t.tap(find.byKey(const Key('search-playlist-p1')));
+      await t.pumpAndSettle();
+      expect(find.byKey(const Key('catalog-playlist-screen')), findsOneWidget);
+      await t.tap(find.byKey(const Key('catalog-playlist-play')));
+      await t.pumpAndSettle();
+      expect(c.read(playerControllerProvider).queue, hasLength(3));
+      expect(t.takeException(), isNull);
+
+      await t.tap(find.byKey(const Key('lucid-back')));
+      await t.pumpAndSettle();
+      await t.tap(find.byKey(const Key('search-clear')));
+      await t.pumpAndSettle();
+      expect(find.byKey(const Key('search-filter-all')), findsNothing);
+      expect(find.text('Que voulez-vous écouter ?'), findsOneWidget);
+      expect(t.takeException(), isNull);
+    });
+  }
 
   shellTest('réglages : l apparence s applique et se rétablit', (t) async {
     await open(t, location: '/settings', size: const Size(1100, 1600));

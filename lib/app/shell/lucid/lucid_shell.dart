@@ -1,6 +1,6 @@
 /// Coquille de bureau « Lucid » : des panneaux flottants sur le fond vivant.
 ///
-/// Barre du haut (retour, recherche, poignée de fenêtre), rail compact, vue
+/// Barre du haut (retour, poignée de fenêtre), rail compact, vue
 /// principale, panneau « À l'écoute » et barre du lecteur. La coquille
 /// entoure aussi les pages playlist et artiste : seul le contenu de la vue
 /// change, le reste ne quitte jamais l'écran.
@@ -12,14 +12,12 @@ import 'package:anymusic/app/window/window_drag_area.dart';
 import 'package:anymusic/core/theme/design_tokens.dart';
 import 'package:anymusic/core/theme/glass.dart';
 import 'package:anymusic/core/theme/lucid_appearance.dart';
-import 'package:anymusic/core/theme/typography.dart';
 import 'package:anymusic/features/player/player_controller.dart';
 import 'package:anymusic/features/player/presentation/lucid_player_bar.dart';
 import 'package:anymusic/features/player/presentation/now_playing_panel.dart';
 import 'package:anymusic/shared/icons/app_icon.dart';
 import 'package:anymusic/shared/widgets/am_motion.dart';
 import 'package:anymusic/shared/widgets/lucid_scope.dart';
-import 'package:anymusic/shared/widgets/pressable.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_mingcute/flutter_mingcute.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -28,10 +26,10 @@ import 'package:go_router/go_router.dart';
 /// Hauteur de la barre du haut.
 const double _topBarHeight = 58;
 
-/// Largeur du panneau « À l'écoute » et largeur de fenêtre minimale pour
-/// l'afficher.
-const double _sidePanelWidth = 316;
-const double _sidePanelMinWindow = 1100;
+/// Largeur du panneau « À l'écoute » : pleine dès 1100 px de fenêtre, puis
+/// réduite avec elle. Il ne disparaît jamais faute de place.
+double _sidePanelWidth(double window) =>
+    (window * 316 / 1100).clamp(220.0, 316.0);
 
 /// Chemins des branches, dans l'ordre de [anymusicDestinations].
 const List<String> _branchPaths = [
@@ -64,10 +62,8 @@ class LucidShell extends ConsumerWidget {
     final hasSong = ref.watch(
       playerControllerProvider.select((s) => s.song != null),
     );
-    final side =
-        hasSong &&
-        look.nowPlayingPanel &&
-        MediaQuery.sizeOf(context).width >= _sidePanelMinWindow;
+    final side = hasSong && look.nowPlayingPanel;
+    final sideWidth = _sidePanelWidth(MediaQuery.sizeOf(context).width) + gap;
     final motion = AppMotion.of(context, AppMotion.slow);
 
     return LucidShellScope(
@@ -78,7 +74,8 @@ class LucidShell extends ConsumerWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              _TopBar(onSearch: () => context.go(_branchPaths.first)),
+              // Lu ici : la coquille se reconstruit à chaque page.
+              _TopBar(canPop: _hasPageBehind(GoRouter.of(context))),
               Expanded(
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -98,16 +95,22 @@ class LucidShell extends ConsumerWidget {
                     ),
                     // Le panneau s'ouvre en poussant la vue ; son contenu
                     // garde sa largeur pour ne pas se recomposer en route.
-                    AnimatedContainer(
-                      key: const Key('lucid-side-slot'),
+                    // L'ouverture seule est animée : la largeur, elle, suit la
+                    // fenêtre sans retard.
+                    TweenAnimationBuilder<double>(
+                      tween: Tween(end: side ? 1 : 0),
                       duration: motion,
                       curve: AppMotion.emphasized,
-                      width: side ? _sidePanelWidth + gap : 0,
+                      builder: (context, open, child) => SizedBox(
+                        key: const Key('lucid-side-slot'),
+                        width: sideWidth * open,
+                        child: child,
+                      ),
                       child: ClipRect(
                         child: OverflowBox(
                           alignment: Alignment.centerLeft,
-                          minWidth: _sidePanelWidth + gap,
-                          maxWidth: _sidePanelWidth + gap,
+                          minWidth: sideWidth,
+                          maxWidth: sideWidth,
                           child: AnimatedSwitcher(
                             duration: motion,
                             transitionBuilder: amFade,
@@ -146,13 +149,12 @@ bool _hasPageBehind(GoRouter router) {
 }
 
 class _TopBar extends StatelessWidget {
-  const _TopBar({required this.onSearch});
+  const _TopBar({required this.canPop});
 
-  final VoidCallback onSearch;
+  final bool canPop;
 
   @override
   Widget build(BuildContext context) {
-    final canPop = _hasPageBehind(GoRouter.of(context));
     return SizedBox(
       height: _topBarHeight,
       child: Stack(
@@ -176,70 +178,7 @@ class _TopBar extends StatelessWidget {
               ),
             ),
           ),
-          Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 460),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
-                child: _SearchPill(onTap: onSearch),
-              ),
-            ),
-          ),
         ],
-      ),
-    );
-  }
-}
-
-class _SearchPill extends StatelessWidget {
-  const _SearchPill({required this.onTap});
-
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return Semantics(
-      button: true,
-      label: 'Ouvrir la recherche',
-      excludeSemantics: true,
-      onTap: onTap,
-      child: Pressable(
-        key: const Key('lucid-search'),
-        onTap: onTap,
-        builder: (context, highlighted) => AnimatedContainer(
-          duration: AppMotion.of(context, AppMotion.normal),
-          height: 42,
-          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
-          decoration: BoxDecoration(
-            color: highlighted
-                ? const Color(0x33F5F2EC)
-                : const Color(0x1AF5F2EC),
-            borderRadius: AppRadius.brSm,
-            border: Border.all(
-              color: highlighted ? AppGlass.rimHighlighted : AppGlass.rim,
-            ),
-          ),
-          child: Row(
-            children: [
-              const AppIcon(
-                MingCuteIcons.search2Line,
-                fontSize: 20,
-                color: AppPalette.textPrimary,
-              ),
-              const SizedBox(width: AppSpacing.md),
-              Expanded(
-                child: Text(
-                  'Que souhaitez-vous écouter ?',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: AppText.bodyStrong.copyWith(
-                    color: AppPalette.textSecondary,
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
       ),
     );
   }

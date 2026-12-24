@@ -15,6 +15,13 @@ String? dtoString(Object? value) {
   return null;
 }
 
+/// Nom affichable : la source échappe `&` et les guillemets en HTML
+/// (`Rock &amp; Roll`).
+String dtoPlainText(String value) => value
+    .replaceAll('&quot;', '"')
+    .replaceAll('&#039;', "'")
+    .replaceAll('&amp;', '&');
+
 /// Extraction stricte de `id` / `name` : la clé doit exister et être une
 /// chaîne (ou un nombre) ; sinon [FormatException].
 String dtoRequiredString(Map<String, dynamic> json, String key, String where) {
@@ -60,6 +67,8 @@ String? dtoImageUrl(Object? image) {
     final map = dtoJsonMap(item, 'image[]');
     final url = dtoString(map['url']);
     if (url == null || url.isEmpty) continue;
+    // Image de remplacement de la source : l'app a la sienne.
+    if (url.endsWith('/placeholder.svg')) continue;
     if (dtoString(map['quality']) == '500x500') return url;
     fallback ??= url;
   }
@@ -114,7 +123,7 @@ final class SongDto {
     final (artistNames, artistIds) = _primaryArtists(json);
     return SongDto(
       id: dtoRequiredString(json, 'id', 'morceau'),
-      name: dtoRequiredString(json, 'name', 'morceau'),
+      name: dtoPlainText(dtoRequiredString(json, 'name', 'morceau')),
       year: dtoString(json['year']),
       duration: dtoIntOrNull(json['duration']),
       language: dtoString(json['language']),
@@ -167,9 +176,10 @@ final class SongDto {
 
 String? _albumName(Object? album) {
   if (album == null) return null;
-  if (album is String) return album;
-  if (album is Map) return dtoString(dtoJsonMap(album, 'album')['name']);
-  return null;
+  final name = album is Map
+      ? dtoString(dtoJsonMap(album, 'album')['name'])
+      : (album is String ? album : null);
+  return name == null ? null : dtoPlainText(name);
 }
 
 (List<String>, List<String>) _primaryArtists(Map<String, dynamic> json) {
@@ -184,7 +194,7 @@ String? _albumName(Object? album) {
         final map = dtoJsonMap(item, 'artists.primary[]');
         final name = dtoString(map['name']);
         if (name == null || name.isEmpty) continue;
-        names.add(name);
+        names.add(dtoPlainText(name));
         // Identifiant extrait de la MÊME entrée (audit §3.1) : chaîne (ou
         // num convertible) seulement, emplacement vide sinon — l'alignement
         // d'index avec [names] est conservé sans jamais inventer d'id.

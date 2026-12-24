@@ -10,6 +10,7 @@ import 'package:anymusic/core/errors/failures.dart';
 import 'package:anymusic/core/errors/result.dart';
 import 'package:anymusic/data/remote/listenfree_api_client.dart';
 import 'package:anymusic/data/repositories/music_catalog_repository_impl.dart';
+import 'package:anymusic/domain/models/song.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -333,5 +334,45 @@ void main() {
         );
       }
     });
+  });
+
+  test('artistes et playlists : recherche, noms décodés, image absente', () async {
+    final paths = <String>[];
+    final repo = ListenFreeMusicCatalogRepository(
+      ListenFreeApiClient(
+        client: MockClient((request) async {
+          paths.add(request.url.path);
+          if (request.url.path.endsWith('/playlists') &&
+              !request.url.path.contains('search')) {
+            return _ok(
+              '{"success":true,"data":{"id":"7","name":"Rock &amp; Roll",'
+              '"image":[],"songs":[$_songEntry]}}',
+            );
+          }
+          return _ok(
+            '{"success":true,"data":{"total":1,"start":-2,"results":['
+            '{"id":"7","name":"Rock &amp; Roll","image":[{"quality":"500x500",'
+            '"url":"https://x.test/asset/placeholder.svg"}]}]}}',
+          );
+        }),
+      ),
+    );
+    final artists = await repo.searchArtists('rock');
+    expect((artists as Ok).value, [
+      const ArtistSummary(id: '7', name: 'Rock & Roll'),
+    ]);
+    final playlists = await repo.searchPlaylists('rock');
+    expect((playlists as Ok).value, [
+      const PlaylistSummary(id: '7', name: 'Rock & Roll'),
+    ]);
+    final playlist = await repo.playlist('7');
+    final value = (playlist as Ok<Playlist, Failure>).value;
+    expect(value.name, 'Rock & Roll');
+    expect(value.songs.single.title, 'Skyfall');
+    expect(paths, [
+      '/api/search/artists',
+      '/api/search/playlists',
+      '/api/playlists',
+    ]);
   });
 }
