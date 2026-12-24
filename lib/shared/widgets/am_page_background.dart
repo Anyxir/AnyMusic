@@ -8,6 +8,7 @@ library;
 import 'package:anymusic/app/shell/desktop/am_desktop_mode.dart';
 import 'package:anymusic/core/theme/lucid_appearance.dart';
 import 'package:anymusic/shared/widgets/lucid_backdrop.dart';
+import 'package:anymusic/shared/widgets/cover_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -47,7 +48,7 @@ class AmPageBackground extends ConsumerWidget {
         child: LucidBackdrop(
           image: url == null
               ? null
-              : ResizeImage(NetworkImage(url), width: 256),
+              : coverImage(url, cacheWidth: 256),
           appearance: look,
           animate: ref.watch(ambientMotionProvider),
         ),

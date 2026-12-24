@@ -21,6 +21,7 @@ import 'package:anymusic/features/player/presentation/lyrics_view.dart';
 import 'package:anymusic/shared/icons/app_icon.dart';
 import 'package:anymusic/shared/widgets/am_pulse.dart';
 import 'package:anymusic/shared/widgets/song_cover.dart';
+import 'package:anymusic/shared/widgets/cover_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_mingcute/flutter_mingcute.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -414,10 +415,9 @@ class _CoverBackdropState extends State<_CoverBackdrop> {
           child: Transform.scale(
             scale: scale,
             alignment: align,
-            child: Image.network(
-              url,
+            child: Image(
+              image: coverImage(url, cacheWidth: 256),
               fit: BoxFit.cover,
-              cacheWidth: 256,
               gaplessPlayback: true,
               errorBuilder: (_, _, _) => const SizedBox.shrink(),
             ),

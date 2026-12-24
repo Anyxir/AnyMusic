@@ -2,7 +2,8 @@
 /// décodée à la taille réellement affichée.
 ///
 /// Réglages imposés :
-/// - `Image.network` avec `cacheWidth = taille × devicePixelRatio` : une
+/// - copie locale d'un morceau téléchargé, sinon réseau ([coverImage]),
+///   avec `cacheWidth = taille × devicePixelRatio` : une
 ///   vignette ne décode jamais les pixels sources Plein écran (spec §10) ;
 /// - `errorBuilder` et [SongCover.url] absente → pochette de repli
 ///   honnête : dégradé des jetons + note dorée — jamaais une case blanche
@@ -21,6 +22,7 @@ library;
 import 'dart:math' as math;
 
 import 'package:anymusic/core/theme/app_tokens.dart';
+import 'package:anymusic/shared/widgets/cover_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_mingcute/flutter_mingcute.dart';
 import 'package:anymusic/shared/icons/app_icon.dart';
@@ -70,12 +72,14 @@ class SongCover extends StatelessWidget {
         height: size,
         child: (url == null || url!.isEmpty)
             ? _FallbackCover(tokens: tokens, size: size)
-            : Image.network(
-                url!,
+            : Image(
+                image: coverImage(
+                  url!,
+                  cacheWidth: math.max((size * dpr).round(), 1),
+                ),
                 width: size,
                 height: size,
                 fit: BoxFit.cover,
-                cacheWidth: math.max((size * dpr).round(), 1),
                 filterQuality: FilterQuality.medium,
                 // Chargement discret : un voile fumé à la place du frame,
                 // jamais une roue de chargement.

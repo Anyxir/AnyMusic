@@ -17,6 +17,7 @@ library;
 
 import 'dart:io';
 
+import 'package:anymusic/data/covers/offline_covers.dart';
 import 'package:anymusic/data/downloads/listen_free_quality_stream_source.dart';
 import 'package:anymusic/data/downloads/local_download_repository.dart';
 import 'package:anymusic/data/lyrics/lyrics_repository.dart';
@@ -93,10 +94,14 @@ DownloadWiring buildDownloadWiring({
     client: apiClient.client,
     directory: storageDirectory,
   );
+  final covers = OfflineCovers(storageDirectory, apiClient.client);
+  OfflineCovers.current = covers;
   return (
     downloads: downloads,
     overrides: [
       downloadsRepositoryProvider.overrideWithValue(downloads),
+      // Pochettes enregistrées avec les morceaux téléchargés.
+      offlineCoversProvider.overrideWithValue(covers),
       // Paroles enregistrées avec les morceaux téléchargés.
       offlineLyricsStoreProvider.overrideWithValue(
         OfflineLyricsStore(storageDirectory),

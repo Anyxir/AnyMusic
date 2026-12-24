@@ -29,6 +29,7 @@ import 'dart:async';
 import 'package:anymusic/data/media/audio_service_port.dart';
 import 'package:anymusic/data/persistence/playback_checkpoint.dart';
 import 'package:anymusic/domain/models/player_state.dart';
+import 'package:anymusic/data/covers/offline_covers.dart';
 import 'package:anymusic/domain/models/song.dart';
 import 'package:anymusic/features/player/media_session_bridge.dart';
 import 'package:anymusic/features/player/player_controller.dart';
@@ -245,7 +246,7 @@ class AnyAudioHandler extends BaseAudioHandler implements AudioHandlerTarget {
               title: title,
               artist: artist,
               album: album,
-              artUri: artworkUrl == null ? null : Uri.tryParse(artworkUrl),
+              artUri: _artUri(artworkUrl),
               duration: duration,
             ),
     );
@@ -304,12 +305,19 @@ class AnyAudioHandler extends BaseAudioHandler implements AudioHandlerTarget {
 
   PlayerState get state => _container.read(playerControllerProvider);
 
+  /// Pochette de la notification : copie locale d'abord (hors ligne).
+  static Uri? _artUri(String? url) {
+    if (url == null) return null;
+    final path = OfflineCovers.current?.pathOf(url);
+    return path == null ? Uri.tryParse(url) : Uri.file(path);
+  }
+
   static MediaItem _toMediaItem(Song song) => MediaItem(
     id: song.id,
     title: song.title,
     artist: song.artists.join(', '),
     album: song.albumName,
-    artUri: song.coverUrl == null ? null : Uri.tryParse(song.coverUrl!),
+    artUri: _artUri(song.coverUrl),
     duration: song.durationSeconds == null
         ? null
         : Duration(seconds: song.durationSeconds!),

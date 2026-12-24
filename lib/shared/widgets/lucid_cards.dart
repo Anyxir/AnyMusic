@@ -13,6 +13,7 @@ import 'package:anymusic/shared/icons/app_icon.dart';
 import 'package:anymusic/shared/icons/control_icons.dart';
 import 'package:anymusic/shared/widgets/am_motion.dart';
 import 'package:anymusic/shared/widgets/pressable.dart';
+import 'package:anymusic/shared/widgets/cover_image.dart';
 import 'package:flutter/material.dart';
 
 /// Bouton de lecture doré, carré arrondi.
@@ -466,10 +467,9 @@ class _BannerImage extends StatelessWidget {
           child: ClipRect(
             child: ImageFiltered(
               imageFilter: ImageFilter.blur(sigmaX: 14, sigmaY: 14),
-              child: Image.network(
-                url,
+              child: Image(
+                image: coverImage(url, cacheWidth: 480),
                 fit: BoxFit.cover,
-                cacheWidth: 480,
                 color: const Color(0xFFB0B0B0),
                 colorBlendMode: BlendMode.modulate,
                 frameBuilder: (context, child, frame, sync) => sync

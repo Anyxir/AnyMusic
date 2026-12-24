@@ -47,6 +47,7 @@ import 'package:anymusic/shared/widgets/song_row_menu.dart';
 import 'package:anymusic/shared/widgets/song_tile.dart';
 import 'package:anymusic/shared/widgets/state_view.dart';
 import 'package:anymusic/widgets/am_search_field.dart';
+import 'package:anymusic/shared/widgets/cover_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_mingcute/flutter_mingcute.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -551,8 +552,8 @@ class _LibraryGridCard extends StatelessWidget {
                 child: SizedBox.expand(
                   child: song.coverUrl == null || song.coverUrl!.isEmpty
                       ? ColoredBox(color: tokens.bgElevated)
-                      : Image.network(
-                          song.coverUrl!,
+                      : Image(
+                          image: coverImage(song.coverUrl!),
                           fit: BoxFit.cover,
                           errorBuilder: (context, error, stackTrace) =>
                               ColoredBox(color: tokens.bgElevated),

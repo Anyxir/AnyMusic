@@ -18,6 +18,7 @@ import 'dart:async';
 import 'package:anymusic/core/errors/failures.dart';
 import 'package:anymusic/core/errors/result.dart';
 import 'package:anymusic/domain/models/song.dart';
+import 'package:anymusic/data/covers/offline_covers.dart';
 import 'package:anymusic/data/lyrics/lyrics_repository.dart';
 import 'package:anymusic/domain/repositories/download_repository.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -281,6 +282,13 @@ class DownloadsNotifier extends Notifier<DownloadsState> {
           bytesUsed: bytes is Ok<int, Failure> ? bytes.value : null,
           clearBytesUsed: bytes is! Ok<int, Failure>,
         );
+        // Téléchargements d'avant l'enregistrement des pochettes, ou dont la
+        // pochette avait échoué : complétés en tâche de fond.
+        unawaited(
+          ref.read(offlineCoversProvider)?.saveAll([
+            for (final track in tracks) track.coverUrl,
+          ]),
+        );
       case Err(:final failure):
         state = state.copyWith(isLoading: false, failure: failure);
     }
@@ -332,8 +340,9 @@ class DownloadsNotifier extends Notifier<DownloadsState> {
           song.id,
           const SongDownloadState(SongDownloadStatus.downloaded),
         );
-        // Les paroles suivent le morceau (lecture hors ligne) : en tâche de
+        // Pochette et paroles suivent le morceau (hors ligne) : en tâche de
         // fond, jamais bloquant ni en échec pour le téléchargement.
+        unawaited(ref.read(offlineCoversProvider)?.save(song.coverUrl));
         unawaited(ref.read(lyricsRepositoryProvider).saveForDownload(song));
       case Err(:final failure):
         // Annulation volontaire : retour à `idle`, jamais un échec publié.
@@ -473,6 +482,10 @@ class DownloadsNotifier extends Notifier<DownloadsState> {
   /// échec devient l'échec global typé, la liste restant intacte.
   Future<void> removeDownload(String id) async {
     final repository = ref.read(downloadsRepositoryProvider);
+    final found = await _guard(() => repository.find(id));
+    final cover = found is Ok<DownloadedTrack?, Failure>
+        ? found.value?.coverUrl
+        : null;
 
     final result = await _guard(() => repository.remove(id));
     switch (result) {
@@ -480,6 +493,11 @@ class DownloadsNotifier extends Notifier<DownloadsState> {
         _setSong(id, const SongDownloadState(SongDownloadStatus.idle));
         await ref.read(lyricsRepositoryProvider).removeForDownload(id);
         await _refreshAfterMutation();
+        // Pochette partagée par un album : gardée tant qu'un autre morceau
+        // téléchargé l'utilise.
+        if (cover != null && !state.tracks.any((t) => t.coverUrl == cover)) {
+          await ref.read(offlineCoversProvider)?.delete(cover);
+        }
       case Err(:final failure):
         state = state.copyWith(failure: failure);
     }
