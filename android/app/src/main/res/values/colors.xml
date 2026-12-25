@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Couleurs d'identité (tâche 2, plan refonte Liquid Glass).
-     ic_launcher_background : TRANSPARENT — l'icône mobile n'a aucun fond
-     (fond de marque retiré, comme l'ICO Windows). -->
+     ic_launcher_background : BLANC — un fond transparent est rempli en noir
+     par le lanceur. -->
 <resources>
-    <color name="ic_launcher_background">#00000000</color>
+    <color name="ic_launcher_background">#FFFFFF</color>
     <color name="splash_background">#101114</color>
 </resources>
