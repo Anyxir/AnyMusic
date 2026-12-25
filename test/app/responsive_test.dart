@@ -53,16 +53,6 @@ Widget appAtSize(
   return appAt(initialLocation);
 }
 
-extension on WidgetTester {
-  /// Lit le `padding.bottom` d'un widget [Padding] — ici la zone de contenu
-  /// poussée au-dessus du clavier par la coquille.
-  double getBottomPadding(Finder finder) {
-    final padding = widget<Padding>(finder).padding;
-    assert(padding is EdgeInsets, 'shell-content doit porter un EdgeInsets.');
-    return (padding as EdgeInsets).bottom;
-  }
-}
-
 /// Couleur [fg] (possiblement translucide) compositée sur l'opaque [bg] —
 /// la teinte réellement perçue à l'écran.
 Color _over(Color fg, Color bg) => Color.from(
@@ -172,9 +162,10 @@ void main() {
       ),
     );
     expect(
-      t.getBottomPadding(find.byKey(const Key('shell-content'))),
-      300,
-    ); // lit viewInsetsOf
+      t.getRect(find.byKey(const Key('shell-content'))).bottom,
+      500,
+      reason: 'jusqu au clavier, sans retirer en plus la barre basse',
+    );
     expect(t.takeException(), isNull);
   });
 

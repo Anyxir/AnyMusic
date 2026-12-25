@@ -19,6 +19,7 @@ import 'package:anymusic/core/errors/failures.dart';
 import 'package:anymusic/core/errors/result.dart';
 import 'package:anymusic/core/theme/app_tokens.dart';
 import 'package:anymusic/features/playlists/presentation/playlist_messages.dart';
+import 'package:anymusic/shared/widgets/lucid_scope.dart';
 import 'package:flutter/material.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 
@@ -35,11 +36,10 @@ Future<bool> showPlaylistNameSheet<T>(
 }) async {
   final confirmed = await GlassModalSheet.show<bool>(
     context: context,
-    // Un seul arrêt : le detent `medium` ouvre la feuille à ≈ 45 % de la
-    // hauteur de l'écran (doc package 1.14.0 « typically 45 % of screen
-    // height »), la refermeture passe par la barrière de la modal — la
-    // hauteur de la feuille n'est PAS calée sur son contenu.
-    detents: const {GlassSheetDetent.medium},
+    // Mobile : par-dessus toute l'app, sinon la feuille est coupée par la
+    // zone de contenu quand le clavier s'ouvre. Hauteur calée sur le contenu.
+    useRootNavigator: !LucidShellScope.isActive(context),
+    detents: const {GlassSheetDetent.fitted},
     builder: (_) => _NameSheet<T>(
       title: title,
       initialName: initialName,
@@ -125,7 +125,9 @@ class _NameSheetState<T> extends State<_NameSheet<T>> {
       type: MaterialType.transparency,
       child: SafeArea(
         child: Padding(
-          padding: EdgeInsets.all(tokens.spaceMd),
+          // Le contenu reste au-dessus du clavier.
+          padding:
+              EdgeInsets.all(tokens.spaceMd) + MediaQuery.viewInsetsOf(context),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,

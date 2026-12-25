@@ -21,13 +21,17 @@ import 'package:anymusic/domain/import/import_job.dart';
 import 'package:anymusic/domain/import/track_match.dart';
 import 'package:anymusic/features/import/import_controller.dart';
 import 'package:anymusic/shared/icons/app_icon.dart';
+import 'package:anymusic/shared/widgets/lucid_scope.dart';
 import 'package:flutter_mingcute/flutter_mingcute.dart';
 
 /// Affiche la feuille d'import (GlassModalSheet, medium).
 Future<void> showImportSheet(BuildContext context) async {
   await GlassModalSheet.show(
     context: context,
-    detents: const {GlassSheetDetent.medium},
+    // Mobile : par-dessus toute l'app, sinon la feuille est coupée par la
+    // zone de contenu quand le clavier s'ouvre.
+    useRootNavigator: !LucidShellScope.isActive(context),
+    detents: const {GlassSheetDetent.fitted},
     builder: (_) => const _ImportSheet(),
   );
 }
@@ -79,7 +83,9 @@ class _ImportSheetState extends ConsumerState<_ImportSheet> {
       type: MaterialType.transparency,
       child: SafeArea(
         child: Padding(
-          padding: EdgeInsets.all(tokens.spaceMd),
+          // Le contenu reste au-dessus du clavier.
+          padding:
+              EdgeInsets.all(tokens.spaceMd) + MediaQuery.viewInsetsOf(context),
           child: job == null
               ? _InputView(
                   linkController: _linkController,
@@ -173,8 +179,11 @@ class _InputView extends StatelessWidget {
           autofocus: true,
           decoration: InputDecoration(
             hintText: 'https://...',
-            prefixIcon: AppIcon(
+            // `Icon` (et non `AppIcon`, simple texte) : centré dans
+            // l'emplacement du préfixe.
+            prefixIcon: Icon(
               MingCuteIcons.linkLine,
+              size: 20,
               color: tokens.textSecondary,
             ),
             filled: true,

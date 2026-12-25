@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:anymusic/app/shell/app_navigation.dart';
 import 'package:anymusic/app/window/window_drag_area.dart';
 import 'package:anymusic/core/theme/design_tokens.dart';
@@ -43,19 +45,22 @@ class AppShell extends StatelessWidget {
     final useRail = width >= AppBreakpoints.rail;
     final title = anymusicDestinations[shell.currentIndex].label;
 
-    // Le contenu de branche est poussé au-dessus du clavier (`viewInsets`) :
-    // c'est lui qui monte, pas une barre. Les marges système hautes sont
+    // Le contenu de branche s'arrête au clavier (`viewInsets`) : c'est lui
+    // qui se réduit, les barres restent en bas, derrière le clavier. Mobile :
+    // [_AboveBars] s'en charge ; bureau : marge basse. Les marges système hautes sont
     // consommées par l'en-tête : les SafeArea des écrans n'insèrent rien.
     // Marges de page (AnyAnime) : les écrans portent déjà 16 px de marge
     // propre ; la coquille complète jusqu'à la gouttière de la largeur
     // courante, pour que le contenu s'aligne sur le grand titre.
+    final lucid = LucidShellScope.isActive(context);
+    final keyboard = MediaQuery.viewInsetsOf(context).bottom;
     final gutter = AppSpacing.pageGutter(width) - AppSpacing.lg;
     final content = Padding(
       key: const Key('shell-content'),
       padding: EdgeInsets.only(
         left: gutter,
         right: gutter,
-        bottom: MediaQuery.viewInsetsOf(context).bottom,
+        bottom: lucid ? keyboard : 0,
       ),
       child: MediaQuery.removeViewInsets(
         context: context,
@@ -78,7 +83,7 @@ class AppShell extends StatelessWidget {
     );
 
     // Bureau : [LucidShell] porte déjà le rail, le panneau et le lecteur.
-    if (LucidShellScope.isActive(context)) {
+    if (lucid) {
       return Material(
         type: MaterialType.transparency,
         child: AmBranchFade(
@@ -134,17 +139,21 @@ class AppShell extends StatelessWidget {
           )
         : null;
 
-    final column = Column(
+    final body =
+        mainView ??
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            header,
+            Expanded(
+              child: AmBranchFade(index: shell.currentIndex, child: content),
+            ),
+          ],
+        );
+    final bars = Column(
+      mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (mainView != null)
-          Expanded(child: mainView)
-        else ...[
-          header,
-          Expanded(
-            child: AmBranchFade(index: shell.currentIndex, child: content),
-          ),
-        ],
         if (useRail && bottomSlot != null)
           const SizedBox(height: AppGlass.panelGap),
         if (bottomSlot != null)
@@ -157,6 +166,14 @@ class AppShell extends StatelessWidget {
               onSelect: _go,
             ),
           ),
+      ],
+    );
+
+    final column = CustomMultiChildLayout(
+      delegate: _AboveBars(keyboard),
+      children: [
+        LayoutId(id: _Slot.body, child: body),
+        LayoutId(id: _Slot.bars, child: bars),
       ],
     );
 
@@ -178,4 +195,37 @@ class AppShell extends StatelessWidget {
           : column,
     );
   }
+}
+
+enum _Slot { body, bars }
+
+/// Page au-dessus des barres (mini-lecteur, onglets) **ou** du clavier, selon
+/// le plus haut des deux : jamais la somme, le clavier recouvre les barres.
+class _AboveBars extends MultiChildLayoutDelegate {
+  _AboveBars(this.keyboard);
+
+  final double keyboard;
+
+  @override
+  void performLayout(Size size) {
+    final bars = layoutChild(
+      _Slot.bars,
+      BoxConstraints(
+        minWidth: size.width,
+        maxWidth: size.width,
+        maxHeight: size.height,
+      ),
+    );
+    positionChild(_Slot.bars, Offset(0, size.height - bars.height));
+    final taken = math.min(size.height, math.max(bars.height, keyboard));
+    layoutChild(
+      _Slot.body,
+      BoxConstraints.tight(Size(size.width, size.height - taken)),
+    );
+    positionChild(_Slot.body, Offset.zero);
+  }
+
+  @override
+  bool shouldRelayout(_AboveBars oldDelegate) =>
+      oldDelegate.keyboard != keyboard;
 }
