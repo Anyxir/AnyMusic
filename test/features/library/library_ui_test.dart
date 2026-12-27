@@ -247,7 +247,7 @@ void main() {
     await t.pump(const Duration(milliseconds: 300));
     expect(find.text('Lire ensuite'), findsOneWidget);
     expect(find.text('Ajouter à la file d\'attente'), findsOneWidget);
-    expect(find.text("J'aime"), findsOneWidget);
+    expect(find.text('Retirer des favoris'), findsOneWidget);
     expect(find.text('Ajouter à la playlist'), findsOneWidget);
     expect(t.takeException(), isNull);
   });

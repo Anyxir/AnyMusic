@@ -5,7 +5,7 @@
 /// 1. **Téléchargements** : auto-téléchargement des favoris (désactivé par
 ///    défaut — jamais par surprise, décision 2026-10-20) et note de stockage
 ///    privé de l'application en toutes lettres ;
-/// 2. **Synchronisation locale** : activation (port 8899), nom et
+/// 2. **Synchronisation locale** : activation (port 28899), nom et
 ///    identifiant local, appairage par IP et désappairage, envoi manuel,
 ///    synchronisation en arrière-plan, état du serveur, dernier compte rendu
 ///    et erreurs par code stable ;
@@ -31,6 +31,7 @@ import 'package:anymusic/shared/widgets/state_view.dart';
 import 'package:anymusic/sync/config/sync_config.dart';
 import 'package:anymusic/sync/lifecycle/sync_scheduler.dart';
 import 'package:anymusic/sync/sync_feature.dart';
+import 'package:anymusic/sync/sync_types.dart';
 import 'package:anymusic/sync/transport/sync_server.dart';
 import 'package:anymusic/shared/icons/app_icon.dart';
 import 'package:flutter/material.dart';
@@ -105,8 +106,7 @@ class _AmSettingsBodyState extends ConsumerState<_AmSettingsBody> {
     ),
     (
       title: 'Apparence',
-      description:
-          'Fond animé, couleurs et panneaux, d’après le thème Lucid.',
+      description: 'Fond animé, couleurs et panneaux, d’après le thème Lucid.',
       panel: LucidAppearancePanel(),
     ),
     (
@@ -370,7 +370,7 @@ class _EnablePanel extends ConsumerWidget {
           onChanged: (value) => unawaited(notifier.setEnabled(value)),
           title: 'Activer la synchronisation',
           subtitle:
-              'Ouvre le port 8899 sur le réseau local et autorise les échanges '
+              'Ouvre le port $kDefaultSyncPort sur le réseau local et autorise les échanges '
               'avec l’appareil associé.',
         ),
         const SizedBox(height: 4),
@@ -409,14 +409,14 @@ class _ServerStatus extends ConsumerWidget {
             style: textTheme.bodySmall?.copyWith(color: tokens.textSecondary),
           ),
           error: (error, _) => Text(
-            'Serveur indisponible : le port 8899 est peut-être déjà utilisé.',
+            'Serveur indisponible : le port $kDefaultSyncPort est peut-être déjà utilisé.',
             key: const Key('sync-server-status'),
             style: textTheme.bodySmall?.copyWith(color: tokens.accentWarning),
           ),
           data: (server) => Text(
             server == null
                 ? 'Serveur arrêté.'
-                : 'Serveur actif sur le port 8899.',
+                : 'Serveur actif sur le port $kDefaultSyncPort.',
             key: const Key('sync-server-status'),
             style: textTheme.bodySmall?.copyWith(color: tokens.textSecondary),
           ),
@@ -938,7 +938,7 @@ String syncErrorMessage(String code) => switch (code) {
   'sync_transport_device_not_trusted' =>
     'Appareil non autorisé : associez-le depuis cet écran.',
   'sync_port_busy' =>
-    'Le port 8899 est déjà utilisé par une autre application.',
+    'Le port $kDefaultSyncPort est déjà utilisé par une autre application.',
   'sync_protocol_version' =>
     'L’autre appareil utilise une version plus ancienne du protocole : '
         'mettez à jour son application.',
@@ -947,7 +947,7 @@ String syncErrorMessage(String code) => switch (code) {
         'deux applications.',
   'sync_device_unreachable' => 'Appareil injoignable.',
   'sync_transport_http_404' =>
-    'Le pair ne répond pas sur le port 8899 (route absente).',
+    'Le pair ne répond pas sur le port $kDefaultSyncPort (route absente).',
   'sync_transaction_failed' => 'Écriture locale impossible.',
   _ => 'Échec : ${code.replaceFirst('sync_', '')}',
 };

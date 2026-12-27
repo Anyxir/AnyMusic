@@ -1,23 +1,26 @@
-/// Panneau « À l'écoute » de la coquille Lucid : grande pochette, titre,
-/// paroles qui défilent et morceaux suivants.
+/// Panneau « À l'écoute » de la coquille Lucid : petite vidéo en boucle du
+/// morceau s'il en a une, grande pochette sinon, titre,
+/// paroles qui défilent et file d'attente.
 library;
-
-import 'dart:async';
 
 import 'package:anymusic/core/theme/design_tokens.dart';
 import 'package:anymusic/core/theme/glass.dart';
 import 'package:anymusic/core/theme/typography.dart';
 import 'package:anymusic/domain/models/player_state.dart';
 import 'package:anymusic/domain/models/song.dart';
+import 'package:anymusic/features/player/canvas/canvas_controller.dart';
+import 'package:anymusic/features/player/canvas/canvas_video.dart';
 import 'package:anymusic/features/player/lyrics_controller.dart';
+import 'package:anymusic/features/downloads/presentation/song_download_action.dart';
 import 'package:anymusic/features/player/player_controller.dart';
 import 'package:anymusic/features/player/presentation/lyrics_screen.dart';
 import 'package:anymusic/features/player/presentation/lyrics_view.dart';
+import 'package:anymusic/features/player/presentation/player_queue_panel.dart';
 import 'package:anymusic/features/player/presentation/song_like_button.dart';
 import 'package:anymusic/shared/icons/app_icon.dart';
 import 'package:anymusic/shared/widgets/am_motion.dart';
 import 'package:anymusic/shared/widgets/artist_links.dart';
-import 'package:anymusic/shared/widgets/pressable.dart';
+import 'package:anymusic/shared/widgets/cover_image.dart';
 import 'package:anymusic/shared/widgets/song_cover.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_mingcute/flutter_mingcute.dart';
@@ -25,104 +28,273 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 const double _lyricsHeight = 300;
-const int _upNextCount = 5;
 
 class NowPlayingPanel extends ConsumerWidget {
   const NowPlayingPanel({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final (song, playing, queue, index, shuffle) = ref.watch(
+    final (song, playing) = ref.watch(
       playerControllerProvider.select(
-        (s) => (
-          s.song,
-          s.status == PlayerStatus.playing,
-          s.queue,
-          s.currentIndex ?? 0,
-          s.shuffle,
-        ),
+        (s) => (s.song, s.status == PlayerStatus.playing),
       ),
     );
     if (song == null) return const SizedBox.shrink();
-    // En aléatoire, l'ordre réel n'est pas exposé par le lecteur : ne rien
-    // annoncer plutôt qu'une suite fausse.
-    final next = [
-      if (!shuffle)
-        for (var i = index + 1; i < queue.length; i++) i,
-    ].take(_upNextCount).toList();
-    return LayoutBuilder(
-      builder: (context, c) {
-        final side = c.maxWidth - 2 * AppSpacing.lg;
-        return ListView(
-          key: const Key('now-playing-panel'),
-          padding: const EdgeInsets.all(AppSpacing.lg),
-          children: [
-            Row(
-              children: [
-                Expanded(child: Text("À l'écoute", style: AppText.section)),
-                AmEqualizer(playing: playing),
-              ],
-            ),
-            const SizedBox(height: AppSpacing.md),
-            AnimatedScale(
-              scale: playing ? 1 : 0.95,
-              duration: AppMotion.of(context, AppMotion.slow),
-              curve: Curves.easeOutBack,
-              child: DecoratedBox(
-                decoration: const BoxDecoration(
-                  borderRadius: AppRadius.brMd,
-                  boxShadow: AppElevation.strong,
-                ),
-                child: ClipRRect(
-                  borderRadius: AppRadius.brMd,
-                  child: AmSwap(
-                    switchKey: song.id,
-                    child: SongCover(url: song.coverUrl, size: side),
-                  ),
-                ),
-              ),
-            ),
-            const SizedBox(height: AppSpacing.lg),
-            Row(
-              children: [
-                Expanded(
-                  child: AmSwap(
-                    switchKey: song.id,
-                    alignment: AlignmentDirectional.centerStart,
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        _TitleLink(title: song.title),
-                        const SizedBox(height: AppSpacing.xxs),
-                        ArtistLine(
-                          key: const Key('now-playing-artists'),
-                          song: song,
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-                SongLikeButton(song: song),
-              ],
-            ),
-            const SizedBox(height: AppSpacing.lg),
-            const _LyricsCard(),
-            if (next.isNotEmpty)
-              _Card(
-                title: 'À suivre',
-                child: Column(
-                  children: [
-                    for (final i in next) _NextRow(song: queue[i], index: i),
-                    const SizedBox(height: AppSpacing.sm),
-                  ],
-                ),
-              ),
-          ],
-        );
-      },
+    final canvas = AppMotion.reduced(context)
+        ? null
+        : ref.watch(currentCanvasProvider);
+    return CustomScrollView(
+      key: const Key('now-playing-panel'),
+      slivers: [
+        SliverToBoxAdapter(
+          child: _Resize(
+            child: canvas == null
+                ? _CoverHeader(song: song, playing: playing)
+                : _CanvasHeader(song: song, playing: playing, canvas: canvas),
+          ),
+        ),
+        const SliverPadding(
+          padding: EdgeInsets.symmetric(horizontal: AppSpacing.lg),
+          sliver: SliverToBoxAdapter(child: _LyricsCard()),
+        ),
+        const _QueueCard(),
+      ],
     );
   }
 }
+
+/// Changement de hauteur animé. Flutter refuse une durée nulle ici : avec les
+/// animations réduites, la hauteur change simplement d'un coup.
+class _Resize extends StatelessWidget {
+  const _Resize({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => AppMotion.reduced(context)
+      ? child
+      : AnimatedSize(
+          duration: AppMotion.slow,
+          curve: AppMotion.emphasized,
+          alignment: Alignment.topCenter,
+          child: child,
+        );
+}
+
+/// Pochette encadrée, puis titre.
+class _CoverHeader extends StatelessWidget {
+  const _CoverHeader({required this.song, required this.playing});
+
+  final Song song;
+  final bool playing;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.all(AppSpacing.lg),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _PanelTitle(playing: playing),
+        const SizedBox(height: AppSpacing.md),
+        AnimatedScale(
+          scale: playing ? 1 : 0.95,
+          duration: AppMotion.of(context, AppMotion.slow),
+          curve: Curves.easeOutBack,
+          child: DecoratedBox(
+            decoration: const BoxDecoration(
+              borderRadius: AppRadius.brMd,
+              boxShadow: AppElevation.strong,
+            ),
+            child: ClipRRect(
+              borderRadius: AppRadius.brMd,
+              child: LayoutBuilder(
+                builder: (context, c) => AmSwap(
+                  switchKey: song.id,
+                  child: SongCover(url: song.coverUrl, size: c.maxWidth),
+                ),
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(height: AppSpacing.lg),
+        _SongLine(song: song),
+      ],
+    ),
+  );
+}
+
+/// Vidéo en boucle bord à bord, fondue dans le panneau, titre par-dessus.
+class _CanvasHeader extends ConsumerWidget {
+  const _CanvasHeader({
+    required this.song,
+    required this.playing,
+    required this.canvas,
+  });
+
+  final Song song;
+  final bool playing;
+  final String canvas;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => AspectRatio(
+    key: const Key('now-playing-canvas'),
+    aspectRatio: 3 / 4,
+    child: Stack(
+      fit: StackFit.expand,
+      children: [
+        ShaderMask(
+          blendMode: BlendMode.dstIn,
+          shaderCallback: const LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [Colors.black, Colors.black, Color(0x00000000)],
+            stops: [0, 0.62, 1],
+          ).createShader,
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              if (song.coverUrl case final url? when url.isNotEmpty)
+                Image(
+                  image: coverImage(url, cacheWidth: 600),
+                  fit: BoxFit.cover,
+                  excludeFromSemantics: true,
+                  errorBuilder: (_, _, _) => const SizedBox.shrink(),
+                ),
+              ref.watch(canvasSurfaceProvider)(canvas),
+              // Voile haut et bas : titres lisibles sur une image claire.
+              const DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [
+                      Color(0x990A0A0B),
+                      Color(0x000A0A0B),
+                      Color(0x000A0A0B),
+                      Color(0xD90A0A0B),
+                    ],
+                    stops: [0, 0.2, 0.5, 0.85],
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.all(AppSpacing.lg),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              _PanelTitle(playing: playing),
+              const Spacer(),
+              _SongLine(song: song),
+            ],
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
+class _PanelTitle extends StatelessWidget {
+  const _PanelTitle({required this.playing});
+
+  final bool playing;
+
+  @override
+  Widget build(BuildContext context) => Row(
+    children: [
+      Expanded(child: Text("À l'écoute", style: AppText.section)),
+      AmEqualizer(playing: playing),
+    ],
+  );
+}
+
+/// Titre, artistes et cœur.
+class _SongLine extends StatelessWidget {
+  const _SongLine({required this.song});
+
+  final Song song;
+
+  @override
+  Widget build(BuildContext context) => Row(
+    children: [
+      Expanded(
+        child: AmSwap(
+          switchKey: song.id,
+          alignment: AlignmentDirectional.centerStart,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              _TitleLink(title: song.title),
+              const SizedBox(height: AppSpacing.xxs),
+              ArtistLine(key: const Key('now-playing-artists'), song: song),
+            ],
+          ),
+        ),
+      ),
+      SongDownloadAction(song: song),
+      SongLikeButton(song: song),
+    ],
+  );
+}
+
+/// File d'attente : même carte que les paroles, lignes construites au
+/// défilement (une file peut compter des centaines de titres).
+class _QueueCard extends ConsumerWidget {
+  const _QueueCard();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final count = ref.watch(
+      playerControllerProvider.select((s) => s.upcoming.length),
+    );
+    return SliverPadding(
+      key: const Key('now-playing-queue'),
+      padding: const EdgeInsets.fromLTRB(
+        AppSpacing.lg,
+        0,
+        AppSpacing.lg,
+        AppSpacing.lg,
+      ),
+      sliver: DecoratedSliver(
+        decoration: _cardDecoration,
+        sliver: SliverMainAxisGroup(
+          slivers: [
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
+                child: SizedBox(
+                  height: 48,
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text("File d'attente", style: AppText.section),
+                      ),
+                      if (count > 0)
+                        Text(
+                          count == 1 ? '1 titre' : '$count titres',
+                          style: AppText.meta,
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+            const PlayerQueueSliver(),
+            const SliverToBoxAdapter(child: SizedBox(height: AppSpacing.sm)),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+final BoxDecoration _cardDecoration = BoxDecoration(
+  borderRadius: AppRadius.brMd,
+  border: Border.all(color: AppGlass.rim),
+  color: const Color(0x14F5F2EC),
+);
 
 /// Titre du morceau : ouvre le lecteur complet.
 class _TitleLink extends StatefulWidget {
@@ -177,11 +349,7 @@ class _Card extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       clipBehavior: Clip.antiAlias,
-      decoration: BoxDecoration(
-        borderRadius: AppRadius.brMd,
-        border: Border.all(color: AppGlass.rim),
-        color: const Color(0x14F5F2EC),
-      ),
+      decoration: _cardDecoration,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -214,10 +382,7 @@ class _LyricsCard extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final lyrics = ref.watch(currentSongLyricsProvider).value;
-    return AnimatedSize(
-      duration: AppMotion.of(context, AppMotion.slow),
-      curve: AppMotion.emphasized,
-      alignment: Alignment.topCenter,
+    return _Resize(
       child: lyrics == null
           ? const SizedBox(width: double.infinity)
           : Padding(
@@ -243,61 +408,6 @@ class _LyricsCard extends ConsumerWidget {
                 ),
               ),
             ),
-    );
-  }
-}
-
-class _NextRow extends ConsumerWidget {
-  const _NextRow({required this.song, required this.index});
-
-  final Song song;
-  final int index;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    void play() =>
-        unawaited(ref.read(playerControllerProvider.notifier).playAt(index));
-    return Semantics(
-      button: true,
-      label: 'Lire ${song.title}',
-      excludeSemantics: true,
-      onTap: play,
-      child: Pressable(
-        onTap: play,
-        builder: (context, highlighted) => AnimatedContainer(
-          duration: AppMotion.of(context, AppMotion.fast),
-          color: Color(highlighted ? 0x1AF5F2EC : 0x00F5F2EC),
-          padding: const EdgeInsets.symmetric(
-            horizontal: AppSpacing.lg,
-            vertical: AppSpacing.xs + 2,
-          ),
-          child: Row(
-            children: [
-              SongCover(url: song.coverUrl, size: 40),
-              const SizedBox(width: AppSpacing.md),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      song.title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: AppText.cardTitle,
-                    ),
-                    Text(
-                      song.artists.join(', '),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: AppText.meta,
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
     );
   }
 }

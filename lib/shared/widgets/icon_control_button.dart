@@ -38,6 +38,7 @@ class IconControlButton extends StatelessWidget {
     required this.tokens,
     this.toggle = false,
     this.iconSize = 20,
+    this.badge,
   });
 
   /// Glyphe affiché.
@@ -64,6 +65,9 @@ class IconControlButton extends StatelessWidget {
 
   /// Jetons du thème.
   final AmTokens tokens;
+
+  /// Petit glyphe en haut à droite de l'icône : précise l'état actif.
+  final IconData? badge;
 
   /// Côté de l'icône (px).
   final double iconSize;
@@ -97,7 +101,23 @@ class IconControlButton extends StatelessWidget {
           icon: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              AppIcon(icon),
+              Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  AppIcon(icon),
+                  if (badge != null)
+                    Positioned(
+                      top: -5,
+                      right: -8,
+                      child: AppIcon(
+                        badge!,
+                        key: const Key('icon-control-badge'),
+                        fontSize: 11,
+                        color: tokens.accentPrimary,
+                      ),
+                    ),
+                ],
+              ),
               if (toggle)
                 SizedBox(
                   width: tokens.spaceXs,

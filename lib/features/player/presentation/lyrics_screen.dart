@@ -1,27 +1,28 @@
 /// Écran plein écran des paroles (bouton « Paroles » du lecteur).
 ///
-/// Fond : la pochette du morceau, très floutée et en lente rotation (fond
-/// d'ambiance si aucune pochette), voilée d'encre. Large (≥ 900 px) : la
-/// pochette, le titre et les commandes à gauche, les paroles à droite.
-/// Étroit : en-tête compact, paroles, commandes en bas.
+/// Fond : les couleurs de la pochette en mouvement ([LyricsBackdrop]). Large (≥ 900 px) : les
+/// paroles à gauche ; à droite la petite vidéo en boucle du morceau, fondue
+/// dans le fond (la pochette s'il n'en a pas), le titre et les commandes.
+/// Étroit : vidéo en fond, en-tête compact, paroles, commandes en bas.
 library;
 
-import 'dart:ui';
-
+import 'package:anymusic/shared/icons/play_glyph.dart';
 import 'package:anymusic/app/window/window_drag_area.dart';
 import 'package:anymusic/app/window/window_fullscreen.dart';
 import 'package:anymusic/core/theme/design_tokens.dart';
 import 'package:anymusic/core/theme/glass.dart';
+import 'package:anymusic/core/theme/lucid_appearance.dart';
 import 'package:anymusic/core/theme/typography.dart';
 import 'package:anymusic/domain/models/player_state.dart';
 import 'package:anymusic/domain/models/song.dart';
+import 'package:anymusic/features/player/canvas/canvas_controller.dart';
+import 'package:anymusic/features/player/canvas/canvas_video.dart';
 import 'package:anymusic/features/player/lyrics_controller.dart';
 import 'package:anymusic/features/player/player_controller.dart';
+import 'package:anymusic/features/player/presentation/lyrics_backdrop.dart';
 import 'package:anymusic/features/player/presentation/lyrics_view.dart';
 import 'package:anymusic/shared/icons/app_icon.dart';
-import 'package:anymusic/shared/widgets/am_pulse.dart';
 import 'package:anymusic/shared/widgets/song_cover.dart';
-import 'package:anymusic/shared/widgets/cover_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_mingcute/flutter_mingcute.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -48,33 +49,60 @@ class LyricsScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final song = ref.watch(playerControllerProvider.select((s) => s.song));
+    final wanted = ref.watch(lucidAppearanceProvider.select((a) => a.canvas));
+    final canvas = AppMotion.reduced(context)
+        ? null
+        : ref.watch(currentCanvasProvider);
     return Scaffold(
       key: const Key('lyrics-screen'),
       backgroundColor: AppPalette.bg,
       body: Stack(
         fit: StackFit.expand,
         children: [
-          _CoverBackdrop(url: song?.coverUrl),
+          LyricsBackdrop(url: song?.coverUrl),
+          if (canvas != null) _CanvasBackdrop(url: canvas),
           SafeArea(
             child: LayoutBuilder(
               builder: (context, c) {
                 final wide = c.maxWidth >= 900;
                 final body = song == null
                     ? const SizedBox.shrink()
-                    : _LyricsBody(fontSize: wide ? 40 : 28);
+                    : _LyricsBody(
+                        fontSize: wide
+                            ? _clampD(c.maxWidth * 0.034, 40, 60)
+                            : 28,
+                        // À gauche jusqu'au bord de la fenêtre, à droite
+                        // jusque derrière la pochette.
+                        bleed: wide
+                            ? const EdgeInsets.only(
+                                left: AppSpacing.xxxl,
+                                right: 240,
+                              )
+                            : EdgeInsets.zero,
+                      );
                 return Stack(
                   children: [
                     Positioned.fill(
                       child: wide
                           ? Row(
                               children: [
+                                Expanded(
+                                  child: Padding(
+                                    padding: const EdgeInsets.only(
+                                      left: AppSpacing.xxxl,
+                                    ),
+                                    child: body,
+                                  ),
+                                ),
                                 SizedBox(
                                   width: _clampD(c.maxWidth * 0.36, 300, 440),
                                   child: song == null
                                       ? null
-                                      : _NowPlaying(song: song),
+                                      : _NowPlaying(
+                                          song: song,
+                                          showCover: canvas == null,
+                                        ),
                                 ),
-                                Expanded(child: body),
                               ],
                             )
                           : Column(
@@ -106,14 +134,36 @@ class LyricsScreen extends ConsumerWidget {
                     Positioned(
                       top: AppSpacing.sm,
                       left: AppSpacing.sm,
-                      child: IconButton(
-                        key: const Key('lyrics-close'),
-                        tooltip: 'Fermer les paroles',
-                        onPressed: () => Navigator.of(context).maybePop(),
-                        icon: const AppIcon(
-                          MingCuteIcons.downLine,
-                          color: AppPalette.textPrimary,
-                        ),
+                      child: Row(
+                        children: [
+                          IconButton(
+                            key: const Key('lyrics-close'),
+                            tooltip: 'Fermer les paroles',
+                            onPressed: () => Navigator.of(context).maybePop(),
+                            icon: const AppIcon(
+                              MingCuteIcons.downLine,
+                              color: AppPalette.textPrimary,
+                            ),
+                          ),
+                          if (canvas != null || !wanted)
+                            IconButton(
+                              key: const Key('lyrics-canvas-toggle'),
+                              tooltip: wanted
+                                  ? 'Masquer la vidéo'
+                                  : 'Afficher la vidéo',
+                              isSelected: wanted,
+                              onPressed: () => ref
+                                  .read(lucidAppearanceProvider.notifier)
+                                  .change((a) => a.copyWith(canvas: !a.canvas)),
+                              icon: AppIcon(
+                                MingCuteIcons.videoLine,
+                                fontSize: 20,
+                                color: wanted
+                                    ? AppPalette.gold
+                                    : AppPalette.textSecondary,
+                              ),
+                            ),
+                        ],
                       ),
                     ),
                     const Positioned(
@@ -135,9 +185,10 @@ class LyricsScreen extends ConsumerWidget {
 double _clampD(double v, double lo, double hi) => v.clamp(lo, hi).toDouble();
 
 class _LyricsBody extends ConsumerWidget {
-  const _LyricsBody({required this.fontSize});
+  const _LyricsBody({required this.fontSize, required this.bleed});
 
   final double fontSize;
+  final EdgeInsets bleed;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -153,21 +204,10 @@ class _LyricsBody extends ConsumerWidget {
       ),
     );
     return switch (lyrics) {
-      AsyncData(value: final l?) => Column(
-        children: [
-          Expanded(
-            child: LyricsView(lyrics: l, fontSize: fontSize),
-          ),
-          Padding(
-            padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-            child: Text(
-              l.synced
-                  ? 'Paroles : LRCLIB · défilement mot à mot estimé'
-                  : 'Paroles : LRCLIB · non synchronisées',
-              style: AppText.meta,
-            ),
-          ),
-        ],
+      AsyncData(value: final l?) => LyricsView(
+        lyrics: l,
+        fontSize: fontSize,
+        bleed: bleed,
       ),
       AsyncData() ||
       AsyncError() => message('Paroles indisponibles pour ce morceau'),
@@ -177,40 +217,48 @@ class _LyricsBody extends ConsumerWidget {
 }
 
 class _NowPlaying extends StatelessWidget {
-  const _NowPlaying({required this.song});
+  const _NowPlaying({required this.song, required this.showCover});
 
   final Song song;
+
+  /// Faux quand la vidéo du morceau occupe ce côté : titre et commandes se
+  /// posent alors en bas, par-dessus elle.
+  final bool showCover;
 
   @override
   Widget build(BuildContext context) {
     return Padding(
       padding: const EdgeInsets.fromLTRB(
-        AppSpacing.xxl,
-        AppSpacing.xxl,
         AppSpacing.lg,
+        AppSpacing.xxl,
+        AppSpacing.xxl,
         AppSpacing.xl,
       ),
       child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
+        mainAxisAlignment: showCover
+            ? MainAxisAlignment.center
+            : MainAxisAlignment.end,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          LayoutBuilder(
-            builder: (context, c) => DecoratedBox(
-              decoration: const BoxDecoration(
-                borderRadius: AppRadius.brLg,
-                boxShadow: AppElevation.strong,
-              ),
-              child: ClipRRect(
-                borderRadius: AppRadius.brLg,
-                child: SongCover(
-                  url: song.coverUrl,
-                  title: song.title,
-                  size: c.maxWidth,
+          if (showCover) ...[
+            LayoutBuilder(
+              builder: (context, c) => DecoratedBox(
+                decoration: const BoxDecoration(
+                  borderRadius: AppRadius.brLg,
+                  boxShadow: AppElevation.strong,
+                ),
+                child: ClipRRect(
+                  borderRadius: AppRadius.brLg,
+                  child: SongCover(
+                    url: song.coverUrl,
+                    title: song.title,
+                    size: c.maxWidth,
+                  ),
                 ),
               ),
             ),
-          ),
-          const SizedBox(height: AppSpacing.xl),
+            const SizedBox(height: AppSpacing.xl),
+          ],
           Text(
             song.title,
             maxLines: 2,
@@ -344,10 +392,10 @@ class _Controls extends ConsumerWidget {
                 iconSize: 32,
                 style: IconButton.styleFrom(minimumSize: const Size(64, 64)),
                 onPressed: notifier.togglePlayPause,
-                icon: AppIcon(
-                  playing ? MingCuteIcons.pauseFill : MingCuteIcons.playFill,
+                icon: PlayGlyph(
+                  playing: playing,
                   color: AppPalette.goldBright,
-                  fontSize: 32,
+                  size: 32,
                 ),
               ),
             ),
@@ -368,95 +416,59 @@ class _Controls extends ConsumerWidget {
   }
 }
 
-/// Pochette floutée en lente rotation, voilée d'encre (fond d'ambiance
-/// sans pochette). Statique avec les animations réduites.
-class _CoverBackdrop extends StatefulWidget {
-  const _CoverBackdrop({required this.url});
+/// Vidéo en boucle du morceau. Large : pleine hauteur à droite, fondue vers
+/// les paroles. Étroit : tout le fond, assombrie sous les paroles.
+class _CanvasBackdrop extends ConsumerWidget {
+  const _CanvasBackdrop({required this.url});
 
-  final String? url;
-
-  @override
-  State<_CoverBackdrop> createState() => _CoverBackdropState();
-}
-
-class _CoverBackdropState extends State<_CoverBackdrop> {
-  /// Durée d'un tour (s) et part du tour accomplie (0 → 1).
-  static const double _turn = 90;
-  final ValueNotifier<double> _spin = ValueNotifier(0);
-
-  void _onPulse(double dt) => _spin.value = (_spin.value + dt / _turn) % 1;
+  final String url;
 
   @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    final still =
-        AppMotion.reduced(context) || !TickerMode.valuesOf(context).enabled;
-    still ? AmPulse.instance.remove(_onPulse) : AmPulse.instance.add(_onPulse);
-  }
-
-  @override
-  void dispose() {
-    AmPulse.instance.remove(_onPulse);
-    _spin.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final url = widget.url;
-    if (url == null || url.isEmpty) return const AmbientBackdrop();
-    Widget layer(double scale, Alignment align, bool reverse) =>
-        AnimatedBuilder(
-          animation: _spin,
-          builder: (context, child) => Transform.rotate(
-            angle: (reverse ? -1 : 1) * _spin.value * 6.283185307,
-            child: child,
-          ),
-          child: Transform.scale(
-            scale: scale,
-            alignment: align,
-            child: Image(
-              image: coverImage(url, cacheWidth: 256),
-              fit: BoxFit.cover,
-              gaplessPlayback: true,
-              errorBuilder: (_, _, _) => const SizedBox.shrink(),
+  Widget build(BuildContext context, WidgetRef ref) {
+    final video = ref.watch(canvasSurfaceProvider)(url);
+    return LayoutBuilder(
+      key: const Key('lyrics-canvas'),
+      builder: (context, c) {
+        if (c.maxWidth < 900) {
+          return Stack(
+            fit: StackFit.expand,
+            children: [
+              video,
+              const ColoredBox(color: Color(0xA60A0A0B)),
+            ],
+          );
+        }
+        return Align(
+          alignment: Alignment.centerRight,
+          child: SizedBox(
+            width: _clampD(c.maxHeight * 0.9, 0, c.maxWidth * 0.5),
+            height: c.maxHeight,
+            child: ShaderMask(
+              blendMode: BlendMode.dstIn,
+              shaderCallback: const LinearGradient(
+                colors: [Color(0x00000000), Colors.black],
+                stops: [0.1, 0.5],
+              ).createShader,
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  video,
+                  const DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        colors: [Color(0x000A0A0B), Color(0xE60A0A0B)],
+                        stops: [0.45, 0.85],
+                      ),
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
         );
-    return IgnorePointer(
-      child: ExcludeSemantics(
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
-            const ColoredBox(color: AppPalette.bg),
-            ClipRect(
-              child: ImageFiltered(
-                imageFilter: ImageFilter.blur(sigmaX: 80, sigmaY: 80),
-                child: Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    layer(1.9, Alignment.topLeft, false),
-                    Opacity(
-                      opacity: 0.7,
-                      child: layer(1.6, Alignment.bottomRight, true),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-            // Voile d'encre : contraste des paroles garanti.
-            const DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  colors: [Color(0x8C0A0A0B), Color(0xB30A0A0B)],
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
+      },
     );
   }
 }

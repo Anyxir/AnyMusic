@@ -4,6 +4,7 @@
 /// `SharedPreferencesStorePlatform` compte réellement les écritures.
 library;
 
+import 'dart:async';
 import 'dart:math';
 
 import 'package:anymusic/data/persistence/checkpoint_writer.dart';
@@ -181,6 +182,67 @@ void main() {
       expect(store.checkpointWrites, baseline);
     },
   );
+
+  group('sauvegarde périodique', () {
+    test('écrit la position écoulée sans aucune transition', () async {
+      final notifier = container.read(playerControllerProvider.notifier);
+      await notifier.playSong(kSongA);
+      engine.emitProcessingState(PlaybackProcessingState.ready);
+      engine.emitPlaying(true);
+      engine.emitPosition(const Duration(seconds: 1));
+      engine.emitPosition(const Duration(seconds: 2));
+      await pumpEventQueue();
+      expect(store.checkpointWrites, 1);
+
+      await writer.autosave();
+      expect(store.checkpointWrites, 2);
+      final prefs = await SharedPreferences.getInstance();
+      expect(
+        PlaybackCheckpoint.load(prefs)!.position,
+        const Duration(seconds: 2),
+      );
+
+      await writer.autosave();
+      expect(store.checkpointWrites, 2, reason: 'rien de neuf : rien écrit');
+    });
+
+    testWidgets('bat à la période demandée et écrit aussi les réglages', (
+      t,
+    ) async {
+      var settings = 0;
+      final periodic = CheckpointWriter(
+        container: container,
+        prefs: await SharedPreferences.getInstance(),
+        autosaveEvery: const Duration(minutes: 1),
+        onAutosave: () async => settings++,
+      )..start();
+      await t.pump(const Duration(seconds: 59));
+      expect(settings, 0);
+      await t.pump(const Duration(seconds: 1));
+      expect(settings, 1);
+      await t.pump(const Duration(minutes: 1));
+      expect(settings, 2);
+      unawaited(periodic.dispose());
+      await t.pump(const Duration(minutes: 5));
+      expect(settings, 2, reason: 'arrêtée avec l écrivain');
+    });
+
+    test('un échec d écriture ne bloque pas les suivantes', () async {
+      final prefs = await SharedPreferences.getInstance();
+      var calls = 0;
+      final flaky = CheckpointWriter(
+        container: container,
+        prefs: prefs,
+        onAutosave: () async {
+          calls++;
+          if (calls == 1) throw StateError('disque plein');
+        },
+      );
+      await flaky.autosave();
+      await flaky.autosave();
+      expect(calls, 2);
+    });
+  });
 }
 
 /// Store SharedPreferences qui compte les écritures de la clé de checkpoint.

@@ -106,6 +106,9 @@ class PlayerState {
     this.currentIndex,
     this.repeatMode = RepeatMode.off,
     this.shuffle = false,
+    this.smartShuffle = false,
+    this.playOrder,
+    this.suggestedIds = const {},
     this.muted = false,
   });
 
@@ -138,6 +141,29 @@ class PlayerState {
   /// concret, déterministe sous graine injectée).
   final bool shuffle;
 
+  /// Lecture aléatoire intelligente : artistes espacés et suggestions mêlées
+  /// à la file. Implique [shuffle].
+  final bool smartShuffle;
+
+  /// Ordre réel de lecture en aléatoire : index de [queue], dans l'ordre où
+  /// ils passent. `null` hors aléatoire (la file se lit alors telle quelle).
+  final List<int>? playOrder;
+
+  /// Identifiants des morceaux de [queue] ajoutés par [smartShuffle].
+  final Set<String> suggestedIds;
+
+  /// Index de [queue] encore à jouer après le morceau courant, dans l'ordre
+  /// réel de lecture.
+  List<int> get upcoming {
+    final order = playOrder;
+    final current = currentIndex;
+    if (order == null || order.length != queue.length) {
+      return [for (var i = (current ?? -1) + 1; i < queue.length; i++) i];
+    }
+    final at = current == null ? -1 : order.indexOf(current);
+    return order.sublist(at + 1);
+  }
+
   /// Son coupé (bouton muet) — commande moteur [PlaybackEngine.setMuted],
   /// défaut : le son passe.
   final bool muted;
@@ -153,10 +179,14 @@ class PlayerState {
     int? currentIndex,
     RepeatMode? repeatMode,
     bool? shuffle,
+    bool? smartShuffle,
+    List<int>? playOrder,
+    Set<String>? suggestedIds,
     bool? muted,
     bool clearDuration = false,
     bool clearFailure = false,
     bool clearCurrentIndex = false,
+    bool clearPlayOrder = false,
   }) {
     return PlayerState(
       song: song ?? this.song,
@@ -170,6 +200,9 @@ class PlayerState {
           : (currentIndex ?? this.currentIndex),
       repeatMode: repeatMode ?? this.repeatMode,
       shuffle: shuffle ?? this.shuffle,
+      smartShuffle: smartShuffle ?? this.smartShuffle,
+      playOrder: clearPlayOrder ? null : (playOrder ?? this.playOrder),
+      suggestedIds: suggestedIds ?? this.suggestedIds,
       muted: muted ?? this.muted,
     );
   }
@@ -187,6 +220,10 @@ class PlayerState {
       other.currentIndex == currentIndex &&
       other.repeatMode == repeatMode &&
       other.shuffle == shuffle &&
+      other.smartShuffle == smartShuffle &&
+      _sameOrder(other.playOrder, playOrder) &&
+      other.suggestedIds.length == suggestedIds.length &&
+      other.suggestedIds.containsAll(suggestedIds) &&
       other.muted == muted;
 
   @override
@@ -200,6 +237,9 @@ class PlayerState {
     currentIndex,
     repeatMode,
     shuffle,
+    smartShuffle,
+    playOrder == null ? null : Object.hashAll(playOrder!),
+    Object.hashAllUnordered(suggestedIds),
     muted,
   );
 
@@ -215,8 +255,12 @@ class PlayerState {
       'currentIndex: $currentIndex, '
       'repeatMode: $repeatMode, '
       'shuffle: $shuffle, '
+      'smartShuffle: $smartShuffle, '
       'muted: $muted)';
 }
+
+bool _sameOrder(List<int>? a, List<int>? b) =>
+    identical(a, b) || (a != null && b != null && _listEquals(a, b));
 
 /// Égalité de contenu pour les listes immuables (pas d'import Flutter ici —
 /// la garde `domain_is_pure_test.dart` le vérifie).

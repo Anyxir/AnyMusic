@@ -16,6 +16,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import 'package:anymusic/core/theme/app_tokens.dart';
+import 'package:anymusic/core/toast/am_toast.dart';
 import 'package:anymusic/core/errors/failures.dart';
 import 'package:anymusic/domain/import/import_job.dart';
 import 'package:anymusic/domain/import/track_match.dart';
@@ -128,15 +129,21 @@ class _ImportSheetState extends ConsumerState<_ImportSheet> {
 
   void _showCompleted(String playlistId, String playlistTitle) {
     if (!mounted) return;
+    // Pris avant la fermeture : la feuille n'existe plus quand on ouvre.
+    final router = GoRouter.of(context);
+    final bus = ref.read(amToastBusProvider);
     Navigator.of(context).pop();
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text('Playlist "$playlistTitle" créée'),
-        action: SnackBarAction(
+    bus.emit(
+      AmToastEvent(
+        id: 'import',
+        message: 'Playlist importée',
+        description: playlistTitle,
+        variant: AmToastVariant.success,
+        duration: const Duration(seconds: 5),
+        action: AmToastAction(
           label: 'Ouvrir',
-          onPressed: () => context.push('/playlist/$playlistId'),
+          onTap: () => router.push('/playlist/$playlistId'),
         ),
-        duration: const Duration(seconds: 4),
       ),
     );
   }

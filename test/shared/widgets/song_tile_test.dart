@@ -256,16 +256,13 @@ void main() {
     testWidgets('avec onOpenMenu : bouton ⋮ en trailing qui ouvre le menu', (
       t,
     ) async {
-      Offset? opened;
+      Rect? opened;
       await t.pumpWidget(
         harness(
           SongTile(
             song: kSong,
             onPlay: () {},
-            onOpenMenu: (position, preferBelow) {
-              opened = position;
-              expect(preferBelow, isTrue);
-            },
+            onOpenMenu: (anchor) => opened = anchor,
           ),
         ),
       );
@@ -273,23 +270,22 @@ void main() {
       final button = find.byKey(const Key('song-tile-menu'));
       expect(button, findsOneWidget);
       await t.tap(button);
-      expect(opened, isNotNull, reason: 'bouton ⋮ → ouverture du menu');
-      expect(opened!.dx.isFinite && opened!.dy.isFinite, isTrue);
+      expect(opened, t.getRect(button), reason: 'menu ancré au bouton ⋮');
     });
 
-    testWidgets('clic droit sur la ligne ouvre le menu (preferBelow: false)', (
+    testWidgets('clic droit sur la ligne ouvre le menu au pointeur', (
       t,
     ) async {
       var opens = 0;
-      bool? below;
+      Rect? opened;
       await t.pumpWidget(
         harness(
           SongTile(
             song: kSong,
             onPlay: () {},
-            onOpenMenu: (position, preferBelow) {
+            onOpenMenu: (anchor) {
               opens++;
-              below = preferBelow;
+              opened = anchor;
             },
           ),
         ),
@@ -300,7 +296,11 @@ void main() {
         buttons: kSecondaryMouseButton,
       );
       expect(opens, 1, reason: 'un seul clic droit → une ouverture');
-      expect(below, isFalse, reason: 'menu contextuel au-dessus du pointeur');
+      expect(
+        opened,
+        t.getCenter(find.byKey(const Key('song-tile'))) & Size.zero,
+        reason: 'menu au pointeur',
+      );
     });
   });
 

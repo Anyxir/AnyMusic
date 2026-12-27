@@ -28,6 +28,7 @@ import 'package:anymusic/features/downloads/presentation/download_button.dart';
 import 'package:anymusic/shared/widgets/artist_links.dart';
 import 'package:anymusic/shared/widgets/song_cover.dart';
 import 'package:anymusic/shared/widgets/song_metadata_line.dart';
+import 'package:anymusic/shared/widgets/song_row_menu.dart' show globalRectOf;
 import 'package:flutter/material.dart';
 
 /// Ligne de lecture commune aux listes et au lecteur.
@@ -49,11 +50,10 @@ class SongTile extends StatelessWidget {
   /// pas de rôle `button`, pas de libellé « Lire » (voir le doc-comment).
   final VoidCallback? onPlay;
 
-  /// Ouvre le menu de la rangée (E-24) : clic droit sur la ligne →
-  /// [position] = pointeur, `preferBelow: false` (au-dessus) ; bouton ⋮
-  /// en trailing → centre du bouton, `preferBelow: true`. `null` → ni
-  /// clic droit ni bouton ⋮ (la rangée reste nue).
-  final void Function(Offset position, bool preferBelow)? onOpenMenu;
+  /// Ouvre le menu de la rangée (E-24) contre `anchor` : le rectangle du
+  /// bouton ⋮, ou un rectangle vide au pointeur pour un clic droit. `null`
+  /// → ni clic droit ni bouton ⋮ (la rangée reste nue).
+  final void Function(Rect anchor)? onOpenMenu;
 
   /// Zone d'actions optionnelle, rendue après le bouton de téléchargement.
   final Widget? trailing;
@@ -87,7 +87,7 @@ class SongTile extends StatelessWidget {
             // Clic droit (E-24) : menu contextuel au pointeur.
             onSecondaryTapDown: onOpenMenu == null
                 ? null
-                : (details) => onOpenMenu!(details.globalPosition, false),
+                : (details) => onOpenMenu!(details.globalPosition & Size.zero),
             // Survoll (E-16 : rangées `hover:bg-border-alpha-14`) : alpha-14
             // du jeton AnyMusic, transition portée par l'ink Material.
             // Ligne en verre au survol (AnyAnime) : liseré doré discret,
@@ -143,7 +143,7 @@ class SongTile extends StatelessWidget {
                       SizedBox(width: tokens.spaceXs),
                       DownloadButton(song: song, compact: true),
                     ],
-                    // Bouton ⋮ (E-24) : menu au centre du bouton.
+                    // Bouton ⋮ (E-24) : menu ancré au bouton.
                     if (onOpenMenu != null) ...[
                       SizedBox(width: tokens.spaceXs),
                       Builder(
@@ -161,14 +161,7 @@ class SongTile extends StatelessWidget {
                           ),
                           icon: const Icon(Icons.more_vert),
                           tooltip: 'Plus d\'actions',
-                          onPressed: () {
-                            final box =
-                                context.findRenderObject()! as RenderBox;
-                            final offset =
-                                box.localToGlobal(Offset.zero) +
-                                box.size.center(Offset.zero);
-                            onOpenMenu!(offset, true);
-                          },
+                          onPressed: () => onOpenMenu!(globalRectOf(context)),
                         ),
                       ),
                     ],

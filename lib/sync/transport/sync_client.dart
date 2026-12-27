@@ -28,7 +28,7 @@ import 'package:anymusic/sync/sync_types.dart';
 /// - Pas de retry automatique.
 /// Valide la taille des payloads (≤ 256 KB).
 class SyncClient {
-  /// Crée un client pointant vers [baseUrl] (ex. `http://192.168.1.42:8899`).
+  /// Crée un client pointant vers [baseUrl] (ex. `http://192.168.1.42:28899`).
   ///
   /// [deviceId] : identifiant de cet appareil (envoyé en header `x-device-id`).
   /// [connectTimeout] : timeout connexion (défaut 2 s).
@@ -55,7 +55,7 @@ class SyncClient {
     );
   }
 
-  /// URL de base du serveur distant (ex. `http://192.168.1.42:8899`).
+  /// URL de base du serveur distant (ex. `http://192.168.1.42:28899`).
   final String baseUrl;
 
   /// Identifiant de cet appareil.

@@ -2,7 +2,7 @@
 
 Synchronisation **locale** entre deux instances d'AnyMusic (Windows ↔ Android,
 ou deux postes du même réseau). Aucun serveur externe, aucun compte : les
-données passent directement d'un appareil à l'autre sur le port **8899**.
+données passent directement d'un appareil à l'autre sur le port **28899**.
 
 ## Ce qui est synchronisé
 
@@ -51,7 +51,7 @@ les appels.
 
 ## Appairage
 
-1. Activer la synchronisation sur les deux appareils (ouvre le port 8899).
+1. Activer la synchronisation sur les deux appareils (ouvre le port 28899).
 2. Sur l'appareil A, lire son adresse dans **Réglages → Cet appareil**.
 3. Sur l'appareil B, saisir cette adresse dans **Appareil associé**, puis
    **Associer**.
@@ -101,7 +101,7 @@ l'utilisateur avec un code stable (`sync_transport_timeout`,
 
 | Symptôme | Cause probable |
 | --- | --- |
-| « Serveur indisponible : le port 8899 est peut-être déjà utilisé » | autre instance d'AnyMusic ou autre logiciel sur le port |
+| « Serveur indisponible : le port 28899 est peut-être déjà utilisé » | autre instance d'AnyMusic ou autre logiciel sur le port |
 | « Appareil injoignable » | appareil éteint, réseau différent, pare-feu Windows, sync non activée |
 | « Appareil non autorisé » | appairage refusé des deux côtés ; dissocier puis réassocier |
 | La synchronisation ne fait rien | aucune modification depuis le dernier passage, ou passage automatique amorti (< 20 s) |

@@ -75,6 +75,8 @@ class FlutterWindow : public Win32Window {
   HICON icon_play_ = nullptr;
   HICON icon_pause_ = nullptr;
   HICON icon_next_ = nullptr;
+  HICON icon_like_ = nullptr;
+  HICON icon_liked_ = nullptr;
 
   // Boutons réellement acceptés par la barre des tâches. Faux tant que
   // Windows n'a pas créé le bouton de l'app (course au démarrage) ou après
@@ -82,13 +84,20 @@ class FlutterWindow : public Win32Window {
   bool thumb_buttons_added_ = false;
   // Dernier état lecture connu, réappliqué quand les boutons sont recréés.
   bool thumb_playing_ = false;
+  // Dernier état du bouton J'aime : morceau en cours, déjà aimé.
+  bool thumb_has_track_ = false;
+  bool thumb_liked_ = false;
   // Message enregistré « TaskbarButtonCreated » (0 si indisponible).
   UINT taskbar_created_message_ = 0;
 
-  // Ajoute les trois boutons si ce n'est pas déjà fait ; vrai si posés.
+  // Ajoute les quatre boutons si ce n'est pas déjà fait ; vrai si posés.
   bool AddThumbButtons();
   // Bascule l'icône lecture ↔ pause du bouton central.
   void UpdateThumbPlayPause(bool playing);
+  // Bouton J'aime dans son état courant.
+  THUMBBUTTON LikeButton() const;
+  // Bascule le cœur vide ↔ plein ; grisé sans morceau.
+  void UpdateThumbLike(bool has_track, bool liked);
 
   // Pose les boutons ThumbBar (idempotent) : échoue en silence si la
   // plateforme refuse (ITaskbarList3 absent, hôte sans barre des tâches).

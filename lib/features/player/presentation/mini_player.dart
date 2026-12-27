@@ -35,6 +35,7 @@ library;
 
 import 'dart:math' as math;
 
+import 'package:anymusic/shared/icons/play_glyph.dart';
 import 'package:anymusic/shared/widgets/am_motion.dart';
 import 'package:anymusic/core/theme/design_tokens.dart';
 import 'package:anymusic/core/theme/glass.dart';
@@ -42,8 +43,9 @@ import 'package:anymusic/core/theme/am_tokens.dart';
 import 'package:anymusic/domain/models/player_state.dart';
 import 'package:anymusic/domain/models/song.dart';
 import 'package:anymusic/features/player/player_controller.dart';
+import 'package:anymusic/features/player/smart_shuffle.dart';
 import 'package:anymusic/shared/formats/clock_format.dart';
-import 'package:anymusic/shared/icons/app_icon.dart';
+
 import 'package:anymusic/shared/icons/control_icons.dart';
 import 'package:anymusic/shared/widgets/icon_control_button.dart';
 import 'package:anymusic/shared/widgets/am_press_scale.dart';
@@ -175,7 +177,7 @@ class _MiniPlayerBar extends ConsumerWidget {
           onPrevious: notifier.previous,
           onNext: notifier.next,
           onRepeatToggle: notifier.cycleRepeatMode,
-          onShuffleToggle: () => notifier.setShuffle(!state.shuffle),
+          onShuffleToggle: notifier.cycleShuffle,
           tokens: tokens,
         );
         final mute = PlayerMuteButton(
@@ -621,9 +623,8 @@ class PlayerTransportControls extends StatelessWidget {
           activeColor: tokens.textPrimary,
           inactiveColor: tokens.textSecondary,
           onPressed: enabled ? onShuffleToggle : null,
-          semanticsLabel: state.shuffle
-              ? 'Désactiver le mode aléatoire'
-              : 'Activer le mode aléatoire',
+          badge: state.smartShuffle ? ControlIcons.sparkle : null,
+          semanticsLabel: shuffleActionLabel(state),
           tokens: tokens,
         ),
         SizedBox(width: tokens.spaceSm),
@@ -761,7 +762,7 @@ class _PlayPauseButton extends StatelessWidget {
               ),
           icon: AmIconSwap(
             switchKey: playing,
-            child: AppIcon(playing ? ControlIcons.pause : ControlIcons.play),
+            child: PlayGlyph(playing: playing),
           ),
         ),
       ),

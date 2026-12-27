@@ -44,7 +44,8 @@ const List<String> _allowlistedDependencies = [
   'http',
   'liquid_glass_widgets',
   'media_kit',
-  'media_kit_libs_audio',
+  'media_kit_libs_video',
+  'media_kit_video',
   'path_provider',
   'shared_preferences',
   'solar_icons',
@@ -78,7 +79,10 @@ const List<String> _allowlistedDevDependencies = [
 /// preuves C4 sur `just_audio` (retrait Phase D, tâche 1).
 const Map<String, String> _approvedAudioDependencies = {
   'media_kit': '1.2.6',
-  'media_kit_libs_audio': '1.0.7',
+  // Boucles vidéo des morceaux (2026-12-25) : même moteur, avec le décodage
+  // vidéo (`libs_video` remplace `libs_audio`, les deux livrent libmpv).
+  'media_kit_libs_video': '1.0.7',
+  'media_kit_video': '2.0.1',
 };
 
 /// Dépendances de la refonte Liquid Glass approuvées par le commanditaire,

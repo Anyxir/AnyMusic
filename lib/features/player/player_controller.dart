@@ -30,6 +30,7 @@ import 'package:anymusic/domain/models/player_state.dart';
 import 'package:anymusic/domain/models/song.dart';
 import 'package:anymusic/domain/repositories/playback_engine.dart';
 import 'package:anymusic/domain/repositories/stream_resolver.dart';
+import 'package:anymusic/features/player/smart_shuffle.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -109,14 +110,23 @@ class PlayerNotifier extends Notifier<PlayerState> {
   /// tant qu'aucune piste n'y a été ouverte.
   int? _openGeneration;
 
-  /// Ordre de lecture mélangé : permutation des index de la file, en
-  /// service uniquement quand [PlayerState.shuffle] est actif. La piste
+  /// Ordre de lecture mélangé ([PlayerState.playOrder]) : permutation des
+  /// index de la file, en service uniquement en aléatoire. La piste
   /// courante ouvre le parcours ; les autres index sont tirés au sort au
   /// moment de l'activation (ou d'un changement de file) depuis
   /// [shuffleRandomProvider] — déterministe sous graine. Une simple avance
   /// ne le reconstruit jamais : `next()`/`previous()` marchent et
   /// remarchent dans le même ordre.
-  List<int>? _shuffleOrder;
+  List<int>? get _shuffleOrder => state.playOrder;
+
+  /// Publie [order] pour la file courante.
+  void _setShuffleOrder(List<int> order) {
+    state = state.copyWith(playOrder: List<int>.unmodifiable(order));
+    _shuffleOrderQueue = state.queue;
+  }
+
+  /// Dernière demande de suggestions : une réponse plus ancienne est ignorée.
+  int _suggestionRequest = 0;
 
   /// File sur laquelle [_shuffleOrder] a été tiré : permet de détecter un
   /// changement de file sans reconstruire l'ordre à chaque avance.
@@ -268,6 +278,7 @@ class PlayerNotifier extends Notifier<PlayerState> {
     bool autoPlay = true,
     Duration startPosition = Duration.zero,
     bool resetTransientBudget = true,
+    Set<String>? suggestedIds,
   }) async {
     // Journal de diagnostic : qui déclenche une séquence de lecture (utile
     // pour voir un `playSong` intempestif en cours d'écoute).
@@ -293,8 +304,7 @@ class PlayerNotifier extends Notifier<PlayerState> {
     // Durée de catalogue connue : affichable pendant le chargement, jamais
     // inventée ; remplacée par la durée réelle dès que le moteur la publie.
     final catalogDuration = song.durationSeconds;
-    final repeatMode = state.repeatMode;
-    final shuffle = state.shuffle;
+    final sameQueue = _sameQueue(state.queue, queue);
     state = PlayerState(
       song: song,
       status: PlayerStatus.loading,
@@ -307,12 +317,18 @@ class PlayerNotifier extends Notifier<PlayerState> {
           : Duration(seconds: catalogDuration),
       queue: queue,
       currentIndex: currentIndex,
-      repeatMode: repeatMode,
-      shuffle: shuffle,
+      repeatMode: state.repeatMode,
+      shuffle: state.shuffle,
+      smartShuffle: state.smartShuffle,
+      playOrder: sameQueue ? state.playOrder : null,
+      suggestedIds: suggestedIds ?? (sameQueue ? state.suggestedIds : const {}),
+      // Le moteur garde sa sourdine d'un morceau à l'autre.
+      muted: state.muted,
     );
     // La file vient de changer : l'ordre mélangé (s'il est en service) doit
     // couvrir exactement cette nouvelle file.
     _syncShuffleOrder();
+    if (!sameQueue && suggestedIds == null) unawaited(_addSuggestions());
 
     // Silencier délibérément la piste en cours avant de résoudre la nouvelle
     // : elle ne doit plus sonner sous le titre de [song] — surtout si la
@@ -420,12 +436,14 @@ class PlayerNotifier extends Notifier<PlayerState> {
     // Les modes sont restaurés AVANT `_play`, qui les préserve tels quels.
     setRepeatMode(checkpoint.repeatMode);
     setShuffle(checkpoint.shuffle);
+    state = state.copyWith(smartShuffle: checkpoint.smartShuffle);
     await _play(
       checkpoint.queue[index],
       queue: List<Song>.unmodifiable(checkpoint.queue),
       currentIndex: index,
       autoPlay: false,
       startPosition: checkpoint.position,
+      suggestedIds: checkpoint.suggestedIds,
     );
   }
 
@@ -566,9 +584,11 @@ class PlayerNotifier extends Notifier<PlayerState> {
     if (state.currentIndex != null) {
       if (oldIndex == state.currentIndex) {
         newCurrentIndex = newIndex;
-      } else if (oldIndex < state.currentIndex! && newIndex >= state.currentIndex!) {
+      } else if (oldIndex < state.currentIndex! &&
+          newIndex >= state.currentIndex!) {
         newCurrentIndex = state.currentIndex! - 1;
-      } else if (oldIndex > state.currentIndex! && newIndex <= state.currentIndex!) {
+      } else if (oldIndex > state.currentIndex! &&
+          newIndex <= state.currentIndex!) {
         newCurrentIndex = state.currentIndex! + 1;
       }
     }
@@ -593,6 +613,9 @@ class PlayerNotifier extends Notifier<PlayerState> {
       queue: remainingQueue,
       repeatMode: state.repeatMode,
       shuffle: state.shuffle,
+      smartShuffle: state.smartShuffle,
+      suggestedIds: state.suggestedIds,
+      muted: state.muted,
     );
     _syncShuffleOrder(force: true);
     try {
@@ -681,11 +704,91 @@ class PlayerNotifier extends Notifier<PlayerState> {
 
   /// Active ou désactive le mélange. L'activation tire une nouvelle
   /// permutation depuis [shuffleRandomProvider] (semable en test) ; la piste
-  /// courante reste courante.
+  /// courante reste courante. L'activation conserve l'aléatoire intelligent
+  /// s'il est en service ; la désactivation retire ses suggestions.
   void setShuffle(bool enabled) {
     if (enabled == state.shuffle) return;
-    state = state.copyWith(shuffle: enabled);
+    if (!enabled) _dropSuggestions();
+    state = state.copyWith(shuffle: enabled, smartShuffle: false);
     _syncShuffleOrder();
+  }
+
+  /// Active ou désactive l'aléatoire intelligent (voir `smart_shuffle.dart`).
+  /// Désactivé, l'aléatoire simple reste en service.
+  void setSmartShuffle(bool enabled) {
+    if (enabled == state.smartShuffle) return;
+    if (!enabled) _dropSuggestions();
+    state = state.copyWith(
+      shuffle: enabled || state.shuffle,
+      smartShuffle: enabled,
+    );
+    _syncShuffleOrder(force: true);
+    unawaited(_addSuggestions());
+  }
+
+  /// Cycle du bouton : ordre de la file → aléatoire → intelligent → ordre.
+  void cycleShuffle() {
+    if (!state.shuffle) {
+      setShuffle(true);
+    } else if (!state.smartShuffle) {
+      setSmartShuffle(true);
+    } else {
+      setShuffle(false);
+    }
+  }
+
+  /// Mêle des suggestions à la suite de la file. Sans effet hors aléatoire
+  /// intelligent ; une panne du catalogue laisse la file telle quelle.
+  Future<void> _addSuggestions() async {
+    final request = ++_suggestionRequest;
+    if (!state.smartShuffle || state.song == null) return;
+    final upcoming = state.upcoming;
+    final List<Song> found;
+    try {
+      found = await ref.read(suggestionSourceProvider)([
+        state.song!,
+        for (final i in upcoming) state.queue[i],
+      ], limit: suggestionCount(upcoming.length));
+    } catch (error) {
+      debugPrint('[anymusic][controller] suggestions indisponibles : $error');
+      return;
+    }
+    if (!ref.mounted || request != _suggestionRequest) return;
+
+    final known = {for (final song in state.queue) songFingerprint(song)};
+    final ids = {for (final song in state.queue) song.id};
+    final added = [
+      for (final song in found)
+        if (ids.add(song.id) && known.add(songFingerprint(song))) song,
+    ];
+    final order = _shuffleOrder;
+    if (added.isEmpty || order == null) return;
+    final start = state.queue.length;
+    final rest = state.upcoming;
+    state = state.copyWith(
+      queue: List<Song>.unmodifiable([...state.queue, ...added]),
+      suggestedIds: {...state.suggestedIds, for (final song in added) song.id},
+    );
+    _setShuffleOrder([
+      ...order.take(order.length - rest.length),
+      ...weave(rest, [for (var i = 0; i < added.length; i++) start + i]),
+    ]);
+  }
+
+  /// Retire de la file les suggestions, sauf celle en cours de lecture.
+  void _dropSuggestions() {
+    _suggestionRequest++;
+    if (state.suggestedIds.isEmpty) return;
+    final current = state.currentIndex;
+    final kept = [
+      for (var i = 0; i < state.queue.length; i++)
+        if (i == current || !state.suggestedIds.contains(state.queue[i].id)) i,
+    ];
+    state = state.copyWith(
+      queue: List<Song>.unmodifiable([for (final i in kept) state.queue[i]]),
+      currentIndex: current == null ? null : kept.indexOf(current),
+      suggestedIds: const {},
+    );
   }
 
   /// Reconstruit l'ordre mélangé si la file a changé (ou si [force]) :
@@ -695,28 +798,33 @@ class PlayerNotifier extends Notifier<PlayerState> {
   void _syncShuffleOrder({bool force = false}) {
     final queue = state.queue;
     if (!state.shuffle || queue.isEmpty) {
-      _shuffleOrder = null;
+      if (state.playOrder != null) state = state.copyWith(clearPlayOrder: true);
       _shuffleOrderQueue = null;
       return;
     }
-    if (!force && _sameQueue(_shuffleOrderQueue, queue)) return;
-    final current = state.currentIndex;
+    if (!force &&
+        _shuffleOrder != null &&
+        _sameQueue(_shuffleOrderQueue, queue)) {
+      return;
+    }
+    final index = state.currentIndex;
+    final current = index != null && index < queue.length ? index : null;
+    final random = ref.read(shuffleRandomProvider);
+    if (state.smartShuffle) {
+      _setShuffleOrder(spreadOrder(queue, first: current, random: random));
+      return;
+    }
     final rest = <int>[
       for (var i = 0; i < queue.length; i++)
         if (i != current) i,
     ];
-    final random = ref.read(shuffleRandomProvider);
     for (var i = rest.length - 1; i > 0; i--) {
       final j = random.nextInt(i + 1);
       final tmp = rest[i];
       rest[i] = rest[j];
       rest[j] = tmp;
     }
-    _shuffleOrder = List<int>.unmodifiable([
-      if (current != null && current < queue.length) current,
-      ...rest,
-    ]);
-    _shuffleOrderQueue = List<Song>.unmodifiable(queue);
+    _setShuffleOrder([?current, ...rest]);
   }
 
   /// Égalité de contenu entre la file mémorisée par l'ordre mélangé et la
@@ -742,8 +850,7 @@ class PlayerNotifier extends Notifier<PlayerState> {
     final current = state.currentIndex;
     final pos = current == null ? shifted.length - 1 : shifted.indexOf(current);
     shifted.insert(pos < 0 ? shifted.length : pos + 1, at);
-    _shuffleOrder = List<int>.unmodifiable(shifted);
-    _shuffleOrderQueue = List<Song>.unmodifiable(state.queue);
+    _setShuffleOrder(shifted);
   }
 
   /// Retire l'index [index] de l'ordre mélangé, en re-basant les index
@@ -751,24 +858,44 @@ class PlayerNotifier extends Notifier<PlayerState> {
   void _shuffleRemove(int index) {
     final order = _shuffleOrder;
     if (order == null) return;
-    _shuffleOrder = List<int>.unmodifiable([
+    _setShuffleOrder([
       for (final i in order)
         if (i != index) i > index ? i - 1 : i,
     ]);
-    _shuffleOrderQueue = List<Song>.unmodifiable(state.queue);
   }
 
-  /// Réordonne l'ordre mélangé : déplace l'index [oldIndex] vers [newIndex].
+  /// La file a été réordonnée : chaque index de l'ordre mélangé suit son
+  /// morceau. L'ordre d'écoute, lui, ne change pas.
   void _shuffleReorder(int oldIndex, int newIndex) {
     final order = _shuffleOrder;
     if (order == null) return;
-    final idx = order.indexOf(oldIndex);
-    if (idx < 0) return;
-    final shifted = List<int>.from(order);
-    shifted.removeAt(idx);
-    shifted.insert(newIndex, oldIndex);
-    _shuffleOrder = List<int>.unmodifiable(shifted);
-    _shuffleOrderQueue = List<Song>.unmodifiable(state.queue);
+    _setShuffleOrder([
+      for (final i in order)
+        if (i == oldIndex)
+          newIndex
+        else if (oldIndex < i && i <= newIndex)
+          i - 1
+        else if (newIndex <= i && i < oldIndex)
+          i + 1
+        else
+          i,
+    ]);
+  }
+
+  /// Déplace un morceau à venir : [from] et [to] sont des rangs dans
+  /// [PlayerState.upcoming]. En aléatoire, seul l'ordre d'écoute bouge.
+  Future<void> moveUpcoming(int from, int to) async {
+    final upcoming = state.upcoming;
+    if (from < 0 || from >= upcoming.length) return;
+    if (to < 0 || to >= upcoming.length || from == to) return;
+    final order = _shuffleOrder;
+    if (order == null) {
+      await reorderQueue(upcoming[from], upcoming[to]);
+      return;
+    }
+    final moved = List<int>.of(upcoming);
+    moved.insert(to, moved.removeAt(from));
+    _setShuffleOrder([...order.take(order.length - upcoming.length), ...moved]);
   }
 
   /// Index suivant dans la file, ou `null` si la lecture doit s'arrêter.

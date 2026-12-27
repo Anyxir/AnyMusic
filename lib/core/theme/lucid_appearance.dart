@@ -58,6 +58,7 @@ class LucidAppearance {
     this.panelRadius = 12,
     this.nowPlayingPanel = true,
     this.pageBanner = true,
+    this.canvas = true,
   });
 
   final LucidBackground background;
@@ -92,6 +93,10 @@ class LucidAppearance {
   /// Affiche la pochette en grand derrière l'en-tête d'une page.
   final bool pageBanner;
 
+  /// Remplace la pochette par la petite vidéo en boucle du morceau, quand
+  /// il en a une.
+  final bool canvas;
+
   /// Bornes des réglages numériques : `(min, max)`.
   static const speedRange = (0.25, 3.0);
   static const blurRange = (8.0, 100.0);
@@ -120,6 +125,7 @@ class LucidAppearance {
     double? panelRadius,
     bool? nowPlayingPanel,
     bool? pageBanner,
+    bool? canvas,
   }) => LucidAppearance(
     background: background ?? this.background,
     imageSource: imageSource ?? this.imageSource,
@@ -136,6 +142,7 @@ class LucidAppearance {
     panelRadius: panelRadius ?? this.panelRadius,
     nowPlayingPanel: nowPlayingPanel ?? this.nowPlayingPanel,
     pageBanner: pageBanner ?? this.pageBanner,
+    canvas: canvas ?? this.canvas,
   );
 
   Map<String, Object> toJson() => {
@@ -154,6 +161,7 @@ class LucidAppearance {
     'panelRadius': panelRadius,
     'nowPlayingPanel': nowPlayingPanel,
     'pageBanner': pageBanner,
+    'canvas': canvas,
   };
 
   /// Lecture tolérante : champ absent, mal typé ou hors bornes → défaut ou
@@ -191,6 +199,7 @@ class LucidAppearance {
       panelRadius: number('panelRadius', d.panelRadius, panelRadiusRange),
       nowPlayingPanel: flag('nowPlayingPanel', d.nowPlayingPanel),
       pageBanner: flag('pageBanner', d.pageBanner),
+      canvas: flag('canvas', d.canvas),
     );
   }
 
@@ -237,6 +246,15 @@ class LucidAppearanceNotifier extends Notifier<LucidAppearance> {
   }
 
   void reset() => change((_) => const LucidAppearance());
+
+  /// Écrit les réglages en cours s'ils ont été modifiés depuis l'ouverture
+  /// (sauvegarde périodique de l'app). Jamais avant : la relecture du disque
+  /// peut encore être en route et les valeurs par défaut l'écraseraient.
+  Future<void> flush() async {
+    if (!_touched) return;
+    _save?.cancel();
+    await _persist();
+  }
 
   Future<void> _persist() async {
     final json = jsonEncode(state.toJson());

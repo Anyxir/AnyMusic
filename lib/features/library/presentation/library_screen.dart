@@ -654,11 +654,10 @@ class _LibraryTile extends ConsumerWidget {
                 onPlay: onPlay,
                 showDownload: true,
                 // E-24 : clic droit + bouton ⋮, 4 actions reelles.
-                onOpenMenu: (position, preferBelow) => openSongRowMenu(
+                onOpenMenu: (anchor) => openSongRowMenu(
                   context,
                   song: song,
-                  position: position,
-                  preferBelow: preferBelow,
+                  anchor: anchor,
                 ),
               ),
               Row(

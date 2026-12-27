@@ -15,6 +15,7 @@ import 'package:anymusic/core/errors/result.dart';
 import 'package:anymusic/core/theme/app_tokens.dart';
 import 'package:anymusic/domain/models/song.dart';
 import 'package:anymusic/domain/repositories/download_repository.dart';
+import 'package:anymusic/features/playlists/playlists_controller.dart';
 import 'package:anymusic/features/downloads/downloads_controller.dart';
 import 'package:anymusic/features/downloads/presentation/download_button.dart';
 import 'package:anymusic/features/downloads/presentation/downloads_screen.dart';
@@ -30,6 +31,8 @@ import '../../shared/find_icon.dart';
 import 'package:anymusic/shared/icons/app_icon.dart';
 import 'package:flutter_mingcute/flutter_mingcute.dart';
 
+import 'package:anymusic/features/player/player_controller.dart';
+import '../player/fake_playback_engine.dart' show FakePlaybackEngine;
 import '../downloads/downloads_controller_test.dart'
     show FakeDownloadRepository, kSongB, kTrack, kTrackB;
 
@@ -41,9 +44,20 @@ const Song kSong = Song(
 );
 
 Widget _harness(DownloadRepository repository, Widget child) => ProviderScope(
-  overrides: [downloadsRepositoryProvider.overrideWithValue(repository)],
+  overrides: [
+    downloadsRepositoryProvider.overrideWithValue(repository),
+    // La page lance la lecture des titres.
+    playbackEngineProvider.overrideWithValue(FakePlaybackEngine()),
+    // Le menu ⋮ demande si le morceau est déjà aimé.
+    playlistsControllerProvider.overrideWith(_NoPlaylists.new),
+  ],
   child: app(child),
 );
+
+class _NoPlaylists extends PlaylistsNotifier {
+  @override
+  PlaylistsState build() => const PlaylistsState();
+}
 
 void main() {
   group('bouton de téléchargement', () {
@@ -503,7 +517,7 @@ void main() {
       expect(t.takeException(), isNull);
     });
 
-    testWidgets('menu de rangée E-24 : bouton ⋮, 4 actions réelles', (
+    testWidgets('menu de rangée E-24 : bouton ⋮, actions réelles', (
       t,
     ) async {
       final repository = FakeDownloadRepository()..tracks = const [kTrack];

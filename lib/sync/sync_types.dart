@@ -5,6 +5,10 @@
 /// donc être importé partout sans créer de cycle.
 library;
 
+/// Port de la synchronisation locale, le même sur tous les appareils.
+/// AnyAnime utilise 8899 : les deux apps doivent pouvoir tourner ensemble.
+const int kDefaultSyncPort = 28899;
+
 /// Identifiant unique d'appareil (UUID v4).
 ///
 /// Généré une fois au premier lancement, persisté dans `shared_preferences`.

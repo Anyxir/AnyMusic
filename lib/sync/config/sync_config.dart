@@ -161,8 +161,9 @@ class SyncConfig {
   bool get hasPairedDevice => pairedDeviceIp != null && pairedDeviceId != null;
 
   /// URL de base du pair, `null` tant qu'aucun appareil n'est appairé.
-  String? get remoteBaseUrl =>
-      pairedDeviceIp == null ? null : 'http://$pairedDeviceIp:8899';
+  String? get remoteBaseUrl => pairedDeviceIp == null
+      ? null
+      : 'http://$pairedDeviceIp:$kDefaultSyncPort';
 
   /// Enregistre l'appareil pair après un handshake réussi (TOFU).
   Future<void> pairWithDevice(String ip, DeviceId deviceId) async {

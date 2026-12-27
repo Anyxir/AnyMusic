@@ -4,8 +4,9 @@
 
 list(APPEND FLUTTER_PLUGIN_LIST
   flutter_media_session
-  media_kit_libs_windows_audio
+  media_kit_libs_windows_video
   screen_retriever_windows
+  media_kit_video
   window_manager
 )
 

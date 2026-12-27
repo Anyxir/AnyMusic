@@ -28,6 +28,7 @@ import 'package:anymusic/domain/models/player_state.dart';
 import 'package:anymusic/features/library/library_controller.dart';
 import 'package:anymusic/features/player/player_controller.dart';
 import 'package:anymusic/features/player/taskbar_bridge.dart';
+import 'package:anymusic/features/playlists/playlists_controller.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -56,6 +57,17 @@ class TaskbarListener extends ConsumerStatefulWidget {
 class _TaskbarListenerState extends ConsumerState<TaskbarListener> {
   late final TaskbarBridge _bridge;
 
+  /// Le morceau en cours est-il aimé ? `null` sans morceau.
+  static final _currentLikedProvider = Provider.autoDispose<bool?>((ref) {
+    final id = ref.watch(playerControllerProvider.select((s) => s.song?.id));
+    if (id == null) return null;
+    return ref.watch(
+      libraryControllerProvider.select((s) => s.liked.any((x) => x.id == id)),
+    );
+  });
+
+  ProviderSubscription<bool?>? _likedSubscription;
+
   /// Abonnement au contrôleur (résilié au démontage).
   ProviderSubscription<PlayerState>? _subscription;
 
@@ -74,11 +86,19 @@ class _TaskbarListenerState extends ConsumerState<TaskbarListener> {
       playerControllerProvider,
       (previous, next) => unawaited(_bridge.publish(next)),
     );
+    _likedSubscription = ref.listenManual(
+      _currentLikedProvider,
+      (previous, liked) => unawaited(_bridge.publishLiked(liked)),
+      // Le dernier morceau est déjà repris au montage : sans cet envoi, le
+      // bouton restait grisé.
+      fireImmediately: true,
+    );
   }
 
   @override
   void dispose() {
     _subscription?.close();
+    _likedSubscription?.close();
     _bridge.dispose();
     super.dispose();
   }
@@ -107,6 +127,12 @@ class _TaskbarListenerState extends ConsumerState<TaskbarListener> {
         unawaited(notifier.next());
       case TaskbarCommandType.previous:
         unawaited(notifier.previous());
+      case TaskbarCommandType.toggleLike:
+        final song = ref.read(playerControllerProvider).song;
+        if (song == null) return;
+        unawaited(
+          ref.read(playlistsControllerProvider.notifier).toggleLike(song),
+        );
     }
   }
 

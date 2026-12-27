@@ -7,10 +7,11 @@ import 'package:anymusic/core/theme/glass.dart';
 import 'package:anymusic/core/theme/typography.dart';
 import 'package:anymusic/domain/models/player_state.dart';
 import 'package:anymusic/domain/models/song.dart';
+import 'package:anymusic/features/downloads/presentation/song_download_action.dart';
 import 'package:anymusic/features/player/player_controller.dart';
 import 'package:anymusic/features/player/presentation/song_like_button.dart';
 import 'package:anymusic/shared/icons/app_icon.dart';
-import 'package:anymusic/shared/icons/control_icons.dart';
+import 'package:anymusic/shared/icons/play_glyph.dart';
 import 'package:anymusic/shared/widgets/am_motion.dart';
 import 'package:anymusic/shared/widgets/artist_links.dart';
 import 'package:anymusic/shared/widgets/song_cover.dart';
@@ -22,6 +23,7 @@ import 'package:flutter_mingcute/flutter_mingcute.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 const double _indexWidth = 44;
+const double _actionWidth = 40;
 const double _durationWidth = 56;
 
 /// Largeur de rangée à partir de laquelle l'album a sa colonne.
@@ -75,9 +77,16 @@ class _LucidActionState extends State<LucidAction> {
 
 /// Cadre du tableau : contour, en-tête, puis [sliver] (les rangées).
 class LucidSongTable extends StatelessWidget {
-  const LucidSongTable({required this.sliver, super.key});
+  const LucidSongTable({
+    required this.sliver,
+    super.key,
+    this.detailLabel = 'Album',
+  });
 
   final Widget sliver;
+
+  /// Titre de la colonne [LucidSongRow.detail].
+  final String detailLabel;
 
   @override
   Widget build(BuildContext context) => SliverPadding(
@@ -92,7 +101,7 @@ class LucidSongTable extends StatelessWidget {
         padding: const EdgeInsets.all(AppSpacing.sm),
         sliver: SliverMainAxisGroup(
           slivers: [
-            const SliverToBoxAdapter(child: _Header()),
+            SliverToBoxAdapter(child: _Header(detailLabel)),
             sliver,
           ],
         ),
@@ -102,7 +111,9 @@ class LucidSongTable extends StatelessWidget {
 }
 
 class _Header extends StatelessWidget {
-  const _Header();
+  const _Header(this.detailLabel);
+
+  final String detailLabel;
 
   @override
   Widget build(BuildContext context) {
@@ -117,7 +128,8 @@ class _Header extends StatelessWidget {
         child: _Columns(
           index: Text('#', style: style),
           title: Text('Titre', style: style),
-          album: Text('Album', style: style),
+          album: Text(detailLabel, style: style),
+          action: const SizedBox.shrink(),
           duration: const AppIcon(
             MingCuteIcons.timeLine,
             fontSize: 16,
@@ -135,12 +147,14 @@ class _Columns extends StatelessWidget {
     required this.index,
     required this.title,
     required this.album,
+    required this.action,
     required this.duration,
   });
 
   final Widget index;
   final Widget title;
   final Widget album;
+  final Widget action;
   final Widget duration;
 
   @override
@@ -157,7 +171,12 @@ class _Columns extends StatelessWidget {
           const SizedBox(width: AppSpacing.lg),
           Expanded(flex: 3, child: album),
         ],
-        const SizedBox(width: AppSpacing.lg),
+        const SizedBox(width: AppSpacing.sm),
+        SizedBox(
+          width: _actionWidth,
+          child: Center(child: action),
+        ),
+        const SizedBox(width: AppSpacing.sm),
         SizedBox(
           width: _durationWidth,
           child: Center(child: duration),
@@ -178,6 +197,8 @@ class LucidSongRow extends ConsumerStatefulWidget {
     required this.onPlay,
     super.key,
     this.hoverActions = const [],
+    this.detail,
+    this.action,
   });
 
   static const double height = 56;
@@ -192,6 +213,12 @@ class LucidSongRow extends ConsumerStatefulWidget {
   /// Actions propres à la page, montrées au survol après le menu.
   final List<Widget> hoverActions;
 
+  /// Texte de la colonne centrale ; l'album par défaut.
+  final String? detail;
+
+  /// Action toujours visible, avant la durée ; le téléchargement par défaut.
+  final Widget? action;
+
   @override
   ConsumerState<LucidSongRow> createState() => _LucidSongRowState();
 }
@@ -200,12 +227,15 @@ class _LucidSongRowState extends ConsumerState<LucidSongRow> {
   bool _hover = false;
   bool _focus = false;
 
-  void _menu(Offset at) => openSongRowMenu(
-    context,
-    song: widget.song,
-    position: at,
-    preferBelow: true,
-  );
+  /// Menu ouvert : la rangée reste éclairée, on voit à quel titre il se
+  /// rapporte.
+  bool _menuOpen = false;
+
+  Future<void> _menu(Rect anchor) async {
+    setState(() => _menuOpen = true);
+    await openSongRowMenu(context, song: widget.song, anchor: anchor);
+    if (mounted) setState(() => _menuOpen = false);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -215,7 +245,7 @@ class _LucidSongRowState extends ConsumerState<LucidSongRow> {
         (s) => (s.song?.id == song.id, s.status == PlayerStatus.playing),
       ),
     );
-    final active = _hover || _focus;
+    final active = _hover || _focus || _menuOpen;
     void play() => current
         ? ref.read(playerControllerProvider.notifier).togglePlayPause()
         : widget.onPlay();
@@ -232,7 +262,7 @@ class _LucidSongRowState extends ConsumerState<LucidSongRow> {
           child: GestureDetector(
             behavior: HitTestBehavior.opaque,
             onTap: play,
-            onSecondaryTapUp: (d) => _menu(d.globalPosition),
+            onSecondaryTapUp: (d) => _menu(d.globalPosition & Size.zero),
             child: AnimatedContainer(
               duration: AppMotion.of(context, AppMotion.fast),
               height: LucidSongRow.height,
@@ -252,11 +282,9 @@ class _LucidSongRowState extends ConsumerState<LucidSongRow> {
                   visualDensity: VisualDensity.compact,
                   onPressed: play,
                   icon: active
-                      ? AppIcon(
-                          current && playing
-                              ? ControlIcons.pause
-                              : ControlIcons.play,
-                          fontSize: 18,
+                      ? PlayGlyph(
+                          playing: current && playing,
+                          size: 16,
                           color: AppPalette.textPrimary,
                         )
                       : (current
@@ -300,15 +328,7 @@ class _LucidSongRowState extends ConsumerState<LucidSongRow> {
                           icon: MingCuteIcons.more1Line,
                           size: 20,
                           tooltip: "Plus d'actions",
-                          onPressed: () {
-                            final box =
-                                context.findRenderObject()! as RenderBox;
-                            _menu(
-                              box.localToGlobal(
-                                box.size.bottomRight(Offset.zero),
-                              ),
-                            );
-                          },
+                          onPressed: () => _menu(globalRectOf(context)),
                         ),
                       ),
                       ...widget.hoverActions,
@@ -316,11 +336,12 @@ class _LucidSongRowState extends ConsumerState<LucidSongRow> {
                   ],
                 ),
                 album: Text(
-                  song.albumName ?? '',
+                  widget.detail ?? song.albumName ?? '',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: AppText.secondary,
                 ),
+                action: widget.action ?? SongDownloadAction(song: song),
                 duration: Text(switch (song.durationSeconds) {
                   final s? => formatSongDuration(s),
                   null => '',

@@ -216,6 +216,40 @@ void main() {
     expect(t.takeException(), isNull);
   });
 
+  // Bogue du 2026-12-25 : ouvert dans le navigateur de la vue centrale avec
+  // des coordonnées de fenêtre, le menu tombait loin de la rangée.
+  shellTest('menu d un titre : contre le bouton ⋮ et au clic droit', (t) async {
+    final c = await open(t, size: const Size(1100, 1000));
+    final id = await seed(t, c, 5);
+    await t.tap(find.byKey(Key('playlist-card-$id')));
+    await t.pumpAndSettle();
+    final menu = find.byKey(const Key('song-menu'));
+    final row = find.byType(LucidSongRow).at(1);
+
+    final mouse = await t.createGesture(kind: PointerDeviceKind.mouse);
+    addTearDown(mouse.removePointer);
+    await mouse.addPointer(location: t.getCenter(row));
+    await t.pumpAndSettle();
+    final more = find.byTooltip("Plus d'actions");
+    final button = t.getRect(
+      find.ancestor(of: more, matching: find.byType(LucidAction)),
+    );
+    await t.tap(more);
+    await t.pumpAndSettle();
+    expect(t.getRect(menu).topLeft, button.bottomLeft + const Offset(0, 4));
+    expect(more, findsOneWidget, reason: 'la rangée reste éclairée');
+
+    await t.sendKeyEvent(LogicalKeyboardKey.escape);
+    await t.pumpAndSettle();
+    expect(menu, findsNothing);
+
+    final at = t.getRect(row).centerLeft + const Offset(120, 0);
+    await t.tapAt(at, buttons: kSecondaryMouseButton);
+    await t.pumpAndSettle();
+    expect(t.getRect(menu).topLeft, at);
+    expect(t.takeException(), isNull);
+  });
+
   for (final size in const [
     Size(800, 600),
     Size(960, 705),

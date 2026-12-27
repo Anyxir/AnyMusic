@@ -1,5 +1,9 @@
 import 'dart:async';
+import 'dart:ui' show ImageFilter;
 
+import 'package:anymusic/core/theme/design_tokens.dart';
+import 'package:anymusic/core/theme/glass.dart';
+import 'package:anymusic/core/theme/typography.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -20,6 +24,9 @@ enum AmToastVariant { success, checkmark, loader, loading, error, info }
 /// Durée de sortie d'une toast (E-21 : `exit y:-48 scale:.92`, 180 ms).
 const Duration kAmToastExit = Duration(milliseconds: 180);
 
+/// Côté de l'illustration d'un message.
+const double kAmToastArtwork = 40;
+
 class AmToastAction {
   const AmToastAction({required this.label, required this.onTap, this.icon});
 
@@ -37,6 +44,7 @@ class AmToastEvent {
     this.description,
     this.action,
     this.requestId,
+    this.leading,
     this.duration = const Duration(milliseconds: 3000),
   });
 
@@ -46,6 +54,10 @@ class AmToastEvent {
   final String? description;
   final AmToastAction? action;
   final String? requestId;
+
+  /// Illustration carrée ([kAmToastArtwork]), une pochette par exemple ;
+  /// l'état se pose alors dans son coin.
+  final Widget? leading;
   final Duration duration;
 
   @override
@@ -110,238 +122,191 @@ class AmToastBus {
 }
 
 // -----------------------------------------------------------------------------
-// Colors and icons
-// -----------------------------------------------------------------------------
-
-class _ToastColors {
-  const _ToastColors(this.i, this.b);
-
-  final Color i;
-  final Color b;
-}
-
-_ToastColors _cfv(AmToastVariant variant, ColorScheme cs) {
-  return switch (variant) {
-    AmToastVariant.success || AmToastVariant.checkmark => _ToastColors(
-      const Color(0xFF34A853),
-      cs.surfaceContainerHighest,
-    ),
-    AmToastVariant.loader || AmToastVariant.loading => _ToastColors(
-      cs.primary,
-      cs.surfaceContainerHighest,
-    ),
-    AmToastVariant.error => _ToastColors(
-      const Color(0xFFEA4335),
-      cs.surfaceContainerHighest,
-    ),
-    AmToastVariant.info => _ToastColors(
-      const Color(0xFF4285F4),
-      cs.surfaceContainerHighest,
-    ),
-  };
-}
-
-IconData _ifo(AmToastVariant variant) {
-  return switch (variant) {
-    AmToastVariant.success => Icons.check_circle,
-    AmToastVariant.checkmark => Icons.check,
-    AmToastVariant.loader => Icons.sync,
-    AmToastVariant.loading => Icons.hourglass_empty,
-    AmToastVariant.error => Icons.error,
-    AmToastVariant.info => Icons.info,
-  };
-}
-
-// -----------------------------------------------------------------------------
 // Toast Card
 // -----------------------------------------------------------------------------
 
+(Color, IconData) _look(AmToastVariant variant) => switch (variant) {
+  AmToastVariant.success ||
+  AmToastVariant.checkmark => (AppPalette.gold, Icons.check_rounded),
+  AmToastVariant.loader ||
+  AmToastVariant.loading => (AppPalette.gold, Icons.sync_rounded),
+  AmToastVariant.error => (AppPalette.error, Icons.priority_high_rounded),
+  AmToastVariant.info => (AppPalette.info, Icons.info_outline_rounded),
+};
+
+/// Message informatif : panneau de verre sombre, illustration ou médaillon
+/// teinté, une ligne forte, une précision, une action éventuelle. Un geste
+/// vers le haut le renvoie.
 class AmToastCard extends StatelessWidget {
-  const AmToastCard({
-    super.key,
-    required this.event,
-    required this.onDismiss,
-    this.onDragUpdate,
-    this.onDragEnd,
-  });
+  const AmToastCard({super.key, required this.event, required this.onDismiss});
 
   final AmToastEvent event;
   final VoidCallback onDismiss;
-  final void Function(DragUpdateDetails)? onDragUpdate;
-  final void Function(DragEndDetails)? onDragEnd;
 
   @override
   Widget build(BuildContext context) {
-    return _TCC(
-      e: event,
-      od: onDismiss,
-      du: onDragUpdate,
-      de: onDragEnd,
-      cs: _cfv(event.variant, Theme.of(context).colorScheme),
-    );
-  }
-}
-
-class _TCC extends StatelessWidget {
-  const _TCC({
-    required this.e,
-    required this.od,
-    required this.cs,
-    this.du,
-    this.de,
-  });
-
-  final AmToastEvent e;
-  final VoidCallback od;
-  final _ToastColors cs;
-  final void Function(DragUpdateDetails)? du;
-  final void Function(DragEndDetails)? de;
-
-  @override
-  Widget build(BuildContext context) {
-    return GestureDetector(
-      onVerticalDragUpdate: du,
-      onVerticalDragEnd: de,
-      child: Dismissible(
-        key: ValueKey(e.id),
-        direction: DismissDirection.up,
-        onDismissed: (_) => od(),
-        confirmDismiss: (_) async => true,
-        background: const SizedBox.shrink(),
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 180),
-          curve: Curves.easeIn,
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
-          constraints: const BoxConstraints(minHeight: 38, maxWidth: 520),
-          decoration: BoxDecoration(
-            color: cs.b.withValues(alpha: 0.92),
-            borderRadius: BorderRadius.circular(12),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: 0.35),
-                blurRadius: 80,
-                offset: const Offset(0, 24),
-              ),
-            ],
+    final action = event.action;
+    return Dismissible(
+      key: ValueKey(event.id),
+      direction: DismissDirection.up,
+      onDismissed: (_) => onDismiss(),
+      child: Semantics(
+        container: true,
+        liveRegion: true,
+        child: DecoratedBox(
+          decoration: const BoxDecoration(
+            borderRadius: AppRadius.brLg,
+            boxShadow: AppElevation.strong,
           ),
-          child: _TR(e: e, cs: cs),
+          child: ClipRRect(
+            borderRadius: AppRadius.brLg,
+            child: BackdropFilter(
+              filter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
+              child: Container(
+                constraints: const BoxConstraints(maxWidth: 440),
+                padding: const EdgeInsets.all(AppSpacing.sm),
+                color: const Color(0xD91A1A1D),
+                foregroundDecoration: BoxDecoration(
+                  borderRadius: AppRadius.brLg,
+                  border: Border.all(color: AppGlass.rim),
+                ),
+                // Le portail vit hors de tout Scaffold : sans Material, le
+                // texte prend le style d'alerte de Flutter (rouge, souligné
+                // de jaune).
+                child: Material(
+                  type: MaterialType.transparency,
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      _Medallion(event: event),
+                      const SizedBox(width: AppSpacing.md),
+                      Flexible(child: _Texts(event: event)),
+                      if (action != null) ...[
+                        const SizedBox(width: AppSpacing.md),
+                        TextButton(
+                          onPressed: () {
+                            action.onTap();
+                            onDismiss();
+                          },
+                          style: TextButton.styleFrom(
+                            foregroundColor: AppPalette.gold,
+                            backgroundColor: AppPalette.goldFaint,
+                            textStyle: AppText.button,
+                            minimumSize: const Size(0, 36),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: AppSpacing.md,
+                            ),
+                            shape: const RoundedRectangleBorder(
+                              borderRadius: AppRadius.brSm,
+                            ),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              if (action.icon case final icon?) ...[
+                                icon,
+                                const SizedBox(width: AppSpacing.xs),
+                              ],
+                              Text(action.label),
+                            ],
+                          ),
+                        ),
+                      ] else
+                        const SizedBox(width: AppSpacing.sm),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
         ),
       ),
     );
   }
 }
 
-class _TR extends StatelessWidget {
-  const _TR({required this.e, required this.cs});
+/// Illustration du message, l'état dans le coin ; sans illustration, l'état
+/// seul dans un carré teinté. Le symbole éclot à l'arrivée.
+class _Medallion extends StatelessWidget {
+  const _Medallion({required this.event});
 
-  final AmToastEvent e;
-  final _ToastColors cs;
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Icon(_ifo(e.variant), color: cs.i, size: 20),
-        const SizedBox(width: 8),
-        _TCnt(e: e),
-      ],
-    );
-  }
-}
-
-class _TCnt extends StatelessWidget {
-  const _TCnt({required this.e});
-
-  final AmToastEvent e;
+  final AmToastEvent event;
 
   @override
   Widget build(BuildContext context) {
-    return Flexible(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            e.message,
-            style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-          ),
-          if (e.description != null) ...[
-            const SizedBox(height: 2),
-            Text(
-              e.description!,
-              style: const TextStyle(fontSize: 12.5, color: Colors.grey),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-            ),
-          ],
-          if (e.requestId != null || e.action != null) ...[
-            const SizedBox(height: 4),
-            _TM(e: e),
-          ],
-        ],
-      ),
-    );
-  }
-}
-
-class _TM extends StatelessWidget {
-  const _TM({required this.e});
-
-  final AmToastEvent e;
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        if (e.requestId != null) ...[
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
-            decoration: BoxDecoration(
-              color: Colors.grey.withValues(alpha: 0.14),
-              borderRadius: BorderRadius.circular(4),
-            ),
-            child: Text(
-              e.requestId!,
-              style: const TextStyle(fontFamily: 'monospace', fontSize: 11),
-            ),
-          ),
-          const SizedBox(width: 8),
-        ],
-        if (e.action != null)
-          TextButton(
-            onPressed: e.action!.onTap,
-            style: TextButton.styleFrom(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-              minimumSize: const Size(0, 28),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(8),
+    final (color, icon) = _look(event.variant);
+    final leading = event.leading;
+    final symbol = TweenAnimationBuilder<double>(
+      tween: Tween(begin: AppMotion.reduced(context) ? 1 : 0, end: 1),
+      duration: AppMotion.of(context, AppMotion.slow),
+      curve: Curves.easeOutBack,
+      builder: (context, t, child) => Transform.scale(scale: t, child: child),
+      child: leading == null
+          ? Icon(icon, color: color, size: 22)
+          : Container(
+              width: 18,
+              height: 18,
+              decoration: BoxDecoration(
+                color: color,
+                shape: BoxShape.circle,
+                border: Border.all(color: AppPalette.surfaceElevated, width: 2),
               ),
-              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              child: Icon(icon, color: AppPalette.textOnGold, size: 12),
             ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
+    );
+    return SizedBox.square(
+      dimension: kAmToastArtwork,
+      child: leading == null
+          ? DecoratedBox(
+              decoration: BoxDecoration(
+                color: color.withValues(alpha: 0.14),
+                borderRadius: AppRadius.brSm,
+              ),
+              child: Center(child: symbol),
+            )
+          : Stack(
+              clipBehavior: Clip.none,
               children: [
-                if (e.action!.icon != null) ...[
-                  e.action!.icon!,
-                  const SizedBox(width: 4),
-                ],
-                Text(
-                  e.action!.label,
-                  style: const TextStyle(
-                    fontSize: 12.5,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
+                Positioned.fill(child: leading),
+                Positioned(right: -5, bottom: -5, child: symbol),
               ],
             ),
-          ),
-      ],
     );
   }
+}
+
+class _Texts extends StatelessWidget {
+  const _Texts({required this.event});
+
+  final AmToastEvent event;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    mainAxisSize: MainAxisSize.min,
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Text(
+        event.message,
+        style: AppText.bodyStrong,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+      ),
+      if (event.description case final description?)
+        Text(
+          description,
+          style: AppText.meta.copyWith(color: AppPalette.textSecondary),
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+        ),
+      if (event.requestId case final id?)
+        Text(
+          id,
+          style: AppText.meta.copyWith(fontFamily: 'monospace'),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+        ),
+    ],
+  );
 }
 
 // -----------------------------------------------------------------------------
@@ -467,8 +432,8 @@ class _AmToastPortalState extends State<AmToastPortal> {
         widget.child,
         Positioned(
           top: 44,
-          left: 0,
-          right: 0,
+          left: AppSpacing.md,
+          right: AppSpacing.md,
           child: Center(
             child: Column(
               mainAxisSize: MainAxisSize.min,

@@ -199,7 +199,6 @@ class _ContentState extends ConsumerState<_Content> {
               children: [
                 LucidPlayButton(
                   key: const Key('catalog-playlist-play'),
-                  size: 56,
                   playing: current && playing,
                   label: current && playing
                       ? 'Mettre en pause'
@@ -267,11 +266,10 @@ class _ContentState extends ConsumerState<_Content> {
                   unawaited(player.setQueue(songs, startIndex: i));
                   unawaited(context.pushNamed('player'));
                 },
-                onOpenMenu: (position, preferBelow) => openSongRowMenu(
+                onOpenMenu: (anchor) => openSongRowMenu(
                   context,
                   song: songs[i],
-                  position: position,
-                  preferBelow: preferBelow,
+                  anchor: anchor,
                 ),
               ),
             ),

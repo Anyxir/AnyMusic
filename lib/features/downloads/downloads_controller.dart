@@ -18,7 +18,9 @@ import 'dart:async';
 import 'package:anymusic/core/errors/failures.dart';
 import 'package:anymusic/core/errors/result.dart';
 import 'package:anymusic/domain/models/song.dart';
+import 'package:anymusic/core/theme/lucid_appearance.dart';
 import 'package:anymusic/data/covers/offline_covers.dart';
+import 'package:anymusic/data/covers/offline_videos.dart';
 import 'package:anymusic/data/lyrics/lyrics_repository.dart';
 import 'package:anymusic/domain/repositories/download_repository.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -274,7 +276,7 @@ class DownloadsNotifier extends Notifier<DownloadsState> {
     final listed = await _guard(() => repository.list());
     switch (listed) {
       case Ok(value: final tracks):
-        final bytes = await _guard(repository.bytesUsed);
+        final bytes = await _bytesUsed();
         state = state.copyWith(
           tracks: tracks,
           isLoading: false,
@@ -289,6 +291,7 @@ class DownloadsNotifier extends Notifier<DownloadsState> {
             for (final track in tracks) track.coverUrl,
           ]),
         );
+        unawaited(_saveVideos([for (final track in tracks) track.toSong()]));
       case Err(:final failure):
         state = state.copyWith(isLoading: false, failure: failure);
     }
@@ -344,6 +347,7 @@ class DownloadsNotifier extends Notifier<DownloadsState> {
         // fond, jamais bloquant ni en échec pour le téléchargement.
         unawaited(ref.read(offlineCoversProvider)?.save(song.coverUrl));
         unawaited(ref.read(lyricsRepositoryProvider).saveForDownload(song));
+        unawaited(_saveVideos([song]));
       case Err(:final failure):
         // Annulation volontaire : retour à `idle`, jamais un échec publié.
         //
@@ -493,6 +497,11 @@ class DownloadsNotifier extends Notifier<DownloadsState> {
         _setSong(id, const SongDownloadState(SongDownloadStatus.idle));
         await ref.read(lyricsRepositoryProvider).removeForDownload(id);
         await _refreshAfterMutation();
+        final videos = ref.read(offlineVideosProvider);
+        if (videos != null) {
+          await videos.delete(id);
+          await _refreshBytes();
+        }
         // Pochette partagée par un album : gardée tant qu'un autre morceau
         // téléchargé l'utilise.
         if (cover != null && !state.tracks.any((t) => t.coverUrl == cover)) {
@@ -503,6 +512,36 @@ class DownloadsNotifier extends Notifier<DownloadsState> {
     }
   }
 
+  /// Enregistre les vidéos manquantes de [songs], sauf si l'utilisateur a
+  /// masqué les vidéos. En tâche de fond, sans effet sur les morceaux.
+  Future<void> _saveVideos(List<Song> songs) async {
+    final videos = ref.read(offlineVideosProvider);
+    if (videos == null || !ref.read(lucidAppearanceProvider).canvas) return;
+    bool wanted(String id) => state.tracks.any((t) => t.id == id);
+    // Un seul morceau : tout de suite, même si un rattrapage est en cours.
+    final added = songs.length == 1
+        ? await videos.save(songs.single) == VideoSaveResult.saved
+        : await videos.saveAll(songs, stillWanted: wanted);
+    if (added && ref.mounted) await _refreshBytes();
+  }
+
+  /// Place des morceaux et de leurs vidéos.
+  Future<Result<int, Failure>> _bytesUsed() async {
+    final songs = await _guard(ref.read(downloadsRepositoryProvider).bytesUsed);
+    final videos = ref.read(offlineVideosProvider)?.bytesUsed ?? 0;
+    return switch (songs) {
+      Ok(:final value) => Ok(value + videos),
+      Err() => songs,
+    };
+  }
+
+  Future<void> _refreshBytes() async {
+    final bytes = await _bytesUsed();
+    if (bytes case Ok(:final value) when ref.mounted) {
+      state = state.copyWith(bytesUsed: value);
+    }
+  }
+
   /// Relit le dépôt après une mutation réussie : la liste et l'espace
   /// affichés ne sont jamais dérivés à la main du résultat de l'opération —
   /// ils reflètent le disque tel que le dépôt le voit.
@@ -510,7 +549,7 @@ class DownloadsNotifier extends Notifier<DownloadsState> {
     final repository = ref.read(downloadsRepositoryProvider);
     final listed = await _guard(repository.list);
     if (listed case Ok(value: final tracks)) {
-      final bytes = await _guard(repository.bytesUsed);
+      final bytes = await _bytesUsed();
       state = state.copyWith(
         tracks: tracks,
         bytesUsed: bytes is Ok<int, Failure> ? bytes.value : null,

@@ -18,6 +18,7 @@ import 'package:anymusic/features/player/player_controller.dart';
 import 'package:anymusic/features/player/presentation/mini_player.dart';
 import 'package:anymusic/features/player/presentation/player_screen.dart';
 import 'package:anymusic/shared/icons/control_icons.dart';
+import 'package:anymusic/shared/icons/play_glyph.dart';
 import 'package:anymusic/shared/widgets/icon_control_button.dart';
 import 'package:flutter/foundation.dart';
 // `hide RepeatMode` : le domaine porte le seul `RepeatMode` utile ici (celui
@@ -132,7 +133,9 @@ void main() {
     expect(find.byKey(const Key('mini-player-artist')), findsOneWidget);
     expect(find.text('Adele'), findsOneWidget);
     expect(find.byKey(const Key('mini-player-play-toggle')), findsOneWidget);
-    expect(findIcon(ControlIcons.pause), findsOneWidget, reason: 'en lecture');
+    expect(
+      find.byWidgetPredicate((w) => w is PlayGlyph && w.playing == true),
+      findsOneWidget, reason: 'en lecture');
     expect(
       find.byKey(const Key('mini-player-progress')),
       findsOneWidget,
@@ -153,7 +156,9 @@ void main() {
 
     engine.emitPlaying(false);
     await t.pump();
-    expect(findIcon(ControlIcons.play), findsOneWidget, reason: 'en pause');
+    expect(
+      find.byWidgetPredicate((w) => w is PlayGlyph && w.playing == false),
+      findsOneWidget, reason: 'en pause');
 
     await t.tap(find.byKey(const Key('mini-player-play-toggle')));
     await t.pump();
@@ -337,9 +342,14 @@ void main() {
     expect(state().shuffle, isTrue, reason: 'le mélange s’allume');
     expect(
       t.getSemantics(find.byKey(const Key('mini-player-shuffle'))).label,
-      'Désactiver le mode aléatoire',
-      reason: 'libellé de l’état courant',
+      "Activer l'aléatoire intelligent",
+      reason: 'libellé du prochain appui',
     );
+    await t.tap(find.byKey(const Key('mini-player-shuffle')));
+    await t.pump();
+    expect(state().smartShuffle, isTrue, reason: 'deuxième appui');
+    expect(state().shuffle, isTrue);
+    expect(find.byKey(const Key('icon-control-badge')), findsOneWidget);
     await t.tap(find.byKey(const Key('mini-player-shuffle')));
     await t.pump();
     expect(state().shuffle, isFalse);
@@ -827,9 +837,14 @@ void main() {
 
     await t.tap(shuffle);
     await t.pump();
-    expect(t.getSemantics(shuffle).label, 'Désactiver le mode aléatoire');
+    expect(t.getSemantics(shuffle).label, "Activer l'aléatoire intelligent");
     expect(dot, findsOneWidget, reason: 'actif : pastille presente');
     expect(glyph, findsWidgets, reason: 'icône rendue a l activation');
+
+    await t.tap(shuffle);
+    await t.pump();
+    expect(t.getSemantics(shuffle).label, 'Désactiver le mode aléatoire');
+    expect(dot, findsOneWidget, reason: 'intelligent : toujours actif');
 
     await t.tap(shuffle);
     await t.pump();
@@ -839,7 +854,7 @@ void main() {
 
     await t.tap(shuffle);
     await t.pump();
-    expect(t.getSemantics(shuffle).label, 'Désactiver le mode aléatoire');
+    expect(t.getSemantics(shuffle).label, "Activer l'aléatoire intelligent");
     expect(dot, findsOneWidget);
     expect(glyph, findsWidgets);
     expect(t.takeException(), isNull);

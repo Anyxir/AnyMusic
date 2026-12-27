@@ -80,7 +80,7 @@ class DownloadButton extends ConsumerWidget {
         semanticsKey: action.semanticsKey,
         label: 'En attente',
         tooltip: 'Téléchargement de ${song.title} en file d\'attente',
-        icon: MingCuteIcons.clockLine,
+        icon: MingCuteIcons.timeLine,
         // En attente dans la file : la cible est neutralisée, la file
         // séquentielle déclenchera seule le transfert.
         onPressed: null,

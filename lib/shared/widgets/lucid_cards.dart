@@ -5,18 +5,17 @@ library;
 import 'dart:math' as math;
 import 'dart:ui' show ImageFilter;
 
+import 'package:anymusic/shared/icons/play_glyph.dart';
 import 'package:anymusic/core/theme/design_tokens.dart';
 import 'package:anymusic/core/theme/glass.dart';
 import 'package:anymusic/core/theme/lucid_appearance.dart';
 import 'package:anymusic/core/theme/typography.dart';
-import 'package:anymusic/shared/icons/app_icon.dart';
-import 'package:anymusic/shared/icons/control_icons.dart';
 import 'package:anymusic/shared/widgets/am_motion.dart';
 import 'package:anymusic/shared/widgets/pressable.dart';
 import 'package:anymusic/shared/widgets/cover_image.dart';
 import 'package:flutter/material.dart';
 
-/// Bouton de lecture doré, carré arrondi.
+/// Bouton de lecture doré, rond comme celui du lecteur.
 class LucidPlayButton extends StatelessWidget {
   const LucidPlayButton({
     required this.playing,
@@ -50,17 +49,17 @@ class LucidPlayButton extends StatelessWidget {
             height: size,
             decoration: BoxDecoration(
               color: highlighted ? AppPalette.goldBright : AppPalette.gold,
-              borderRadius: AppRadius.brSm,
+              shape: BoxShape.circle,
               boxShadow: highlighted
                   ? AppElevation.goldGlow
-                  : AppElevation.medium,
+                  : AppElevation.subtle,
             ),
             child: Center(
               child: AmIconSwap(
                 switchKey: playing,
-                child: AppIcon(
-                  playing ? ControlIcons.pause : ControlIcons.play,
-                  fontSize: size * 0.46,
+                child: PlayGlyph(
+                  playing: playing,
+                  size: size * 0.62,
                   color: AppPalette.textOnGold,
                 ),
               ),

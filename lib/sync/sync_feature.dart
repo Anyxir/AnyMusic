@@ -22,6 +22,7 @@ import 'package:anymusic/sync/config/sync_config.dart';
 import 'package:anymusic/sync/engine/sync_engine.dart';
 import 'package:anymusic/sync/lifecycle/sync_scheduler.dart';
 import 'package:anymusic/sync/protocol/sync_protocol.dart';
+import 'package:anymusic/sync/sync_types.dart';
 import 'package:anymusic/sync/transport/sync_client.dart';
 import 'package:anymusic/sync/transport/sync_server.dart';
 
@@ -159,7 +160,7 @@ class SyncStatusController extends Notifier<SyncStatusState> {
   /// [port] vaut le port obligatoire de production ([kDefaultSyncPort]) :
   /// seul un test de boucle locale le déroute sur un port éphémère
   /// (`0` réservé côté serveur, port réel lu après `start()`) — aucun skip
-  /// possible, jamais un test sauté parce que 8899 est occupé (correction
+  /// possible, jamais un test sauté parce que 28899 est occupé (correction
   /// revue T6/T10).
   ///
   /// Retourne `null` en cas de succès, sinon le code d'échec stable.
@@ -296,6 +297,6 @@ DeviceInfo _deviceInfoOf(SyncConfig config) => DeviceInfo(
   deviceId: config.deviceId,
   deviceName: config.deviceName,
   platform: defaultTargetPlatform.name,
-  appVersion: '1.0.3',
+  appVersion: '1.0.9',
   protocolVersion: kSyncProtocolVersion,
 );

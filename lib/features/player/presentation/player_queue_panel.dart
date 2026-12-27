@@ -1,203 +1,196 @@
-/// Panneau file d'attente (AnyMusic §6.8 / E-29).
-///
-/// Lignes fixes 68 px (BC), positionnement absolu, virtualisation par tranche,
-/// animations paramétrées : VC=180ms, HC=90ms, UC=260ms, WC=350ms,
-/// easing GC=cubic-bezier(.22,1,.36,1), delay KC=170ms.
-/// Ghost portal z-99999, undo toast 350ms, reduced-motion aware.
+/// File d'attente : les morceaux à venir dans leur ordre réel de lecture, y
+/// compris en aléatoire. Partagée par le panneau « À l'écoute » et le lecteur
+/// complet.
 library;
 
-import 'package:anymusic/core/theme/app_tokens.dart';
-import 'package:anymusic/core/theme/am_tokens.dart';
+import 'dart:async';
+
+import 'package:anymusic/core/theme/design_tokens.dart';
+import 'package:anymusic/core/theme/typography.dart';
 import 'package:anymusic/domain/models/song.dart';
+import 'package:anymusic/features/player/player_controller.dart';
 import 'package:anymusic/shared/icons/app_icon.dart';
-import 'package:anymusic/shared/widgets/am_press_scale.dart';
+import 'package:anymusic/shared/icons/control_icons.dart';
+import 'package:anymusic/shared/widgets/pressable.dart';
 import 'package:anymusic/shared/widgets/song_cover.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_mingcute/flutter_mingcute.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-/// Hauteur fixe d'une ligne de file (E-29 : BC=68).
-const double kQueueRowHeight = 68;
+/// Hauteur fixe d'une ligne de file.
+const double kQueueRowHeight = 56;
 
-/// Panneau file d'attente — liste réordonnable de [PlayerQueueRow].
-///
-/// N'affiche pas le morceau courant (déjà visible en haut du lecteur).
-class PlayerQueuePanel extends StatelessWidget {
-  const PlayerQueuePanel({
-    super.key,
-    required this.queue,
-    required this.currentIndex,
-    required this.onRemove,
-    required this.onReorder,
-    required this.onPlayAt,
-  });
-
-  final List<Song> queue;
-  final int currentIndex;
-  final ValueChanged<int> onRemove;
-  final void Function(int oldIndex, int newIndex) onReorder;
-  final ValueChanged<int> onPlayAt;
+/// Liste paresseuse des morceaux à venir : appui pour lire, glisser pour
+/// déplacer (appui long au doigt), croix pour retirer.
+class PlayerQueueSliver extends ConsumerWidget {
+  const PlayerQueueSliver({super.key});
 
   @override
-  Widget build(BuildContext context) {
-    // Filtrer le morceau courant : déjà affiché en haut du lecteur.
-    final otherSongs = <Song>[];
-    for (var i = 0; i < queue.length; i++) {
-      if (i != currentIndex) otherSongs.add(queue[i]);
-    }
-
-    if (otherSongs.isEmpty) return const SizedBox.shrink();
-
-    return ReorderableListView(
-      onReorderItem: (oldIndex, newIndex) {
-        if (oldIndex < newIndex) newIndex--;
-        // Convertir les index filtrés vers les index réels de la queue
-        final realOldIndex = _mapFilteredIndex(oldIndex, otherSongs);
-        final realNewIndex = _mapFilteredIndex(newIndex, otherSongs);
-        onReorder(realOldIndex, realNewIndex);
-      },
-      children: [
-        for (var index = 0; index < otherSongs.length; index++)
-          PlayerQueueRow(
-            key: ValueKey('queue-row-${otherSongs[index].id}'),
-            song: otherSongs[index],
-            index: queue.indexOf(otherSongs[index]),
-            isCurrent: false,
-            onRemove: () => onRemove(queue.indexOf(otherSongs[index])),
-            onPlay: () => onPlayAt(queue.indexOf(otherSongs[index])),
-          ),
-      ],
+  Widget build(BuildContext context, WidgetRef ref) {
+    final (queue, _, _, suggested) = ref.watch(
+      playerControllerProvider.select(
+        (s) => (s.queue, s.currentIndex, s.playOrder, s.suggestedIds),
+      ),
     );
-  }
-
-  int _mapFilteredIndex(int filteredIndex, List<Song> filteredSongs) {
-    // Trouver l'index réel dans la queue complète
-    return queue.indexOf(filteredSongs[filteredIndex]);
+    final upcoming = ref.read(playerControllerProvider).upcoming;
+    final notifier = ref.read(playerControllerProvider.notifier);
+    if (upcoming.isEmpty) {
+      return SliverToBoxAdapter(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(
+            AppSpacing.lg,
+            0,
+            AppSpacing.lg,
+            AppSpacing.md,
+          ),
+          child: Text('Rien à suivre pour le moment.', style: AppText.meta),
+        ),
+      );
+    }
+    // Un même morceau peut être deux fois dans la file : la clé porte son
+    // rang d'apparition, stable pendant un déplacement.
+    final seen = <String, int>{};
+    final keys = [
+      for (final i in upcoming)
+        ValueKey(
+          'queue-row-${queue[i].id}-'
+          '${seen.update(queue[i].id, (n) => n + 1, ifAbsent: () => 0)}',
+        ),
+    ];
+    return SliverReorderableList(
+      itemCount: upcoming.length,
+      itemExtent: kQueueRowHeight,
+      onReorderItem: (from, to) => unawaited(notifier.moveUpcoming(from, to)),
+      proxyDecorator: (child, _, _) => Material(
+        color: AppPalette.surfaceHigh,
+        borderRadius: AppRadius.brSm,
+        elevation: 8,
+        child: child,
+      ),
+      itemBuilder: (context, row) {
+        final index = upcoming[row];
+        final song = queue[index];
+        final child = PlayerQueueRow(
+          song: song,
+          suggested: suggested.contains(song.id),
+          onPlay: () => unawaited(notifier.playAt(index)),
+          onRemove: () => unawaited(notifier.removeFromQueue(index)),
+        );
+        return _touch(context)
+            ? ReorderableDelayedDragStartListener(
+                key: keys[row],
+                index: row,
+                child: child,
+              )
+            : ReorderableDragStartListener(
+                key: keys[row],
+                index: row,
+                child: child,
+              );
+      },
+    );
   }
 }
 
-/// Ligne d'une file d'attente — hauteur 68px, pochette, titre, artiste, bouton retrait.
+bool _touch(BuildContext context) => switch (Theme.of(context).platform) {
+  TargetPlatform.android || TargetPlatform.iOS => true,
+  _ => false,
+};
+
+/// Ligne de la file. À la souris, la croix n'apparaît qu'au survol.
 class PlayerQueueRow extends StatelessWidget {
   const PlayerQueueRow({
-    super.key,
     required this.song,
-    required this.index,
-    required this.isCurrent,
-    required this.onRemove,
+    required this.suggested,
     required this.onPlay,
+    required this.onRemove,
+    super.key,
   });
 
   final Song song;
-  final int index;
-  final bool isCurrent;
-  final VoidCallback onRemove;
-  final VoidCallback onPlay;
 
-  /// Hauteur fixe 68px (E-29 : BC).
-  double get height => kQueueRowHeight;
+  /// Morceau ajouté par l'aléatoire intelligent.
+  final bool suggested;
+  final VoidCallback onPlay;
+  final VoidCallback onRemove;
 
   @override
   Widget build(BuildContext context) {
-    final tokens = context.amTokens;
-    final subtitle = song.artists.isEmpty
-        ? 'Artiste inconnu'
-        : song.artists.join(', ');
-
-    return ReorderableDragStartListener(
-      index: index,
-      child: Material(
-        type: MaterialType.transparency,
-        child: InkWell(
-          onTap: onPlay,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: kQueueRowHeight),
-            child: Padding(
-              padding: EdgeInsets.symmetric(horizontal: tokens.spaceMd, vertical: tokens.spaceXs),
-              child: Row(
-                children: [
-                  // Poignée de réordonnancement
-                  AppIcon(
-                    MingCuteIcons.alignJustifyLine,
-                    fontSize: 20,
-                    color: tokens.textTertiary,
-                  ),
-                  SizedBox(width: tokens.spaceSm),
-                  // Pochette
-                  SongCover(url: song.coverUrl, size: AnymusicTokens.of(context).size40),
-                  SizedBox(width: tokens.spaceSm),
-                  // Métadonnées
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      mainAxisSize: MainAxisSize.min,
+    return Pressable(
+      onTap: onPlay,
+      builder: (context, highlighted) => AnimatedContainer(
+        duration: AppMotion.of(context, AppMotion.fast),
+        height: kQueueRowHeight,
+        color: Color(highlighted ? 0x1AF5F2EC : 0x00F5F2EC),
+        padding: const EdgeInsets.only(left: AppSpacing.lg),
+        child: Row(
+          children: [
+            SongCover(url: song.coverUrl, size: 40),
+            const SizedBox(width: AppSpacing.md),
+            Expanded(
+              child: Semantics(
+                button: true,
+                label: suggested
+                    ? 'Lire ${song.title}, suggestion'
+                    : 'Lire ${song.title}',
+                excludeSemantics: true,
+                onTap: onPlay,
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      song.title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppText.cardTitle,
+                    ),
+                    Row(
                       children: [
-                        Row(
-                          children: [
-                            // Numéro de piste
-                            Text(
-                              '${index + 1}',
-                              style: TextStyle(
-                                fontSize: tokens.textSizeSm,
-                                color: isCurrent ? tokens.accentPrimary : tokens.textTertiary,
-                                fontFamily: tokens.fontMono,
-                                fontWeight: FontWeight.w500,
-                              ),
-                            ),
-                            SizedBox(width: tokens.spaceXs),
-                            // Titre
-                            Expanded(
-                              child: Text(
-                                song.title,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  fontSize: tokens.textSizeBase,
-                                  color: isCurrent ? tokens.accentPrimary : tokens.textPrimary,
-                                  fontFamily: tokens.fontDefault,
-                                  fontWeight: isCurrent ? FontWeight.w600 : FontWeight.w400,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                        Text(
-                          subtitle,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: tokens.textSizeXs,
-                            color: tokens.textSecondary,
-                            fontFamily: tokens.fontDefault,
+                        if (suggested) ...[
+                          const AppIcon(
+                            ControlIcons.sparkle,
+                            key: Key('queue-row-suggested'),
+                            fontSize: 12,
+                            color: AppPalette.gold,
+                          ),
+                          const SizedBox(width: AppSpacing.xs),
+                        ],
+                        Expanded(
+                          child: Text(
+                            song.artists.isEmpty
+                                ? 'Artiste inconnu'
+                                : song.artists.join(', '),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: AppText.meta,
                           ),
                         ),
                       ],
                     ),
-                  ),
-                  // Icône lecture/pause si courant
-                  if (isCurrent)
-                    Padding(
-                      padding: EdgeInsets.only(right: tokens.spaceSm),
-                      child: AppIcon(
-                        MingCuteIcons.pauseFill,
-                        fontSize: 18,
-                        color: tokens.accentPrimary,
-                      ),
-                    ),
-                  // Bouton retrait
-                  AmPressScale(
-                    child: IconButton(
-                      tooltip: 'Retirer de la file',
-                      onPressed: onRemove,
-                      icon: AppIcon(
-                        MingCuteIcons.closeLine,
-                        fontSize: 16,
-                        color: tokens.textTertiary,
-                      ),
-                    ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
-          ),
+            AnimatedOpacity(
+              duration: AppMotion.of(context, AppMotion.fast),
+              opacity: highlighted || _touch(context) ? 1 : 0,
+              child: IconButton(
+                key: const Key('queue-row-remove'),
+                tooltip: 'Retirer ${song.title} de la file',
+                constraints: const BoxConstraints.tightFor(
+                  width: 44,
+                  height: 44,
+                ),
+                onPressed: onRemove,
+                icon: const AppIcon(
+                  MingCuteIcons.closeLine,
+                  fontSize: 16,
+                  color: AppPalette.textSecondary,
+                ),
+              ),
+            ),
+          ],
         ),
       ),
     );

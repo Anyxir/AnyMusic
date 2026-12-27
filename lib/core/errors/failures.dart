@@ -322,7 +322,7 @@ final class PlaylistFailure extends Failure {
 
 /// Motif d'échec de synchronisation LAN.
 enum SyncFailureReason {
-  /// Port déjà utilisé (8899).
+  /// Port déjà utilisé (28899).
   portBusy,
 
   /// Appareil distant non accessible.

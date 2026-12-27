@@ -31,6 +31,8 @@ class PlaybackCheckpoint {
     required this.repeatMode,
     required this.shuffle,
     required this.updatedAt,
+    this.smartShuffle = false,
+    this.suggestedIds = const {},
   });
 
   /// Clé de préférence stable : ne jamais renommer (les installations
@@ -56,6 +58,13 @@ class PlaybackCheckpoint {
   /// Ordre de lecture aléatoire actif.
   final bool shuffle;
 
+  /// Lecture aléatoire intelligente active (absent des anciens points de
+  /// reprise : `false`).
+  final bool smartShuffle;
+
+  /// Morceaux de [queue] ajoutés par la lecture aléatoire intelligente.
+  final Set<String> suggestedIds;
+
   /// Horodatage Unix ms de l'écriture (diagnostic, jamais affiché).
   final int updatedAt;
 
@@ -70,6 +79,8 @@ class PlaybackCheckpoint {
     'positionMs': position.inMilliseconds,
     'repeatMode': repeatMode.name,
     'shuffle': shuffle,
+    'smartShuffle': smartShuffle,
+    'suggestedIds': <Object?>[...suggestedIds],
     'updatedAt': updatedAt,
   };
 
@@ -109,6 +120,10 @@ class PlaybackCheckpoint {
     final shuffle = json['shuffle'];
     if (shuffle is! bool) return null;
 
+    // Champs ajoutés après la version 1 : absents ou illisibles, ils valent
+    // leur défaut (une ancienne file reste restaurable).
+    final rawSuggested = json['suggestedIds'];
+
     final updatedAt = json['updatedAt'];
     if (updatedAt is! int) return null;
 
@@ -119,6 +134,10 @@ class PlaybackCheckpoint {
       repeatMode: repeatMode,
       shuffle: shuffle,
       updatedAt: updatedAt,
+      smartShuffle: shuffle && json['smartShuffle'] == true,
+      suggestedIds: {
+        if (rawSuggested is List) ...rawSuggested.whereType<String>(),
+      },
     );
   }
 
@@ -217,6 +236,9 @@ class PlaybackCheckpoint {
       other.position == position &&
       other.repeatMode == repeatMode &&
       other.shuffle == shuffle &&
+      other.smartShuffle == smartShuffle &&
+      other.suggestedIds.length == suggestedIds.length &&
+      other.suggestedIds.containsAll(suggestedIds) &&
       other.updatedAt == updatedAt;
 
   @override
@@ -226,6 +248,8 @@ class PlaybackCheckpoint {
     position,
     repeatMode,
     shuffle,
+    smartShuffle,
+    Object.hashAllUnordered(suggestedIds),
     updatedAt,
   );
 

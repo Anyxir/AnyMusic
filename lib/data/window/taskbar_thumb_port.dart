@@ -49,6 +49,7 @@ class TaskbarThumbPort implements TaskbarPort {
     'playPause' => const TaskbarCommand(TaskbarCommandType.playPause),
     'next' => const TaskbarCommand(TaskbarCommandType.next),
     'previous' => const TaskbarCommand(TaskbarCommandType.previous),
+    'toggleLike' => const TaskbarCommand(TaskbarCommandType.toggleLike),
     _ => null,
   };
 
@@ -88,6 +89,11 @@ class TaskbarThumbPort implements TaskbarPort {
       );
     });
   }
+
+  @override
+  Future<void> setLiked(bool? liked) => _bestEffort(
+    () => _channel.invokeMethod<void>('setTaskbarLiked', liked),
+  );
 
   @override
   Future<void> clearNowPlaying() {

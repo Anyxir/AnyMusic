@@ -110,7 +110,6 @@ class _LucidArtistViewState extends ConsumerState<LucidArtistView> {
                 children: [
                   LucidPlayButton(
                     key: const Key('artist-play'),
-                    size: 56,
                     playing: current && playing,
                     label: current && playing
                         ? 'Mettre en pause'

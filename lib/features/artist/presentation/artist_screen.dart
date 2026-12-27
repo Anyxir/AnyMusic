@@ -27,6 +27,7 @@ library;
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:anymusic/shared/icons/play_glyph.dart';
 import 'package:anymusic/shared/widgets/am_motion.dart';
 import 'package:anymusic/core/theme/typography.dart';
 import 'package:anymusic/core/errors/failures.dart';
@@ -324,7 +325,7 @@ class _Body extends ConsumerWidget {
                           .read(playerControllerProvider.notifier)
                           .setQueue(songs),
                     ),
-                    icon: const AppIcon(MingCuteIcons.playFill),
+                    icon: const PlayGlyph(playing: false),
                     label: const Text('Lecture'),
                   ),
                   OutlinedButton.icon(
@@ -506,11 +507,10 @@ class _ArtistSongTile extends StatelessWidget {
             }
           },
           // E-24 : clic droit + bouton ⋮, 4 actions reelles.
-          onOpenMenu: (position, preferBelow) => openSongRowMenu(
+          onOpenMenu: (anchor) => openSongRowMenu(
             context,
             song: song,
-            position: position,
-            preferBelow: preferBelow,
+            anchor: anchor,
           ),
         );
       },

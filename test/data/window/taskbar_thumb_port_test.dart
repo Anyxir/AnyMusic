@@ -52,7 +52,7 @@ void main() {
     },
   );
 
-  testWidgets('les trois actions natives sont traduites, dans l\'ordre', (
+  testWidgets('les quatre actions natives sont traduites, dans l\'ordre', (
     tester,
   ) async {
     final port = TaskbarThumbPort();
@@ -63,12 +63,14 @@ void main() {
     await invokeFromPlatform(tester, 'onTaskbarCommand', 'previous');
     await invokeFromPlatform(tester, 'onTaskbarCommand', 'playPause');
     await invokeFromPlatform(tester, 'onTaskbarCommand', 'next');
+    await invokeFromPlatform(tester, 'onTaskbarCommand', 'toggleLike');
     await tester.pump();
 
     expect(received.map((command) => command.type), [
       TaskbarCommandType.previous,
       TaskbarCommandType.playPause,
       TaskbarCommandType.next,
+      TaskbarCommandType.toggleLike,
     ]);
   });
 
@@ -106,10 +108,16 @@ void main() {
     );
 
     await port.setNowPlaying(title: 'T', artist: 'A', playing: true);
+    await port.setLiked(true);
+    await port.setLiked(null);
     await port.clearNowPlaying();
 
+    expect(log[1].arguments, isTrue);
+    expect(log[2].arguments, isNull);
     expect(log.map((call) => call.method), [
       'setTaskbarNowPlaying',
+      'setTaskbarLiked',
+      'setTaskbarLiked',
       'clearTaskbarNowPlaying',
     ]);
   });

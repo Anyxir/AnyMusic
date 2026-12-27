@@ -27,6 +27,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:anymusic/shared/icons/play_glyph.dart';
 
 import '../../features/downloads/downloads_controller_test.dart'
     show FakeDownloadRepository;
@@ -34,7 +35,6 @@ import '../../helpers/app.dart';
 import 'fake_playback_engine.dart';
 import '../../shared/find_icon.dart';
 
-import 'package:anymusic/shared/icons/control_icons.dart';
 
 import 'package:flutter_mingcute/flutter_mingcute.dart';
 
@@ -219,7 +219,10 @@ void main() {
     // (les mots sont rendus un à un pour le remplissage).
     expect(find.byType(LyricsScreen), findsOneWidget);
     expect(find.byType(LyricsView), findsOneWidget);
-    expect(find.bySemanticsLabel('Is this the real life?'), findsOneWidget);
+    expect(
+      find.semantics.byLabel('Is this the real life?'),
+      findsOne,
+    );
     expect(t.takeException(), isNull);
   });
 
@@ -304,7 +307,7 @@ void main() {
     await _startPlaying(t);
 
     expect(
-      findIcon(ControlIcons.pause),
+      find.byWidgetPredicate((w) => w is PlayGlyph && w.playing == true),
       findsOneWidget,
       reason: 'en lecture : pause affichée',
     );
@@ -316,7 +319,7 @@ void main() {
     f.engine.emitPlaying(false);
     await t.pump();
     expect(
-      findIcon(ControlIcons.play),
+      find.byWidgetPredicate((w) => w is PlayGlyph && w.playing == false),
       findsOneWidget,
       reason: 'en pause : lecture affichée',
     );
@@ -500,12 +503,16 @@ void main() {
     // la valeur est `colorScheme.primary` or (theme_data.dart:3000) ; cet
     // IconTheme ambiant **écrase** le défaut M3 `onPrimary` du
     // `IconButton.filled` (icon_button.dart:1031-1043). On mesure donc la
-    // couleur RÉELLEMENT reçue par le Text de SFIcon — « or sur or » tombe.
+    // couleur RÉELLEMENT peinte par le symbole — « or sur or » tombe.
     final toggle = find.byKey(const Key('player-play-toggle'));
-    final text = t.widget<Text>(
-      find.descendant(of: toggle, matching: find.byType(Text)).first,
-    );
-    final iconColor = text.style!.color!;
+    final iconColor = t
+        .widgetList<CustomPaint>(
+          find.descendant(of: toggle, matching: find.byType(CustomPaint)),
+        )
+        .map((w) => w.painter)
+        .whereType<PlayGlyphPainter>()
+        .single
+        .color;
     final scheme = Theme.of(t.element(toggle)).colorScheme;
 
     // Contraste non-texte WCAG 2.2 (1.4.11) : ≥ 3:1 entre l’icône et la

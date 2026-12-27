@@ -6,6 +6,7 @@ import 'package:anymusic/core/errors/result.dart';
 import 'package:anymusic/sync/config/sync_config.dart';
 import 'package:anymusic/sync/protocol/sync_protocol.dart';
 import 'package:anymusic/sync/sync_feature.dart';
+import 'package:anymusic/sync/sync_types.dart';
 import 'package:anymusic/sync/transport/sync_server.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -64,7 +65,7 @@ void main() {
 
   test('un appareil réel est appairé puis reconnu comme le même', () async {
     // Port éphémère (`0` = port libre attribué par le système, réel lu
-    // via `boundPort` après `start()`) : jamais un skip « port 8899
+    // via `boundPort` après `start()`) : jamais un skip « port 28899
     // occupé » — un échec réel de socket reste un échec, pas un saut.
     server = buildServer('22222222-2222-4222-8222-222222222222', port: 0);
     final started = await server!.start();

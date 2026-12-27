@@ -37,6 +37,9 @@ final class NoopTaskbarPort implements TaskbarPort {
   }) async {}
 
   @override
+  Future<void> setLiked(bool? liked) async {}
+
+  @override
   Future<void> clearNowPlaying() async {}
 
   @override

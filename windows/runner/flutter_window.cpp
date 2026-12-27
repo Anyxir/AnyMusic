@@ -20,6 +20,7 @@ namespace {
 constexpr int kThumbButtonPrev = 1;
 constexpr int kThumbButtonPlayPause = 2;
 constexpr int kThumbButtonNext = 3;
+constexpr int kThumbButtonLike = 4;
 
 // --- Géométrie de la zone du bouton agrandir (source unique) ----------
 // 44 px centrés sur Right-66 (bande barre de titre de 48 px) — en
@@ -59,50 +60,74 @@ bool IsInMaxButtonZone(const POINT& pt, const RECT& rc) {
          pt.x < rc.right - kMaxButtonRightInset;
 }
 
-// Crée une icône 32×32 ARGB : un glyphe blanc dessiné par [draw] sur fond
-// transparent. GDI n'écrit pas l'alpha → post-traitement : tout pixel de
-// couleur devient opaque (les bords restent nets, sans antialiasing).
+// Crée une icône 32×32 ARGB : un glyphe dessiné par [draw] (repère 32×32) sur
+// fond transparent. GDI n'écrit pas l'alpha et ne lisse pas les bords : le
+// dessin se fait 4 fois plus grand, puis chaque pixel de l'icône prend la
+// couleur moyenne et l'opacité de ses 16 points colorés.
 HICON CreateThumbIcon(const std::function<void(HDC)>& draw) {
   const int size = 32;
+  const int scale = 4;
+  const int big = size * scale;
   HDC screen_dc = ::GetDC(nullptr);
   HDC mem_dc = ::CreateCompatibleDC(screen_dc);
-  BITMAPV5HEADER header = {};
-  header.bV5Size = sizeof(header);
-  header.bV5Width = size;
-  header.bV5Height = -size;  // top-down
-  header.bV5Planes = 1;
-  header.bV5BitCount = 32;
-  header.bV5Compression = BI_RGB;
+  const auto create_bitmap = [&](int side, void** bits) {
+    BITMAPV5HEADER header = {};
+    header.bV5Size = sizeof(header);
+    header.bV5Width = side;
+    header.bV5Height = -side;  // top-down
+    header.bV5Planes = 1;
+    header.bV5BitCount = 32;
+    header.bV5Compression = BI_RGB;
+    return ::CreateDIBSection(screen_dc, reinterpret_cast<BITMAPINFO*>(&header),
+                              DIB_RGB_COLORS, bits, nullptr, 0);
+  };
+  void* big_bits = nullptr;
   void* bits = nullptr;
-  HBITMAP color = ::CreateDIBSection(
-      screen_dc, reinterpret_cast<BITMAPINFO*>(&header), DIB_RGB_COLORS, &bits,
-      nullptr, 0);
-  if (!color || !bits) {
-    if (color) ::DeleteObject(color);
-    ::DeleteDC(mem_dc);
-    ::ReleaseDC(nullptr, screen_dc);
-    return nullptr;
+  HBITMAP canvas = create_bitmap(big, &big_bits);
+  HBITMAP color = create_bitmap(size, &bits);
+  HICON icon = nullptr;
+  if (canvas && big_bits && color && bits) {
+    HBITMAP old = static_cast<HBITMAP>(::SelectObject(mem_dc, canvas));
+    std::memset(big_bits, 0, big * big * 4);  // fond transparent
+    ::SetMapMode(mem_dc, MM_ANISOTROPIC);
+    ::SetWindowExtEx(mem_dc, size, size, nullptr);
+    ::SetViewportExtEx(mem_dc, big, big, nullptr);
+    draw(mem_dc);
+    ::GdiFlush();
+    const auto* src = static_cast<const uint8_t*>(big_bits);
+    auto* dst = static_cast<uint8_t*>(bits);
+    for (int y = 0; y < size; ++y) {
+      for (int x = 0; x < size; ++x) {
+        int sum[3] = {0, 0, 0};
+        int covered = 0;
+        for (int sy = 0; sy < scale; ++sy) {
+          for (int sx = 0; sx < scale; ++sx) {
+            const uint8_t* p =
+                src + ((y * scale + sy) * big + x * scale + sx) * 4;  // BGRA
+            if (!(p[0] | p[1] | p[2])) continue;
+            for (int c = 0; c < 3; ++c) sum[c] += p[c];
+            ++covered;
+          }
+        }
+        uint8_t* out = dst + (y * size + x) * 4;
+        for (int c = 0; c < 3; ++c) {
+          out[c] = covered ? static_cast<uint8_t>(sum[c] / covered) : 0;
+        }
+        out[3] = static_cast<uint8_t>(covered * 255 / (scale * scale));
+      }
+    }
+    // Masque monochrome vide : la transparence est portée par l'alpha.
+    HBITMAP mask = ::CreateBitmap(size, size, 1, 1, nullptr);
+    ICONINFO info = {};
+    info.fIcon = TRUE;
+    info.hbmColor = color;
+    info.hbmMask = mask;
+    icon = ::CreateIconIndirect(&info);
+    ::DeleteObject(mask);
+    ::SelectObject(mem_dc, old);
   }
-  HBITMAP old = static_cast<HBITMAP>(::SelectObject(mem_dc, color));
-  std::memset(bits, 0, size * size * 4);  // fond transparent
-  draw(mem_dc);
-  ::GdiFlush();
-  // Post-traitement alpha : un pixel coloré devient opaque.
-  auto* px = static_cast<uint8_t*>(bits);
-  for (int i = 0; i < size * size; ++i) {
-    uint8_t* p = px + i * 4;  // BGRA
-    if (p[0] | p[1] | p[2]) p[3] = 255;
-  }
-  // Masque monochrome vide : la transparence est portée par l'alpha.
-  HBITMAP mask = ::CreateBitmap(size, size, 1, 1, nullptr);
-  ICONINFO info = {};
-  info.fIcon = TRUE;
-  info.hbmColor = color;
-  info.hbmMask = mask;
-  HICON icon = ::CreateIconIndirect(&info);
-  ::SelectObject(mem_dc, old);
-  ::DeleteObject(color);
-  ::DeleteObject(mask);
+  if (canvas) ::DeleteObject(canvas);
+  if (color) ::DeleteObject(color);
   ::DeleteDC(mem_dc);
   ::ReleaseDC(nullptr, screen_dc);
   return icon;
@@ -159,6 +184,43 @@ void DrawPrev(HDC dc) {
   RECT bar = {6, 7, 9, 25};
   ::FillRect(dc, &bar, g.brush);
 }
+
+// Cœur plein, réduit de [inset] tout autour.
+void FillHeart(HDC dc, COLORREF color, int inset) {
+  HBRUSH brush = ::CreateSolidBrush(color);
+  HGDIOBJ old_brush = ::SelectObject(dc, brush);
+  HGDIOBJ old_pen = ::SelectObject(dc, ::GetStockObject(NULL_PEN));
+  const int bottom = 27 - inset - inset / 2;
+  POINT heart[] = {{16, 11 + inset},
+                   {13, 6 + inset},
+                   {4 + inset, 4 + inset},
+                   {4 + inset, 13},
+                   {4 + inset, 19 - inset / 2},
+                   {11, 23 - inset},
+                   {16, bottom},
+                   {21, 23 - inset},
+                   {28 - inset, 19 - inset / 2},
+                   {28 - inset, 13},
+                   {28 - inset, 4 + inset},
+                   {19, 6 + inset},
+                   {16, 11 + inset}};
+  ::BeginPath(dc);
+  ::PolyBezier(dc, heart, 13);
+  ::EndPath(dc);
+  ::FillPath(dc);
+  ::SelectObject(dc, old_pen);
+  ::SelectObject(dc, old_brush);
+  ::DeleteObject(brush);
+}
+
+// Pas encore aimé : contour blanc (le noir redevient transparent).
+void DrawHeartOutline(HDC dc) {
+  FillHeart(dc, RGB(255, 255, 255), 0);
+  FillHeart(dc, RGB(0, 0, 0), 2);
+}
+
+// Aimé : cœur plein, or de l'app.
+void DrawHeartFilled(HDC dc) { FillHeart(dc, RGB(0xE6, 0xB0, 0x4A), 0); }
 
 }  // namespace
 
@@ -251,6 +313,11 @@ bool FlutterWindow::OnCreate() {
           }
           UpdateThumbNowPlaying(title, artist, playing);
           result->Success();
+        } else if (call.method_name() == "setTaskbarLiked") {
+          // null : aucun morceau, le bouton est grisé.
+          const auto* liked = std::get_if<bool>(call.arguments());
+          UpdateThumbLike(liked != nullptr, liked != nullptr && *liked);
+          result->Success();
         } else if (call.method_name() == "clearTaskbarNowPlaying") {
           ClearThumbNowPlaying();
           result->Success();
@@ -312,6 +379,14 @@ void FlutterWindow::OnDestroy() {
     ::DestroyIcon(icon_next_);
     icon_next_ = nullptr;
   }
+  if (icon_like_) {
+    ::DestroyIcon(icon_like_);
+    icon_like_ = nullptr;
+  }
+  if (icon_liked_) {
+    ::DestroyIcon(icon_liked_);
+    icon_liked_ = nullptr;
+  }
 
   if (flutter_controller_) {
     flutter_controller_ = nullptr;
@@ -346,11 +421,13 @@ void FlutterWindow::EnsureThumbBar() {
     icon_play_ = CreateThumbIcon(DrawPlay);
     icon_pause_ = CreateThumbIcon(DrawPause);
     icon_next_ = CreateThumbIcon(DrawNext);
+    icon_like_ = CreateThumbIcon(DrawHeartOutline);
+    icon_liked_ = CreateThumbIcon(DrawHeartFilled);
   }
   AddThumbButtons();
 }
 
-// Pose les trois boutons. Échoue (et sera retenté à « TaskbarButtonCreated »)
+// Pose les quatre boutons (Windows n'en accepte plus après cet appel). Échoue (et sera retenté à « TaskbarButtonCreated »)
 // si Windows n'a pas encore créé le bouton de l'app dans la barre des tâches :
 // c'est la course qui faisait disparaître le mini-lecteur au démarrage.
 bool FlutterWindow::AddThumbButtons() {
@@ -358,7 +435,7 @@ bool FlutterWindow::AddThumbButtons() {
   HWND hwnd = GetHandle();
   if (!taskbar_list_ || !hwnd) return false;
 
-  THUMBBUTTON buttons[3] = {};
+  THUMBBUTTON buttons[4] = {};
   buttons[0].dwMask = THB_ICON | THB_TOOLTIP | THB_FLAGS;
   buttons[0].iId = kThumbButtonPrev;
   buttons[0].hIcon = icon_prev_;
@@ -378,9 +455,34 @@ bool FlutterWindow::AddThumbButtons() {
   wcscpy_s(buttons[2].szTip, _countof(buttons[2].szTip), L"Suivant");
   buttons[2].dwFlags = THBF_ENABLED;
 
+  buttons[3] = LikeButton();
+
   thumb_buttons_added_ =
-      SUCCEEDED(taskbar_list_->ThumbBarAddButtons(hwnd, 3, buttons));
+      SUCCEEDED(taskbar_list_->ThumbBarAddButtons(hwnd, 4, buttons));
   return thumb_buttons_added_;
+}
+
+// Bouton J'aime : cœur vide ou plein, grisé tant que rien n'est lu.
+THUMBBUTTON FlutterWindow::LikeButton() const {
+  THUMBBUTTON button = {};
+  button.dwMask = THB_ICON | THB_TOOLTIP | THB_FLAGS;
+  button.iId = kThumbButtonLike;
+  button.hIcon = thumb_liked_ ? icon_liked_ : icon_like_;
+  wcscpy_s(button.szTip, _countof(button.szTip),
+           thumb_liked_ ? L"Retirer des titres lik\u00E9s"
+                        : L"Ajouter aux titres lik\u00E9s");
+  button.dwFlags = thumb_has_track_ ? THBF_ENABLED : THBF_DISABLED;
+  return button;
+}
+
+void FlutterWindow::UpdateThumbLike(bool has_track, bool liked) {
+  thumb_has_track_ = has_track;
+  thumb_liked_ = liked;
+  EnsureThumbBar();
+  HWND hwnd = GetHandle();
+  if (!thumb_buttons_added_ || !hwnd) return;  // posé plus tard, bon état
+  THUMBBUTTON button = LikeButton();
+  taskbar_list_->ThumbBarUpdateButtons(hwnd, 1, &button);
 }
 
 void FlutterWindow::UpdateThumbPlayPause(bool playing) {
@@ -549,6 +651,9 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
         break;
       case kThumbButtonNext:
         command = "next";
+        break;
+      case kThumbButtonLike:
+        command = "toggleLike";
         break;
     }
     if (command && window_channel_) {

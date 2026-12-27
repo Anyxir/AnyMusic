@@ -301,11 +301,10 @@ class _SearchViewState extends ConsumerState<SearchView> {
           song: songs[i],
           onPlay: () => _playSong(songs[i], openPlayer: true),
           showDownload: true,
-          onOpenMenu: (position, preferBelow) => openSongRowMenu(
+          onOpenMenu: (anchor) => openSongRowMenu(
             context,
             song: songs[i],
-            position: position,
-            preferBelow: preferBelow,
+            anchor: anchor,
           ),
         ),
       ),

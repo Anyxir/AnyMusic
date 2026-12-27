@@ -24,6 +24,7 @@
 /// [StateView] qui réduit déjà sa motion à zéro.
 library;
 
+import 'package:anymusic/shared/icons/play_glyph.dart';
 import 'package:anymusic/shared/widgets/am_motion.dart';
 import 'package:anymusic/core/errors/failures.dart';
 import 'package:anymusic/core/theme/am_tokens.dart';
@@ -34,6 +35,7 @@ import 'package:anymusic/domain/models/player_state.dart';
 import 'package:anymusic/domain/models/song.dart';
 import 'package:anymusic/features/downloads/presentation/download_button.dart';
 import 'package:anymusic/features/player/player_controller.dart';
+import 'package:anymusic/features/player/smart_shuffle.dart';
 import 'package:anymusic/features/player/presentation/player_lyrics_section.dart';
 import 'package:anymusic/features/player/presentation/player_queue_panel.dart';
 import 'package:anymusic/features/playlists/playlists_controller.dart';
@@ -365,7 +367,7 @@ class _PlayerBody extends ConsumerWidget {
           onPlayPause: playerNotifier.togglePlayPause,
           onNext: playerNotifier.next,
           onRepeatToggle: playerNotifier.cycleRepeatMode,
-          onShuffleToggle: () => playerNotifier.setShuffle(!state.shuffle),
+          onShuffleToggle: playerNotifier.cycleShuffle,
           tokens: tokens,
         ),
         const SizedBox(height: AppSpacing.xl),
@@ -407,13 +409,10 @@ class _PlayerBody extends ConsumerWidget {
           const SizedBox(height: AppSpacing.sm),
           ConstrainedBox(
             constraints: const BoxConstraints(maxHeight: 340),
-            child: PlayerQueuePanel(
-              key: const Key('player-queue-panel'),
-              queue: state.queue,
-              currentIndex: state.currentIndex ?? 0,
-              onRemove: playerNotifier.removeFromQueue,
-              onReorder: playerNotifier.reorderQueue,
-              onPlayAt: playerNotifier.playAt,
+            child: const CustomScrollView(
+              key: Key('player-queue-panel'),
+              shrinkWrap: true,
+              slivers: [PlayerQueueSliver()],
             ),
           ),
         ],
@@ -696,9 +695,8 @@ class _ControlRow extends StatelessWidget {
               activeColor: tokens.accentPrimary,
               inactiveColor: tokens.textSecondary,
               onPressed: enabled ? onShuffleToggle : null,
-              semanticsLabel: isShuffling
-                  ? 'Désactiver le mode aléatoire'
-                  : 'Activer le mode aléatoire',
+              badge: state.smartShuffle ? ControlIcons.sparkle : null,
+              semanticsLabel: shuffleActionLabel(state),
               tokens: tokens,
             ),
             // Groupe central : Prev / Play-Pause / Next
@@ -813,7 +811,7 @@ class _PlayPauseButton extends StatelessWidget {
           ),
           icon: AmIconSwap(
             switchKey: playing,
-            child: AppIcon(playing ? ControlIcons.pause : ControlIcons.play),
+            child: PlayGlyph(playing: playing),
           ),
         ),
       ),

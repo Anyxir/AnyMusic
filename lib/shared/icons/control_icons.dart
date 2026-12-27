@@ -31,6 +31,9 @@ abstract final class ControlIcons {
   /// Mélange (bascule) — Solar Outline.
   static const shuffle = SolarIconsOutline.shuffle;
 
+  /// Aléatoire intelligent et suggestions : étincelle — MingCute Fill.
+  static const sparkle = MingCuteIcons.sparklesFill;
+
   /// Répétition : liste entière — Solar Outline.
   static const repeatAll = SolarIconsOutline.repeat;
 

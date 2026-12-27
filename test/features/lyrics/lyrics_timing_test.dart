@@ -71,4 +71,31 @@ void main() {
       isEmpty,
     );
   });
+
+  group('force du chant (agrandissement des mots)', () {
+    final word = TimedWord('soleil', s(1), s(2));
+
+    test('au repos avant, pleine pendant, retombée en douceur après', () {
+      expect(word.strengthAt(s(0.9)), 0);
+      expect(word.strengthAt(s(1.2)), inInclusiveRange(0.3, 0.9));
+      expect(word.strengthAt(s(1.9)), 1);
+      expect(word.strengthAt(s(2)), 1);
+      expect(word.strengthAt(s(2.2)), inInclusiveRange(0.3, 0.7));
+      expect(word.strengthAt(s(2) + kWordRelease), closeTo(0, 1e-9));
+    });
+
+    test('mot tenu, lettres animées une à une sauf écritures liées', () {
+      expect(word.held, isTrue);
+      expect(TimedWord('vite', s(1), s(1.3)).held, isFalse);
+      expect(splitForInk('été'), ['é', 't', 'é']);
+      expect(splitForInk('حبيبي'), ['حبيبي']);
+      expect(isRtl('« حبيبي »'), isTrue);
+      expect(isRtl('Je dis حبيبي'), isFalse);
+    });
+
+    test('un mot long grandit moins qu un mot court', () {
+      expect(wordGrowth('oh'), 0.12);
+      expect(wordGrowth('extraordinaire'), lessThan(0.04));
+    });
+  });
 }

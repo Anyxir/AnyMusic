@@ -35,6 +35,7 @@ library;
 
 import 'dart:async';
 
+import 'package:anymusic/shared/icons/play_glyph.dart';
 import 'package:anymusic/shared/widgets/am_motion.dart';
 import 'package:anymusic/core/theme/typography.dart';
 import 'package:anymusic/core/errors/failures.dart';
@@ -492,7 +493,7 @@ class PlaylistDetailScreen extends ConsumerWidget {
                           foregroundColor: tokens.btnPrimaryText,
                         ),
                         onPressed: () => notifier.playPlaylist(playlistId),
-                        icon: const AppIcon(MingCuteIcons.playFill),
+                        icon: const PlayGlyph(playing: false),
                         label: const Text('Tout lire'),
                       ),
                     ),
@@ -762,11 +763,10 @@ class PlaylistSongTile extends ConsumerWidget {
       showDownload: true,
       onPlay: () => notifier.playPlaylist(playlistId, startIndex: position),
       // E-24 : clic droit + bouton ⋮, 4 actions reelles.
-      onOpenMenu: (position, preferBelow) => openSongRowMenu(
+      onOpenMenu: (anchor) => openSongRowMenu(
         context,
         song: song,
-        position: position,
-        preferBelow: preferBelow,
+        anchor: anchor,
       ),
     );
     final remove = Semantics(

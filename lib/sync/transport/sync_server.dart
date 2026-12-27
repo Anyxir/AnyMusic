@@ -1,6 +1,6 @@
 /// Serveur HTTP de synchronisation LAN (Phase F).
 ///
-/// Écoute sur le port 8899, routes `/sync/v1/*`.
+/// Écoute sur le port [kDefaultSyncPort], routes `/sync/v1/*`.
 /// Utilise `dart:io` `HttpServer` (natif, pas de dépendance).
 /// Gère la validation de payload (≤ 256 KB), timeouts, routes.
 ///
@@ -22,8 +22,6 @@ import 'package:anymusic/sync/protocol/sync_protocol.dart';
 import 'package:anymusic/sync/sync_types.dart';
 import 'package:anymusic/sync/engine/sync_engine.dart';
 
-/// Port par défaut du serveur de synchronisation.
-const int kDefaultSyncPort = 8899;
 
 /// Fournisseur de la baseline « état convenu » à appliquer sur un push
 /// (`POST /full-sync`). Le câblage réel (configuration persistée) vient de la

@@ -104,7 +104,7 @@ class _Bar extends ConsumerWidget {
                   onPrevious: notifier.previous,
                   onNext: notifier.next,
                   onRepeatToggle: notifier.cycleRepeatMode,
-                  onShuffleToggle: () => notifier.setShuffle(!state.shuffle),
+                  onShuffleToggle: notifier.cycleShuffle,
                   tokens: tokens,
                 ),
                 PlayerProgressSlider(

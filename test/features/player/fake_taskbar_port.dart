@@ -41,6 +41,12 @@ class FakeTaskbarPort implements TaskbarPort {
     );
   }
 
+  /// États du bouton J'aime reçus.
+  final List<bool?> liked = [];
+
+  @override
+  Future<void> setLiked(bool? liked) async => this.liked.add(liked);
+
   @override
   Future<void> clearNowPlaying() async {
     clearCalls++;

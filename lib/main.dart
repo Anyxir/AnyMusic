@@ -26,8 +26,10 @@ import 'package:anymusic/data/media/flutter_media_session_port.dart';
 import 'package:anymusic/data/persistence/checkpoint_writer.dart';
 import 'package:anymusic/data/persistence/liked_artists_repository.dart';
 import 'package:anymusic/data/persistence/playback_checkpoint.dart';
+import 'package:anymusic/data/covers/offline_videos.dart';
 import 'package:anymusic/data/import/import_wiring.dart';
 import 'package:anymusic/data/remote/listenfree_api_client.dart';
+import 'package:anymusic/data/remote/motion_artwork_client.dart';
 import 'package:anymusic/data/repositories/music_catalog_repository_impl.dart';
 import 'package:anymusic/data/repositories/stream_resolver_impl.dart';
 import 'package:anymusic/data/window/noop_taskbar_port.dart';
@@ -35,8 +37,10 @@ import 'package:anymusic/data/window/taskbar_thumb_port.dart';
 import 'package:audio_service/audio_service.dart';
 import 'package:anymusic/features/downloads/lifecycle/auto_download_listener.dart';
 import 'package:anymusic/features/downloads/lifecycle/download_toast_listener.dart';
+import 'package:anymusic/features/player/canvas/canvas_controller.dart';
 import 'package:anymusic/features/player/media_session_listener.dart';
 import 'package:anymusic/features/player/player_controller.dart';
+import 'package:anymusic/features/player/smart_shuffle.dart';
 import 'package:anymusic/features/player/taskbar_listener.dart';
 import 'package:anymusic/features/search/search_controller.dart';
 import 'package:anymusic/core/theme/glass_theme.dart';
@@ -118,6 +122,10 @@ Future<void> main() async {
     networkResolver: ListenFreeStreamResolver(apiClient),
     storageDirectory: storageDirectory,
   );
+  final motionArtwork = MotionArtworkClient(
+    client: httpClient,
+    maxWidth: defaultTargetPlatform == TargetPlatform.android ? 500 : 700,
+  );
   final playlists = buildPlaylistWiring(
     database: AppDatabase(
       fileConnection(
@@ -157,6 +165,16 @@ Future<void> main() async {
         ref.onDispose(httpClient.close);
         return ListenFreeMusicCatalogRepository(apiClient);
       }),
+      // Petite vidéo en boucle du morceau (plus légère sur le téléphone).
+      canvasFinderProvider.overrideWithValue(motionArtwork.call),
+      // Enregistrée avec les morceaux téléchargés.
+      offlineVideosProvider.overrideWithValue(
+        OfflineVideos(storageDirectory, httpClient, find: motionArtwork.find),
+      ),
+      // Lecture aléatoire intelligente : suggestions du même catalogue.
+      suggestionSourceProvider.overrideWith(
+        (ref) => CatalogSuggestions(ref.watch(searchRepositoryProvider)).call,
+      ),
       ...downloads.overrides,
       ...playlists.overrides,
       // Artistes aimés : dépôt SharedPreferences réel derrière le contrat
@@ -258,7 +276,14 @@ Future<void> main() async {
   // réveil casque a déjà lancé la sienne — une seule reconstruction, une
   // seule `open()` (spec D10 : une lecture en cours n'est jamais touchée).
   // Non bloquante : le premier frame n'attend ni le disque ni le moteur.
-  CheckpointWriter(container: container, prefs: prefs).start();
+  // Toutes les minutes, la position de lecture et les réglages d'apparence
+  // sont réécrits : une coupure brutale ne perd qu'une minute au plus.
+  CheckpointWriter(
+    container: container,
+    prefs: prefs,
+    autosaveEvery: const Duration(minutes: 1),
+    onAutosave: () => container.read(lucidAppearanceProvider.notifier).flush(),
+  ).start();
   final checkpoint = PlaybackCheckpoint.load(prefs);
   if (checkpoint != null) {
     unawaited(
@@ -580,8 +605,7 @@ final _goRouterLocationProvider = Provider.family<String, GoRouter>((
 ) {
   // On écoute les changements de route via le stream du router
   final asyncLocation = ref.watch(_goRouterLocationStreamProvider(router));
-  return asyncLocation.value ??
-      _visibleLocation(router);
+  return asyncLocation.value ?? _visibleLocation(router);
 });
 
 /// Stream provider qui émet la localisation à chaque changement de route.
@@ -591,9 +615,7 @@ final _goRouterLocationStreamProvider = StreamProvider.family<String, GoRouter>(
     // GoRouterDelegate extends ChangeNotifier, on peut l'écouter directement
     void listener() {
       if (!controller.isClosed) {
-        controller.add(
-          _visibleLocation(router),
-        );
+        controller.add(_visibleLocation(router));
       }
     }
 

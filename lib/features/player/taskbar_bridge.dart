@@ -31,6 +31,9 @@ enum TaskbarCommandType {
 
   /// Morceau précédent.
   previous,
+
+  /// Ajouter le morceau en cours aux titres likés, ou l'en retirer.
+  toggleLike,
 }
 
 /// Commande du mini-lecteur, traduite depuis la barre des tâches.
@@ -55,6 +58,9 @@ abstract interface class TaskbarPort {
     required bool playing,
   });
 
+  /// Publie l'état du bouton J'aime ; `null` : aucun morceau, bouton grisé.
+  Future<void> setLiked(bool? liked);
+
   /// Retire le morceau du mini-lecteur (fin de lecture, retrait).
   Future<void> clearNowPlaying();
 
@@ -77,6 +83,7 @@ class TaskbarBridge {
   StreamSubscription<TaskbarCommand>? _subscription;
   String? _publishedTrackId;
   bool? _publishedPlaying;
+  bool? _publishedLiked;
 
   /// S'abonne aux actions du mini-lecteur (idempotent).
   void start() {
@@ -115,6 +122,13 @@ class TaskbarBridge {
       artist: song.artists.join(', '),
       playing: playing,
     );
+  }
+
+  /// Publie l'état du bouton J'aime, seulement quand il change.
+  Future<void> publishLiked(bool? liked) async {
+    if (liked == _publishedLiked) return;
+    _publishedLiked = liked;
+    await port.setLiked(liked);
   }
 
   /// Coupe l'abonnement aux actions du mini-lecteur.

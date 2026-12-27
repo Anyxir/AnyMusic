@@ -1,6 +1,7 @@
 /// Adaptateur `media_kit` du contrat domaine [PlaybackEngine].
 ///
-/// C'est le **seul** fichier de l'application qui importe `media_kit` :
+/// C'est le **seul** fichier de l'application qui importe `media_kit`, avec
+/// la boucle vidéo muette (`canvas_video.dart`) :
 /// le domaine et les features ne connaissent que le contrat (garde
 /// `test/architecture/domain_is_pure_test.dart`), et les tests surchargent ce
 /// contrat par un faux — media_kit n'est jamais instancié en test.

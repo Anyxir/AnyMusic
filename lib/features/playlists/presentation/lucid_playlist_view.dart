@@ -115,7 +115,6 @@ class _LucidPlaylistViewState extends ConsumerState<LucidPlaylistView> {
                   if (songs.isNotEmpty) ...[
                     LucidPlayButton(
                       key: const Key('playlist-play'),
-                      size: 56,
                       playing: current && playing,
                       label: current && playing
                           ? 'Mettre en pause'

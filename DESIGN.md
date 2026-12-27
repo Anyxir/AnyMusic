@@ -230,13 +230,33 @@ for body. Durations and counts use tabular figures. Lyrics use Outfit 800.
   and gold glow on hover, scale 1.02. "Titres aimés" is the gold featured card.
 - **Mini-player**: one liquid glass bar with 26 px continuous corners; play is
   the gold-filled control.
-- **Lyrics screen** (« Paroles » in the player): full screen over the
-  blurred, slowly rotating album cover veiled with ink. The sung line fills
-  word by word in ivory, each word lifts slightly with a gold halo while it is
-  sung; other lines are dimmed and blurred by distance (sharp on hover or
+- **Lyrics screen** (« Paroles » in the player): full screen over a
+  flowing mesh gradient of the cover's own colours, darkened (luminance capped
+  so ivory text reads), with folds of light and a fine grain; colours melt into
+  the next song's. It runs at the
+  display's own rate (240 Hz included), all glyphs batched in a few draw calls.
+  Each letter jumps, tilts and flashes as it is sung, shedding dust. Flash, dust
+  and glow take the cover's main colour, brightened (near white for a grey
+  cover, gold when it cannot be read). Its word grows and pushes the rest of the
+  row, never past the text's edges; the glow is never cut by its frame. A held
+  word waves; lines
+  follow one another on springs. Other lines are dimmed and blurred by distance
+  (sharp on hover or
   manual scroll); tapping a line seeks there; long silences show three
-  filling dots. Word timing is estimated from LRCLIB line timestamps (stated
-  under the lyrics). Lyrics of downloaded songs are stored with them.
+  dots that gather, then burst. Word timing is estimated from line timestamps; the
+  screen does not name the lyrics source. When the song has a motion artwork
+  (a short, silent, looping portrait video), it replaces the cover: full height
+  on the right, faded into the backdrop, title and controls over it (behind the
+  lyrics on phones); a button hides it. Lyrics and motion
+  artwork of downloaded songs are stored with them.
+- **« À l'écoute » panel**: the same loop edge to edge at the top, faded into
+  the panel, else the framed cover; then lyrics and the queue.
+- **Song download**: one icon per row, always visible before the duration: arrow,
+  clock (queued), gold ring (running, click cancels), gold check (offline), red
+  retry. Removing goes through the ⋮ menu or the Downloads page.
+- **Messages**: dark blurred glass at the top centre, 40 px cover or tinted
+  medallion with the state, one strong line, one detail, one gold action. Never a
+  SnackBar.
 - **States**: empty and error share one layout — a tinted medallion, an h3 title,
   one sentence, one real action (gold pill for empty, outlined pill for retry).
 

@@ -28,7 +28,10 @@
 library;
 
 import 'package:anymusic/core/toast/am_toast.dart';
+import 'package:anymusic/domain/repositories/download_repository.dart';
 import 'package:anymusic/features/downloads/downloads_controller.dart';
+import 'package:anymusic/features/downloads/presentation/download_messages.dart';
+import 'package:anymusic/shared/widgets/song_cover.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -68,6 +71,10 @@ class _DownloadToastListenerState extends ConsumerState<DownloadToastListener> {
   @override
   void initState() {
     super.initState();
+    // Dès le lancement, chaque liste sait quels titres sont déjà hors ligne.
+    Future<void>.microtask(() {
+      if (mounted) ref.read(downloadsControllerProvider.notifier).load();
+    });
     // `listenManual` (StatefulWidget) : chaque publication du contrôleur est
     // comparée à la précédente. La première valeur sert d'instantané de
     // référence — rien n'est toasté (les téléchargements préexistants sur le
@@ -103,14 +110,24 @@ class _DownloadToastListenerState extends ConsumerState<DownloadToastListener> {
       if (previous != SongDownloadStatus.downloading) continue;
       switch (current) {
         case SongDownloadStatus.downloaded when next.queue == null:
-          // Succès direct, hors file : honnêtement annoncé sans titre
-          // inventé (le contrôleur ne porte pas le titre ; l'écran le fait).
-          _showToast(_singleCompletedMessage, AmToastVariant.success);
+          // Succès direct, hors file : titre et pochette relus du dépôt.
+          _showToast(
+            _singleCompletedMessage,
+            AmToastVariant.success,
+            track: next.tracks.where((t) => t.id == id).firstOrNull,
+          );
         case SongDownloadStatus.downloaded:
           completedThisSweep += 1;
         case SongDownloadStatus.failed:
           failedThisSweep += 1;
-          _showToast(_failedMessage, AmToastVariant.error);
+          _showToast(
+            _failedMessage,
+            AmToastVariant.error,
+            description: switch (next.errorOf(id)) {
+              final failure? => downloadErrorMessage(failure),
+              null => null,
+            },
+          );
         default:
         // → downloading (progression), → idle (annulation ou retrait),
         // → queued (mise en file) : JAMAIS de toast.
@@ -161,11 +178,29 @@ class _DownloadToastListenerState extends ConsumerState<DownloadToastListener> {
   /// (`_onToast` remplace au même id) — un échec ne s'empile jamais sur un
   /// succès. La durée de vie (3 s, E-20) et le retrait sont maîtrisés par
   /// le portail ; le listener n'a plus de minuteur ni de handle de rejet.
-  void _showToast(String message, AmToastVariant variant) {
+  void _showToast(
+    String message,
+    AmToastVariant variant, {
+    DownloadedTrack? track,
+    String? description,
+  }) {
     ref
         .read(amToastBusProvider)
         .emit(
-          AmToastEvent(id: _toastId, message: message, variant: variant),
+          AmToastEvent(
+            id: _toastId,
+            message: message,
+            variant: variant,
+            description: track == null
+                ? description
+                : [
+                    track.title,
+                    if (track.artists.isNotEmpty) track.artists.join(', '),
+                  ].join(' · '),
+            leading: track == null
+                ? null
+                : SongCover(url: track.coverUrl, size: kAmToastArtwork),
+          ),
         );
   }
 

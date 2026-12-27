@@ -33,7 +33,7 @@ void main() {
     expect(config.pairedDeviceIp, '192.168.1.42');
     expect(config.pairedDeviceId, 'dev-b');
     expect(config.trustedDevices, contains('dev-b'));
-    expect(config.remoteBaseUrl, 'http://192.168.1.42:8899');
+    expect(config.remoteBaseUrl, 'http://192.168.1.42:28899');
 
     final reloaded = await SyncConfig.load();
     expect(reloaded.pairedDeviceIp, '192.168.1.42');

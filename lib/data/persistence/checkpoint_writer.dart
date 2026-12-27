@@ -3,6 +3,10 @@
 /// changement de morceau, de file, de mode, pause/lecture, **et seek** —
 /// jamais à chaque tick de position.
 ///
+/// S'y ajoute une **sauvegarde périodique** ([CheckpointWriter.autosaveEvery],
+/// une minute dans l'app) : la position avance sans transition, et une
+/// coupure brutale perdrait sinon tout le temps écouté depuis la dernière.
+///
 /// Le writer ne détecte pas les commandes : il observe l'état publié par
 /// [PlayerNotifier] et écrit quand ce qui compte pour un replay change.
 /// Trois décisions, indépendantes et pures (aucune ne court-circuite
@@ -39,6 +43,7 @@ import 'package:anymusic/data/persistence/playback_checkpoint.dart';
 import 'package:anymusic/domain/models/player_state.dart';
 import 'package:anymusic/domain/models/song.dart';
 import 'package:anymusic/features/player/player_controller.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -53,13 +58,29 @@ class CheckpointWriter {
   /// Un writer branché sur le contrôleur lu dans [container], qui persiste
   /// via [prefs]. Monté à la composition (isole d'app comme isole
   /// d'arrière-plan — l'abonnement vit le temps de l'isole).
-  CheckpointWriter({required this.container, required this.prefs});
+  CheckpointWriter({
+    required this.container,
+    required this.prefs,
+    this.autosaveEvery,
+    this.onAutosave,
+  });
 
   /// Container dont le contrôleur lecteur est observé.
   final ProviderContainer container;
 
   /// Préférences de destination (injectées : testable avec un store compteur).
   final SharedPreferences prefs;
+
+  /// Période de la sauvegarde automatique ; `null` : aucune.
+  final Duration? autosaveEvery;
+
+  /// Réglages à écrire en même temps que la lecture, à chaque période.
+  final Future<void> Function()? onAutosave;
+
+  Timer? _autosave;
+
+  /// Dernier état écrit : une période sans changement n'écrit rien.
+  PlayerState? _saved;
 
   /// Dernier état observé — base de toutes les décisions de transition.
   PlayerState? _previous;
@@ -78,10 +99,35 @@ class CheckpointWriter {
     _subscription = container.listen(playerControllerProvider, (prev, next) {
       _onState(next);
     });
+    final every = autosaveEvery;
+    if (every != null) _autosave = Timer.periodic(every, (_) => autosave());
+  }
+
+  /// Écrit maintenant ce qui a changé depuis la dernière écriture.
+  Future<void> autosave() {
+    final state = _previous;
+    if (state != null &&
+        state != _saved &&
+        state.queue.isNotEmpty &&
+        state.currentIndex != null) {
+      _enqueue(() => _save(state));
+    }
+    final settings = onAutosave;
+    if (settings != null) _enqueue(settings);
+    return _writes;
+  }
+
+  /// Un échec d'écriture ne bloque jamais les suivantes.
+  void _enqueue(Future<void> Function() write) {
+    _writes = _writes.then((_) => write()).catchError((Object error) {
+      debugPrint('[anymusic][sauvegarde] écriture échouée : $error');
+    });
   }
 
   /// Arrête l'observation, puis laisse les écritures en vol se terminer.
   Future<void> dispose() async {
+    _autosave?.cancel();
+    _autosave = null;
     final subscription = _subscription;
     _subscription = null;
     // `ProviderSubscription.close()` est synchrone (retour `void`) en
@@ -111,7 +157,7 @@ class CheckpointWriter {
         !_isPauseTransition(previous, state)) {
       return;
     }
-    _writes = _writes.then((_) => _save(state));
+    _enqueue(() => _save(state));
   }
 
   /// Persiste l'instantané de [state] (une seule valeur JSON, spec D4).
@@ -123,8 +169,11 @@ class CheckpointWriter {
       repeatMode: state.repeatMode,
       shuffle: state.shuffle,
       updatedAt: DateTime.now().millisecondsSinceEpoch,
+      smartShuffle: state.smartShuffle,
+      suggestedIds: state.suggestedIds,
     );
     await checkpoint.save(prefs);
+    _saved = state;
   }
 
   /// Un saut de position entre [from] et [to] vaut seek : au-delà du seuil,
@@ -144,7 +193,8 @@ class CheckpointWriter {
         !_sameQueue(previous.queue, state.queue) ||
         previous.currentIndex != state.currentIndex ||
         previous.repeatMode != state.repeatMode ||
-        previous.shuffle != state.shuffle;
+        previous.shuffle != state.shuffle ||
+        previous.smartShuffle != state.smartShuffle;
   }
 
   /// Transition pause ↔ lecture : le moment d'écriture spec D4 où plus
