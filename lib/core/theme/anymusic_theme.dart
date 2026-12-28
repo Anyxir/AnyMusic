@@ -101,13 +101,14 @@ ThemeData buildAnymusicTheme(AnymusicAppearance appearance) {
 
     // Transitions de page homogènes (fondu + léger glissement) sur toutes
     // les plateformes, au lieu du zoom Android / glissement iOS mélangés.
-    pageTransitionsTheme: const PageTransitionsTheme(
+    // Fond transparent : les pages le sont aussi, le fond par défaut
+    // (`surface`) cacherait celui de l'app par un aplat noir.
+    pageTransitionsTheme: PageTransitionsTheme(
       builders: {
-        TargetPlatform.android: FadeForwardsPageTransitionsBuilder(),
-        TargetPlatform.windows: FadeForwardsPageTransitionsBuilder(),
-        TargetPlatform.linux: FadeForwardsPageTransitionsBuilder(),
-        TargetPlatform.macOS: FadeForwardsPageTransitionsBuilder(),
-        TargetPlatform.iOS: FadeForwardsPageTransitionsBuilder(),
+        for (final platform in TargetPlatform.values)
+          platform: const FadeForwardsPageTransitionsBuilder(
+            backgroundColor: Colors.transparent,
+          ),
       },
     ),
 

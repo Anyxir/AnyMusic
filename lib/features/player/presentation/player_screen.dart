@@ -42,10 +42,8 @@ import 'package:anymusic/features/playlists/playlists_controller.dart';
 import 'package:anymusic/shared/formats/clock_format.dart';
 import 'package:anymusic/shared/icons/app_icon.dart';
 import 'package:anymusic/shared/icons/control_icons.dart';
-import 'package:anymusic/app/am_background_source.dart';
 import 'package:anymusic/app/window/window_fullscreen.dart';
 
-import 'package:anymusic/shared/widgets/am_page_background.dart';
 import 'package:anymusic/shared/widgets/icon_control_button.dart';
 import 'package:anymusic/shared/widgets/am_press_scale.dart';
 import 'package:anymusic/shared/widgets/song_cover.dart';
@@ -83,18 +81,8 @@ class PlayerScreen extends ConsumerWidget {
       key: const Key('player-screen'),
       type: MaterialType.transparency,
       child: GlassScaffold(
-        background: AmPageBackground(
-          ambientUrl: ref.watch(
-            playerControllerProvider.select((s) => s.song?.coverUrl),
-          ),
-          coverUrl: ref.watch(
-            amRouteCoverUrlProvider(
-              GoRouter.maybeOf(context)?.routerDelegate.currentConfiguration.uri
-                      .toString() ??
-                  '',
-            ),
-          ),
-        ),
+        // Transparent : le fond commun, à la racine, reste visible.
+        background: const SizedBox.expand(),
         // En-tête de verre réduit au seul retour — le titre est dans le
         // corps, plus grand et centré (le titre de barre disparaît).
         appBar: GlassAppBar(

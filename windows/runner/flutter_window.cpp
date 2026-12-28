@@ -325,13 +325,24 @@ bool FlutterWindow::OnCreate() {
           const auto* value = std::get_if<bool>(call.arguments());
           SetFullscreen(value != nullptr && *value);
           result->Success();
+        } else if (call.method_name() == "getPlacement") {
+          result->Success(GetPlacement());
+        } else if (call.method_name() == "setPlacement") {
+          const auto* saved =
+              std::get_if<flutter::EncodableList>(call.arguments());
+          if (saved) SetPlacement(*saved);
+          result->Success();
         } else {
           result->NotImplemented();
         }
       });
 
   flutter_controller_->engine()->SetNextFrameCallback([&]() {
-    this->Show();
+    if (show_maximized_) {
+      ::ShowWindow(GetHandle(), SW_SHOWMAXIMIZED);
+    } else {
+      this->Show();
+    }
     // Mini-lecteur toujours présent (retour 2026-10-26) : les boutons
     // ThumbBar sont posés dès le premier frame, AVANT tout morceau — le
     // mini-lecteur n'attend plus une lecture pour exister. Appelé ici et
@@ -567,6 +578,56 @@ void FlutterWindow::SetFullscreen(bool fullscreen) {
                    SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOOWNERZORDER |
                        SWP_FRAMECHANGED);
   }
+}
+
+flutter::EncodableValue FlutterWindow::GetPlacement() {
+  HWND hwnd = GetHandle();
+  WINDOWPLACEMENT placement = {sizeof(WINDOWPLACEMENT)};
+  if (fullscreen_) {
+    placement = placement_before_fullscreen_;
+  } else if (!::GetWindowPlacement(hwnd, &placement)) {
+    return flutter::EncodableValue();
+  }
+  const bool maximized =
+      placement.showCmd == SW_SHOWMAXIMIZED ||
+      (placement.showCmd == SW_SHOWMINIMIZED &&
+       (placement.flags & WPF_RESTORETOMAXIMIZED) != 0);
+  RECT rect = placement.rcNormalPosition;
+  if (!fullscreen_ && placement.showCmd == SW_SHOWNORMAL) {
+    // Ancrée sur un côté de l'écran, la fenêtre n'a plus sa taille normale.
+    ::GetWindowRect(hwnd, &rect);
+  }
+  return flutter::EncodableValue(flutter::EncodableList{
+      flutter::EncodableValue(maximized),
+      flutter::EncodableValue(static_cast<int32_t>(rect.left)),
+      flutter::EncodableValue(static_cast<int32_t>(rect.top)),
+      flutter::EncodableValue(static_cast<int32_t>(rect.right)),
+      flutter::EncodableValue(static_cast<int32_t>(rect.bottom))});
+}
+
+void FlutterWindow::SetPlacement(const flutter::EncodableList& saved) {
+  if (saved.size() != 5) return;
+  const auto* maximized = std::get_if<bool>(&saved[0]);
+  LONG edges[4];
+  for (int i = 0; i < 4; ++i) {
+    const auto* edge = std::get_if<int32_t>(&saved[i + 1]);
+    if (!edge) return;
+    edges[i] = *edge;
+  }
+  const RECT rect = {edges[0], edges[1], edges[2], edges[3]};
+  // Écran débranché depuis : la fenêtre serait hors de vue.
+  if (!maximized || ::IsRectEmpty(&rect) ||
+      !::MonitorFromRect(&rect, MONITOR_DEFAULTTONULL)) {
+    return;
+  }
+  // Deux fois : passer sur un écran d'une autre échelle redimensionne la
+  // fenêtre, le second appel rend la taille voulue.
+  for (int i = 0; i < 2; ++i) {
+    ::SetWindowPos(GetHandle(), nullptr, rect.left, rect.top,
+                   rect.right - rect.left, rect.bottom - rect.top,
+                   SWP_NOZORDER | SWP_NOACTIVATE);
+  }
+  show_maximized_ = *maximized;
 }
 
 // Sous-classe minimale de la fenetre enfant Flutter : intercepte UNIQUEMENT

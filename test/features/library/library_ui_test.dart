@@ -18,7 +18,6 @@ import 'package:anymusic/data/local/drift_playlist_repository.dart';
 import 'package:anymusic/domain/models/song.dart';
 import 'package:anymusic/domain/repositories/download_repository.dart';
 import 'package:anymusic/features/downloads/downloads_controller.dart';
-import 'package:anymusic/features/downloads/presentation/download_button.dart';
 import 'package:anymusic/features/library/library_controller.dart';
 import 'package:anymusic/features/library/presentation/library_screen.dart';
 import 'package:anymusic/features/playlists/playlists_controller.dart';
@@ -179,7 +178,7 @@ void main() {
     expect(t.takeException(), isNull);
   });
 
-  uiTest('tuiles : pochette, métadonnées, bouton de téléchargement, clés par '
+  uiTest('tuiles : pochette, métadonnées, action, clés par '
       'section', (t) async {
     final downloads = FakeDownloadRepository()..tracks = const [kDownloaded];
     await t.pumpWidget(_harness(const LibraryScreen(), downloads: downloads));
@@ -203,14 +202,14 @@ void main() {
       'Skyfall',
     );
     // Tuile téléchargée : conversion portée (titre, pochette, artistes,
-    // album, année) + bouton de téléchargement du kit.
+    // album, année) + suppression du fichier.
     expect(find.byKey(const Key('library-downloaded-item')), findsOneWidget);
     expect(find.text('Rolling in the Deep'), findsOneWidget);
     expect(find.textContaining('Adele'), findsWidgets);
     final button = find
         .descendant(
           of: find.byKey(const Key('library-downloaded-item')),
-          matching: find.byType(DownloadButton),
+          matching: find.byKey(const Key('library-downloaded-remove')),
         )
         .first;
     expect(button, findsOneWidget);
@@ -287,7 +286,7 @@ void main() {
       await container.read(libraryControllerProvider.notifier).load();
       await _flush(t);
 
-      await t.tap(find.byKey(const Key('library-liked-remove')).first);
+      await t.tap(find.byTooltip('Retirer des favoris').first);
       await _flush(t);
       expect(
         container.read(libraryControllerProvider).liked,
@@ -328,7 +327,9 @@ void main() {
       ).read(libraryControllerProvider.notifier).load();
       await _flush(t);
 
-      await t.tap(find.byKey(const Key('library-add-to-playlist')).first);
+      await t.tap(find.byKey(const Key('song-tile-menu')).first);
+      await t.pumpAndSettle();
+      await t.tap(find.text('Ajouter à la playlist'));
       await t.pumpAndSettle();
       expect(find.byKey(const Key('add-to-playlist-sheet')), findsOneWidget);
 
@@ -443,7 +444,7 @@ void main() {
     expect(t.takeException(), isNull);
   });
 
-  uiTest('cibles d action ≥ 44 px sous Windows (retrait et ajout)', (t) async {
+  uiTest('cibles d action ≥ 44 px sous Windows (retrait et menu)', (t) async {
     debugDefaultTargetPlatformOverride = TargetPlatform.windows;
     try {
       final downloads = FakeDownloadRepository()..tracks = const [kDownloaded];
@@ -455,15 +456,15 @@ void main() {
       ).read(libraryControllerProvider.notifier).load();
       await _flush(t);
 
-      for (final key in const [
-        'library-liked-remove',
-        'library-add-to-playlist',
-        'library-downloaded-remove',
+      for (final target in [
+        find.byTooltip('Retirer des favoris'),
+        find.byKey(const Key('song-tile-menu')),
+        find.byKey(const Key('library-downloaded-remove')),
       ]) {
         expect(
-          t.getSize(find.byKey(Key(key)).first).shortestSide,
+          t.getSize(target.first).shortestSide,
           greaterThanOrEqualTo(44),
-          reason: 'cible ≥ 44 px pour $key sous Windows',
+          reason: 'cible ≥ 44 px pour $target sous Windows',
         );
       }
       expect(t.takeException(), isNull);

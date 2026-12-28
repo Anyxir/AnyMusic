@@ -6,9 +6,12 @@
 /// disque par le dépôt downloads) :
 ///
 /// - **Titres aimés** — lecture en file de la section, ajout à une playlist
-///   (feuille en verre existante), retrait par le dépôt playlists (cœur) ;
-/// - **Téléchargés** — même tuile [SongTile] avec le bouton de téléchargement
-///   du kit, suppression par le dépôt downloads (fichier + index).
+///   (menu de la rangée), retrait par le dépôt playlists (cœur) ;
+/// - **Téléchargés** — même affichage, suppression par le dépôt downloads
+///   (fichier + index).
+///
+/// Les titres s'affichent comme partout ailleurs : tableau [LucidSongTable]
+/// (ou cartes [LucidMediaCard]) en bureau, [SongTile] sur téléphone.
 ///
 /// États honnêtes : chargement tant qu'une source n'a pas publié, état vide
 /// explicite (logo + texte, aucune action fantôme), échec sans contenu en
@@ -28,26 +31,31 @@
 library;
 
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:anymusic/shared/widgets/am_motion.dart';
 import 'package:anymusic/app/shell/desktop/am_desktop_mode.dart';
 import 'package:anymusic/core/theme/am_tokens.dart';
+import 'package:anymusic/core/theme/design_tokens.dart';
+import 'package:anymusic/domain/models/player_state.dart';
 import 'package:anymusic/domain/models/song.dart';
 import 'package:anymusic/features/downloads/downloads_controller.dart';
+import 'package:anymusic/features/downloads/presentation/song_download_action.dart';
 import 'package:anymusic/features/library/library_controller.dart';
 import 'package:anymusic/features/library/presentation/library_messages.dart';
-import 'package:anymusic/features/playlists/playlists_controller.dart';
-import 'package:anymusic/features/playlists/presentation/add_to_playlist_sheet.dart';
 import 'package:anymusic/features/player/player_controller.dart';
+import 'package:anymusic/features/player/presentation/song_like_button.dart';
 import 'package:anymusic/shared/icons/app_icon.dart';
 import 'package:anymusic/shared/widgets/app_logo.dart';
 import 'package:anymusic/shared/widgets/failure_banner.dart';
-import 'package:anymusic/shared/widgets/am_press_scale.dart';
+import 'package:anymusic/shared/widgets/lucid_cards.dart';
+import 'package:anymusic/shared/widgets/lucid_scope.dart';
+import 'package:anymusic/shared/widgets/lucid_song_table.dart';
+import 'package:anymusic/shared/widgets/song_cover.dart';
 import 'package:anymusic/shared/widgets/song_row_menu.dart';
 import 'package:anymusic/shared/widgets/song_tile.dart';
 import 'package:anymusic/shared/widgets/state_view.dart';
 import 'package:anymusic/widgets/am_search_field.dart';
-import 'package:anymusic/shared/widgets/cover_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_mingcute/flutter_mingcute.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -333,62 +341,96 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     );
   }
 
-  /// Tuiles d'une section : chaque ligne est la tuile commune [SongTile]
-  /// (pochette, métadonnées, bouton de téléchargement) — la lecture de la
-  /// section part de l'index touché, les actions portent leur libellé
-  /// « action + morceau » en Semantics.
-  ///
-  /// En mode **grille** (bureau), la section est rendue en cartes
-  /// compactes : même donnée, même lecture, disposition différente.
+  /// Titres d'une section ; la lecture part de l'index touché.
   List<Widget> _items(
     BuildContext context, {
     required List<Song> songs,
     required Key itemKey,
     required bool likedSection,
   }) {
-    if (_viewMode == LibraryViewMode.grid) {
+    final section = likedSection ? 'liked' : 'all';
+    if (!LucidShellScope.isActive(context)) {
       return [
         SliverPadding(
-          padding: EdgeInsets.symmetric(horizontal: context.amTokens.spaceMd),
-          sliver: SliverGrid.builder(
-            gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-              maxCrossAxisExtent: 180,
-              mainAxisSpacing: 12,
-              crossAxisSpacing: 12,
-              childAspectRatio: 0.82,
-            ),
+          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
+          sliver: SliverList.builder(
             itemCount: songs.length,
-            itemBuilder: (context, index) => AmEntrance(
-              index: index,
-              id: 'library-grid-${songs[index].id}',
-              child: _LibraryGridCard(
-                song: songs[index],
-                onPlay: () => _playSection(songs, index),
-              ),
-            ),
+            itemBuilder: (context, index) {
+              final song = songs[index];
+              return AmEntrance(
+                index: index,
+                id: 'library-$section-${song.id}',
+                child: SongTile(
+                  key: itemKey,
+                  song: song,
+                  onPlay: () => _playSection(songs, index),
+                  onOpenMenu: (anchor) =>
+                      openSongRowMenu(context, song: song, anchor: anchor),
+                  trailing: likedSection
+                      ? Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            SongDownloadAction(song: song),
+                            SongLikeButton(song: song),
+                          ],
+                        )
+                      : _RemoveDownload(song: song),
+                ),
+              );
+            },
           ),
         ),
       ];
     }
 
-    final tokens = context.amTokens;
+    if (_viewMode == LibraryViewMode.grid) {
+      return [
+        SliverPadding(
+          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
+          sliver: SliverLayoutBuilder(
+            builder: (context, constraints) {
+              const gap = AppSpacing.md;
+              final width = constraints.crossAxisExtent;
+              final columns = math.max(2, (width + gap) ~/ (180 + gap));
+              return SliverGrid.builder(
+                gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                  crossAxisCount: columns,
+                  mainAxisExtent:
+                      (width - (columns - 1) * gap) / columns +
+                      LucidMediaCard.textHeight,
+                  crossAxisSpacing: gap,
+                  mainAxisSpacing: gap,
+                ),
+                itemCount: songs.length,
+                itemBuilder: (context, index) => AmEntrance(
+                  index: index,
+                  id: 'library-grid-$section-${songs[index].id}',
+                  child: _SongCard(
+                    song: songs[index],
+                    onPlay: () => _playSection(songs, index),
+                  ),
+                ),
+              );
+            },
+          ),
+        ),
+      ];
+    }
+
     return [
-      SliverPadding(
-        padding: EdgeInsets.symmetric(horizontal: tokens.spaceMd),
-        sliver: SliverList.separated(
+      LucidSongTable(
+        sliver: SliverFixedExtentList.builder(
+          itemExtent: LucidSongRow.height,
           itemCount: songs.length,
-          separatorBuilder: (_, _) => SizedBox(height: tokens.spaceXs),
           itemBuilder: (context, index) {
             final song = songs[index];
-            return AmEntrance(
+            return LucidSongRow(
+              key: ValueKey(song.id),
+              song: song,
               index: index,
-              id: 'library-${likedSection ? 'liked' : 'all'}-${song.id}',
-              child: _LibraryTile(
-                song: song,
-                itemKey: itemKey,
-                likedSection: likedSection,
-                onPlay: () => _playSection(songs, index),
-              ),
+              entranceId: 'library-$section-${song.id}',
+              onPlay: () => _playSection(songs, index),
+              action: likedSection ? null : _RemoveDownload(song: song),
             );
           },
         ),
@@ -522,215 +564,64 @@ class _AmViewToggle extends StatelessWidget {
   }
 }
 
-/// Carte compacte d'un morceau en mode grille : pochette carrée, titre,
-/// artiste. La carte est une cible nommée (« Lire … »).
-class _LibraryGridCard extends StatelessWidget {
-  const _LibraryGridCard({required this.song, required this.onPlay});
+/// Carte d'un morceau en grille : clic pour lire ou mettre en pause, clic
+/// droit pour le menu.
+class _SongCard extends ConsumerWidget {
+  const _SongCard({required this.song, required this.onPlay});
 
   final Song song;
   final VoidCallback onPlay;
 
   @override
-  Widget build(BuildContext context) {
-    final tokens = context.amTokens;
-    final subtitle = song.artists.isEmpty
-        ? 'Artiste inconnu'
-        : song.artists.join(', ');
-
-    return Semantics(
-      button: true,
-      label: 'Lire ${song.title} par $subtitle',
-      child: GestureDetector(
-        onTap: onPlay,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Expanded(
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(tokens.radiusMd),
-                child: SizedBox.expand(
-                  child: song.coverUrl == null || song.coverUrl!.isEmpty
-                      ? ColoredBox(color: tokens.bgElevated)
-                      : Image(
-                          image: coverImage(song.coverUrl!),
-                          fit: BoxFit.cover,
-                          errorBuilder: (context, error, stackTrace) =>
-                              ColoredBox(color: tokens.bgElevated),
-                        ),
-                ),
-              ),
-            ),
-            const SizedBox(height: 6),
-            Text(
-              song.title,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize: tokens.textSizeSm,
-                color: tokens.textPrimary,
-                fontFamily: tokens.fontDefault,
-              ),
-            ),
-            Text(
-              subtitle,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize: tokens.textSizeXs,
-                color: tokens.textSecondary,
-                fontFamily: tokens.fontDefault,
-              ),
-            ),
-          ],
-        ),
+  Widget build(BuildContext context, WidgetRef ref) {
+    final (current, playing) = ref.watch(
+      playerControllerProvider.select(
+        (s) => (s.song?.id == song.id, s.status == PlayerStatus.playing),
+      ),
+    );
+    void play() => current
+        ? ref.read(playerControllerProvider.notifier).togglePlayPause()
+        : onPlay();
+    return GestureDetector(
+      onSecondaryTapUp: (details) => openSongRowMenu(
+        context,
+        song: song,
+        anchor: details.globalPosition & Size.zero,
+      ),
+      child: LucidMediaCard(
+        artwork: (side) => SongCover(url: song.coverUrl, size: side),
+        title: song.title,
+        subtitle: song.artists.isEmpty
+            ? 'Artiste inconnu'
+            : song.artists.join(', '),
+        current: current,
+        playing: playing,
+        onTap: play,
+        onPlay: play,
       ),
     );
   }
 }
 
-/// Carte d'un morceau de la Bibliothèque : la tuile commune [SongTile] dans
-/// une carte de surface verre, actions dans la zone trailing — cibles ≥ 44 px
-/// sous Windows (densité compacte), Semantics « action + morceau ».
-///
-/// La carte seule portant la clé d'item (les lignes d'une même section
-/// partagent la clé constante, la section progresse par index) : l'enveloppe
-/// [Padding] non clé-unique garde chaque carte sans jumeau sous son parent
-/// direct (jamais de « duplicate keys » dans les slivers).
-class _LibraryTile extends ConsumerWidget {
-  const _LibraryTile({
-    required this.song,
-    required this.itemKey,
-    required this.likedSection,
-    required this.onPlay,
-  });
+/// Supprime le fichier téléchargé d'un morceau.
+class _RemoveDownload extends ConsumerWidget {
+  const _RemoveDownload({required this.song});
 
   final Song song;
 
-  /// Clé d'item de la section (`library-liked-item` / `library-downloaded-item`).
-  final Key itemKey;
-
-  /// Vrai pour la section aimés : cœur du dépôt playlists + ajout à une
-  /// playlist ; faux pour les téléchargés : suppression du disque.
-  final bool likedSection;
-
-  /// Lecture initiée depuis cette ligne (file de section, départ ici).
-  final VoidCallback onPlay;
-
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final tokens = context.amTokens;
-    // Plancher cible de toutes les actions de ligne, densité Windows
-    // complète (même pattern que les autres cibles desktop de l'app).
-    final actionButtonStyle = IconButton.styleFrom(
-      minimumSize: const Size(44, 44),
-      visualDensity: VisualDensity.standard,
-    );
-    final addLabel = 'Ajouter ${song.title} à une playlist';
-    final removeLabel = likedSection
-        ? 'Retirer ${song.title} des titres aimés'
-        : 'Supprimer le téléchargement de ${song.title}';
-
-    // Composition éprouvée du détail playlist : la tuile reste elle-même
-    // (pochette, métadonnées, durée, bouton de téléchargement dans sa propre
-    // rangée — jamais d'action dans la ligne, source de débordement à 360 px
-    // sous dense), les actions vivent sur une rangée propre, alignées à
-    // droite. Jamais de couleur seule : chaque action est une icône allant
-    // avec un label Semantics et un tooltip lisibles.
-    return Padding(
-      padding: EdgeInsets.zero,
-      child: Card(
-        key: itemKey,
-        color: tokens.bgGlass,
-        margin: EdgeInsets.zero,
-        clipBehavior: Clip.antiAlias,
-        child: Padding(
-          padding: EdgeInsets.all(tokens.spaceXs),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              SongTile(
-                song: song,
-                onPlay: onPlay,
-                showDownload: true,
-                // E-24 : clic droit + bouton ⋮, 4 actions reelles.
-                onOpenMenu: (anchor) => openSongRowMenu(
-                  context,
-                  song: song,
-                  anchor: anchor,
-                ),
-              ),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.end,
-                children: [
-                  if (likedSection)
-                    Semantics(
-                      button: true,
-                      label: addLabel,
-                      child: AmPressScale(
-                        child: IconButton(
-                          key: const Key('library-add-to-playlist'),
-                          tooltip: 'Ajouter à une playlist',
-                          style: actionButtonStyle,
-                          onPressed: () => unawaited(
-                            showAddToPlaylistSheet(context, song: song),
-                          ),
-                          icon: const AppIcon(MingCuteIcons.addCircleLine),
-                        ),
-                      ),
-                    ),
-                  Semantics(
-                    button: true,
-                    label: removeLabel,
-                    child: AmPressScale(
-                      child: IconButton(
-                        key: Key(
-                          likedSection
-                              ? 'library-liked-remove'
-                              : 'library-downloaded-remove',
-                        ),
-                        tooltip: likedSection
-                            ? 'Retirer des titres aimés'
-                            : 'Supprimer le téléchargement',
-                        style: actionButtonStyle,
-                        onPressed: () => likedSection
-                            ? _removeLiked(ref, song)
-                            : unawaited(
-                                ref
-                                    .read(downloadsControllerProvider.notifier)
-                                    .removeDownload(song.id),
-                              ),
-                        icon: likedSection
-                            ? AppIcon(
-                                MingCuteIcons.heartFill,
-                                color: tokens.accentPrimary,
-                              )
-                            : const AppIcon(MingCuteIcons.deleteLine),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  /// Retrait du favori via le dépôt playlists (contrôleur existant) — le
-  /// même chemin que l'écran Playlists, jamais une écriture parallèle.
-  void _removeLiked(WidgetRef ref, Song song) {
-    final playlists = ref.read(playlistsControllerProvider);
-    for (final playlist in playlists.playlists) {
-      if (playlist.isLikedSongs) {
-        ref
-            .read(playlistsControllerProvider.notifier)
-            .removeSong(playlist.id, song.id);
-        return;
-      }
-    }
-  }
+  Widget build(BuildContext context, WidgetRef ref) => IconButton(
+    key: const Key('library-downloaded-remove'),
+    tooltip: 'Supprimer le téléchargement de ${song.title}',
+    onPressed: () => unawaited(
+      ref.read(downloadsControllerProvider.notifier).removeDownload(song.id),
+    ),
+    icon: const AppIcon(
+      MingCuteIcons.deleteLine,
+      fontSize: 20,
+      color: AppPalette.textSecondary,
+    ),
+  );
 }
 
 /// Section vide : une phrase honnête, rien d'inventé ni d'action fantôme.

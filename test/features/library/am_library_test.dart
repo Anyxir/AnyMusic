@@ -5,8 +5,15 @@
 // disposition existante, inchangée.
 import 'dart:ui' show Tristate;
 
+import 'package:anymusic/domain/models/song.dart';
 import 'package:anymusic/features/library/presentation/library_screen.dart';
+import 'package:anymusic/features/player/player_controller.dart';
+import 'package:anymusic/features/playlists/playlists_controller.dart';
+import 'package:anymusic/shared/widgets/lucid_cards.dart';
+import 'package:anymusic/shared/widgets/lucid_song_table.dart';
+import 'package:anymusic/shared/widgets/song_tile.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -73,4 +80,44 @@ void main() {
     expect(semantics.flagsCollection.isSelected, Tristate.isTrue);
     expect(t.takeException(), isNull);
   });
+  for (final grid in [false, true]) {
+    shellTest('bureau : titres en ${grid ? 'cartes' : 'tableau'} Lucid, le '
+        'clic lit la section', (t) async {
+      t.view.physicalSize = const Size(1440, 900);
+      t.view.devicePixelRatio = 1;
+      addTearDown(t.view.reset);
+      await t.pumpWidget(libraryApp());
+      await t.pumpAndSettle();
+      final container = ProviderScope.containerOf(
+        t.element(find.byType(LibraryScreen)),
+      );
+      final playlists = container.read(playlistsControllerProvider.notifier);
+      for (final id in ['a', 'b']) {
+        await playlists.toggleLike(
+          Song(id: id, title: 'Titre $id', artists: const ['Artiste']),
+        );
+      }
+      if (grid) await t.tap(find.byKey(const Key('am-library-grid')));
+      await t.pumpAndSettle();
+
+      final items = find.descendant(
+        of: find.byType(LibraryScreen),
+        matching: find.byType(grid ? LucidMediaCard : LucidSongRow),
+      );
+      expect(items, findsNWidgets(2));
+      expect(
+        find.descendant(
+          of: find.byType(LibraryScreen),
+          matching: find.byType(SongTile),
+        ),
+        findsNothing,
+      );
+      await t.tap(items.last);
+      await t.pump(const Duration(milliseconds: 100));
+      final player = container.read(playerControllerProvider);
+      expect(player.queue, hasLength(2));
+      expect(player.currentIndex, 1);
+      expect(t.takeException(), isNull);
+    });
+  }
 }

@@ -61,6 +61,13 @@ class FlutterWindow : public Win32Window {
   WINDOWPLACEMENT placement_before_fullscreen_ = {sizeof(WINDOWPLACEMENT)};
   void SetFullscreen(bool fullscreen);
 
+  // Position, taille et état agrandi : [agrandie, gauche, haut, droite, bas]
+  // en pixels de l'écran. Rendus au démarrage, fenêtre encore cachée ;
+  // l'agrandissement attend donc le premier affichage.
+  bool show_maximized_ = false;
+  flutter::EncodableValue GetPlacement();
+  void SetPlacement(const flutter::EncodableList& saved);
+
   static LRESULT CALLBACK ChildSubclassProc(HWND window, UINT message,
                                              WPARAM wparam, LPARAM lparam,
                                              UINT_PTR subclass_id,

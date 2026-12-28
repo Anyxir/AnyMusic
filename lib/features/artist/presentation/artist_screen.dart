@@ -44,9 +44,7 @@ import 'package:anymusic/features/playlists/presentation/add_to_playlist_sheet.d
     show showAddSongsToPlaylistSheet;
 
 import 'package:anymusic/shared/icons/app_icon.dart';
-import 'package:anymusic/app/am_background_source.dart';
 import 'package:anymusic/shared/widgets/app_logo.dart';
-import 'package:anymusic/shared/widgets/am_page_background.dart';
 import 'package:anymusic/shared/widgets/am_press_scale.dart';
 import 'package:anymusic/shared/widgets/lucid_cards.dart';
 import 'package:anymusic/shared/widgets/lucid_scope.dart';
@@ -100,15 +98,8 @@ class ArtistScreen extends ConsumerWidget {
         // `false` : le corps commence SOUS la barre titre (pattern du détail
         // de playlist T7 — le corps du détail doit être sous la `GlassAppBar`).
         extendBody: false,
-        background: AmPageBackground(
-          coverUrl: ref.watch(
-            amRouteCoverUrlProvider(
-              GoRouter.maybeOf(context)?.routerDelegate.currentConfiguration.uri
-                      .toString() ??
-                  '',
-            ),
-          ),
-        ),
+        // Transparent : le fond commun, à la racine, reste visible.
+        background: const SizedBox.expand(),
         appBar: GlassAppBar(
           leading: Material(
             type: MaterialType.transparency,

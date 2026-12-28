@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:anymusic/app/composition.dart';
 import 'package:anymusic/app/am_background_source.dart';
 import 'package:anymusic/app/router.dart';
+import 'package:anymusic/app/last_session.dart';
 import 'package:anymusic/app/shell/desktop/am_desktop_mode.dart';
 import 'package:anymusic/app/shell/desktop/am_floating_window_controls.dart';
 import 'package:anymusic/app/shell/desktop/am_metrics.dart';
@@ -276,13 +277,21 @@ Future<void> main() async {
   // réveil casque a déjà lancé la sienne — une seule reconstruction, une
   // seule `open()` (spec D10 : une lecture en cours n'est jamais touchée).
   // Non bloquante : le premier frame n'attend ni le disque ni le moteur.
-  // Toutes les minutes, la position de lecture et les réglages d'apparence
-  // sont réécrits : une coupure brutale ne perd qu'une minute au plus.
+  // Toutes les minutes, la position de lecture, les réglages d'apparence, la
+  // page ouverte et la fenêtre sont réécrits : une coupure brutale ne perd
+  // qu'une minute au plus.
   CheckpointWriter(
     container: container,
     prefs: prefs,
     autosaveEvery: const Duration(minutes: 1),
-    onAutosave: () => container.read(lucidAppearanceProvider.notifier).flush(),
+    onAutosave: () async {
+      await container.read(lucidAppearanceProvider.notifier).flush();
+      final context = navigatorKey.currentContext;
+      if (context != null && context.mounted) {
+        await saveLastPage(prefs, GoRouter.of(context));
+      }
+      if (Platform.isWindows) await saveLastWindow(prefs);
+    },
   ).start();
   final checkpoint = PlaybackCheckpoint.load(prefs);
   if (checkpoint != null) {
@@ -292,6 +301,8 @@ Future<void> main() async {
           .restoreFromCheckpointIfIdle(checkpoint),
     );
   }
+
+  final lastPage = loadLastPage(prefs);
 
   // Arbre commun aux deux chemins de lancement ; le chemin Windows ajoute
   // la couture de fenêtre réelle et pose la barre de titre au-dessus du
@@ -313,6 +324,8 @@ Future<void> main() async {
                 child: AnymusicApp(
                   showSplash: true,
                   navigatorKey: navigatorKey,
+                  initialLocation: lastPage?.$1,
+                  pushedLocation: lastPage?.$2,
                   withWindowTitleBar: withLegacyTitleBar,
                 ),
               ),
@@ -341,8 +354,9 @@ Future<void> main() async {
               title: 'AnyMusic',
               center: true,
             ),
-      () => runApp(appTree()),
     );
+    await restoreLastWindow(prefs);
+    runApp(appTree());
   } else {
     // Chemin inchangé pour toutes les autres plateformes.
     runApp(appTree());
@@ -433,6 +447,7 @@ class AnymusicApp extends StatefulWidget {
   const AnymusicApp({
     super.key,
     this.initialLocation,
+    this.pushedLocation,
     this.showSplash = false,
     this.navigatorKey,
     this.withWindowTitleBar = false,
@@ -441,6 +456,9 @@ class AnymusicApp extends StatefulWidget {
   /// Chemin de départ du routeur ; `'/'` = accueil. Sert surtout aux tests
   /// (deep link direct).
   final String? initialLocation;
+
+  /// Page rouverte par-dessus [initialLocation] : le retour y ramène.
+  final String? pushedLocation;
 
   /// Splash in-app au premier démarrage — production seulement.
   final bool showSplash;
@@ -470,6 +488,16 @@ class _AnymusicAppState extends State<AnymusicApp> {
     initialLocation: widget.initialLocation ?? '/',
     navigatorKey: widget.navigatorKey,
   );
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.pushedLocation case final page?) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) unawaited(_router.push(page));
+      });
+    }
+  }
 
   @override
   void dispose() {
@@ -578,7 +606,6 @@ class _RootAmBackground extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final location = ref.watch(_goRouterLocationProvider(router));
     return AmPageBackground(
-      root: true,
       coverUrl: ref.watch(amRouteCoverUrlProvider(location)),
       // Lucid : la pochette du morceau en cours habille toute l'app.
       ambientUrl: ref.watch(
@@ -586,15 +613,6 @@ class _RootAmBackground extends ConsumerWidget {
       ),
     );
   }
-}
-
-/// Chemin de la page affichée. Après un `push`, l'URI du routeur reste celle
-/// de la page de base : la page poussée se lit sur la dernière correspondance.
-String _visibleLocation(GoRouter router) {
-  final config = router.routerDelegate.currentConfiguration;
-  final last = config.lastOrNull;
-  final uri = last is ImperativeRouteMatch ? last.matches.uri : config.uri;
-  return uri.toString();
 }
 
 /// Provider qui expose la localisation courante du router sans déclencher
@@ -605,7 +623,7 @@ final _goRouterLocationProvider = Provider.family<String, GoRouter>((
 ) {
   // On écoute les changements de route via le stream du router
   final asyncLocation = ref.watch(_goRouterLocationStreamProvider(router));
-  return asyncLocation.value ?? _visibleLocation(router);
+  return asyncLocation.value ?? visibleLocation(router);
 });
 
 /// Stream provider qui émet la localisation à chaque changement de route.
@@ -615,7 +633,7 @@ final _goRouterLocationStreamProvider = StreamProvider.family<String, GoRouter>(
     // GoRouterDelegate extends ChangeNotifier, on peut l'écouter directement
     void listener() {
       if (!controller.isClosed) {
-        controller.add(_visibleLocation(router));
+        controller.add(visibleLocation(router));
       }
     }
 
@@ -625,7 +643,7 @@ final _goRouterLocationStreamProvider = StreamProvider.family<String, GoRouter>(
       controller.close();
     });
     // Émission initiale
-    controller.add(_visibleLocation(router));
+    controller.add(visibleLocation(router));
     return controller.stream;
   },
 );

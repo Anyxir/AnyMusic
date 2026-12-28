@@ -6,6 +6,7 @@ library;
 
 import 'package:anymusic/features/artist/artist_controller.dart';
 import 'package:anymusic/features/playlists/playlists_controller.dart';
+import 'package:anymusic/features/search/search_controller.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 /// Provider familial : pour une [location] (chemin + query), renvoie l'URL
@@ -64,6 +65,11 @@ final amRouteCoverUrlProvider =
     final id = segments[1];
     final artistAsync = ref.watch(artistControllerProvider(id));
     return artistAsync.value?.imageUrl;
+  }
+
+  // `/search/playlist/<id>` : playlist publique du catalogue
+  if (segments.length == 3 && segments[1] == 'playlist') {
+    return ref.watch(catalogPlaylistProvider(segments[2])).value?.coverUrl;
   }
 
   // Autres routes (settings, search, player, library, downloads, etc.) : neutre

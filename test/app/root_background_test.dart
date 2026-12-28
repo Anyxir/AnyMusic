@@ -1,6 +1,6 @@
 // Tests du montage racine du fond AmPageBackground (design refonte 2026-11-16) :
-// _RootAmBackground monté dans le builder de MaterialApp.router, et
-// background: des GlassScaffold opaques remplacé par AmPageBackground.
+// _RootAmBackground monté dans le builder de MaterialApp.router, seul fond
+// de l'app : les écrans restent transparents.
 //
 // Chaque test demonte l'arbre en fin de parcours : le watch Drift de la
 // playlist racine planifie un timer de fermeture au démontage, qui doit
@@ -11,7 +11,6 @@ import 'package:anymusic/features/player/presentation/player_screen.dart';
 import 'package:anymusic/shared/widgets/am_page_background.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 
 import '../helpers/app.dart';
 
@@ -40,8 +39,7 @@ void main() {
     ) async {
       await tester.pumpWidget(appAt('/playlists'));
       await tester.pumpAndSettle();
-      // Le fond racine + celui du GlassScaffold = 2 instances
-      expect(find.byType(AmPageBackground), findsWidgets);
+      expect(find.byType(AmPageBackground), findsOneWidget);
     });
 
     bgTest("appAt('/settings') : fond neutre monte", (
@@ -53,47 +51,23 @@ void main() {
     });
   });
 
-  group('GlassScaffold background remplacé par AmPageBackground', () {
-    bgTest("detail de playlist : background du GlassScaffold = AmPageBackground", (
-      tester,
-    ) async {
-      await tester.pumpWidget(appAt('/playlist/test-id'));
+  for (final (path, screen) in [
+    ('/playlist/test-id', PlaylistDetailScreen),
+    ('/player', PlayerScreen),
+    ('/artist/test-id', ArtistScreen),
+  ]) {
+    bgTest('$path : transparent, seul le fond racine peint', (tester) async {
+      await tester.pumpWidget(appAt(path));
       await tester.pumpAndSettle();
-      final glassScaffoldFinder = find.descendant(
-        of: find.byType(PlaylistDetailScreen),
-        matching: find.byType(GlassScaffold),
+      expect(find.byType(screen), findsOneWidget);
+      expect(find.byType(AmPageBackground), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byType(screen),
+          matching: find.byType(AmPageBackground),
+        ),
+        findsNothing,
       );
-      expect(glassScaffoldFinder, findsOneWidget);
-      final glassScaffold = tester.widget<GlassScaffold>(glassScaffoldFinder);
-      expect(glassScaffold.background, isA<AmPageBackground>());
     });
-
-    bgTest("ecran lecteur : background du GlassScaffold = AmPageBackground (neutre)", (
-      tester,
-    ) async {
-      await tester.pumpWidget(appAt('/player'));
-      await tester.pumpAndSettle();
-      final glassScaffoldFinder = find.descendant(
-        of: find.byType(PlayerScreen),
-        matching: find.byType(GlassScaffold),
-      );
-      expect(glassScaffoldFinder, findsOneWidget);
-      final glassScaffold = tester.widget<GlassScaffold>(glassScaffoldFinder);
-      expect(glassScaffold.background, isA<AmPageBackground>());
-    });
-
-    bgTest("fiche artiste : background du GlassScaffold = AmPageBackground", (
-      tester,
-    ) async {
-      await tester.pumpWidget(appAt('/artist/test-id'));
-      await tester.pumpAndSettle();
-      final glassScaffoldFinder = find.descendant(
-        of: find.byType(ArtistScreen),
-        matching: find.byType(GlassScaffold),
-      );
-      expect(glassScaffoldFinder, findsOneWidget);
-      final glassScaffold = tester.widget<GlassScaffold>(glassScaffoldFinder);
-      expect(glassScaffold.background, isA<AmPageBackground>());
-    });
-  });
+  }
 }

@@ -20,7 +20,6 @@ import 'package:anymusic/features/search/search_view.dart'
     show searchErrorMessage;
 import 'package:anymusic/shared/icons/app_icon.dart';
 import 'package:anymusic/shared/widgets/am_motion.dart';
-import 'package:anymusic/shared/widgets/am_page_background.dart';
 import 'package:anymusic/shared/widgets/lucid_cards.dart';
 import 'package:anymusic/shared/widgets/lucid_scope.dart';
 import 'package:anymusic/shared/widgets/lucid_song_table.dart';
@@ -73,7 +72,8 @@ class CatalogPlaylistScreen extends ConsumerWidget {
       type: MaterialType.transparency,
       child: GlassScaffold(
         extendBody: false,
-        background: AmPageBackground(coverUrl: playlist.value?.coverUrl),
+        // Transparent : le fond commun, à la racine, reste visible.
+        background: const SizedBox.expand(),
         appBar: GlassAppBar(
           leading: Material(
             type: MaterialType.transparency,

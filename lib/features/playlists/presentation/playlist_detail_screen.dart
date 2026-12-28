@@ -54,10 +54,8 @@ import 'package:anymusic/features/playlists/presentation/playlist_delete_confirm
 import 'package:anymusic/features/playlists/presentation/playlist_failure_banner.dart';
 import 'package:anymusic/features/playlists/presentation/playlist_messages.dart';
 import 'package:anymusic/features/playlists/presentation/playlist_name_dialog.dart';
-import 'package:anymusic/app/am_background_source.dart';
 import 'package:anymusic/shared/icons/app_icon.dart';
 import 'package:anymusic/shared/icons/control_icons.dart';
-import 'package:anymusic/shared/widgets/am_page_background.dart';
 import 'package:anymusic/shared/widgets/am_press_scale.dart';
 import 'package:anymusic/shared/widgets/lucid_cards.dart';
 import 'package:anymusic/shared/widgets/lucid_scope.dart';
@@ -234,15 +232,8 @@ class PlaylistDetailScreen extends ConsumerWidget {
         // (z-order du Stack), et les actions de la barre (renommer/
         // supprimer) interceptent le tap du bouton « Ajouter » du corps.
         extendBody: false,
-        background: AmPageBackground(
-          coverUrl: ref.watch(
-            amRouteCoverUrlProvider(
-              GoRouter.maybeOf(context)?.routerDelegate.currentConfiguration.uri
-                      .toString() ??
-                  '',
-            ),
-          ),
-        ),
+        // Transparent : le fond commun, à la racine, reste visible.
+        background: const SizedBox.expand(),
         appBar: GlassAppBar(
           // Contrôles DANS la barre = widgets non réfractifs (pas de verre
           // dans verre, spec §4) : IconButton standards dans un ancêtre

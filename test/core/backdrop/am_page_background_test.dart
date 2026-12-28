@@ -1,9 +1,8 @@
 // Tests du fond vivant (habillage Lucid, 2026-12-24) : choix de la pochette
-// source, un seul fond peint en bureau, réglages, mouvement et arrêt.
+// source, réglages, mouvement et arrêt.
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
-import 'package:anymusic/app/shell/desktop/am_desktop_mode.dart';
 import 'package:anymusic/core/theme/lucid_appearance.dart';
 import 'package:anymusic/shared/widgets/am_page_background.dart';
 import 'package:anymusic/shared/widgets/lucid_backdrop.dart';
@@ -37,9 +36,7 @@ void main() {
   Widget page(
     AmPageBackground child, {
     LucidAppearance look = const LucidAppearance(),
-    bool desktop = false,
   }) => ProviderScope(
-    overrides: [if (desktop) amDesktopModeProvider.overrideWithValue(true)],
     child: MaterialApp(
       home: LucidAppearanceScope(appearance: look, child: child),
     ),
@@ -70,15 +67,6 @@ void main() {
       await t.pumpWidget(page(const AmPageBackground(coverUrl: '')));
       expect(_backdrop(t).image, isNull);
       expect(_painter(t).texture, isNull);
-    });
-
-    testWidgets('bureau : seule l instance racine peint', (t) async {
-      await t.pumpWidget(page(const AmPageBackground(), desktop: true));
-      expect(find.byType(LucidBackdrop), findsNothing);
-      await t.pumpWidget(
-        page(const AmPageBackground(root: true), desktop: true),
-      );
-      expect(find.byType(LucidBackdrop), findsOneWidget);
     });
 
     testWidgets('fond noir uni : rien n est animé ni dessiné', (t) async {
