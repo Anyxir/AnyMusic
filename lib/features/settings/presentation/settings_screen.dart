@@ -225,6 +225,8 @@ class _AmSettingsBodyState extends ConsumerState<_AmSettingsBody> {
               ),
               SizedBox(height: tokens.spaceMd),
               group.panel,
+              SizedBox(height: tokens.spaceLg),
+              const _Signature(),
             ],
           ),
         ),
@@ -296,6 +298,8 @@ class _SettingsBody extends ConsumerWidget {
             ),
             SizedBox(height: tokens.spaceMd),
             const _AboutPanel(),
+            SizedBox(height: tokens.spaceLg),
+            const _Signature(),
             SizedBox(height: tokens.spaceLg),
           ],
         ),
@@ -835,6 +839,25 @@ class _AboutPanel extends StatelessWidget {
             style: textTheme.bodyMedium?.copyWith(color: tokens.textPrimary),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// Signature en bas des réglages.
+class _Signature extends StatelessWidget {
+  const _Signature();
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.amTokens;
+    return Text(
+      'By Anyxir',
+      textAlign: TextAlign.center,
+      style: TextStyle(
+        fontSize: tokens.textSizeSm,
+        color: tokens.textSecondary,
+        fontFamily: tokens.fontDefault,
       ),
     );
   }

@@ -87,9 +87,7 @@ void main() {
     expect(selected.flagsCollection.isSelected, Tristate.isTrue);
     expect(
       t
-          .getSemantics(
-            find.byKey(const Key('am-settings-group-Activation')),
-          )
+          .getSemantics(find.byKey(const Key('am-settings-group-Activation')))
           .flagsCollection
           .isSelected,
       Tristate.isFalse,
@@ -106,4 +104,33 @@ void main() {
     expect(find.byKey(const Key('downloads-auto-switch')), findsOneWidget);
     expect(t.takeException(), isNull);
   });
+
+  for (final desktop in [true, false]) {
+    shellTest('${desktop ? 'bureau' : 'mobile'} : signature tout en bas', (
+      t,
+    ) async {
+      await t.pumpWidget(screen(desktop: desktop));
+      await t.pumpAndSettle();
+      if (desktop) {
+        await t.tap(find.byKey(const Key('am-settings-group-À propos')));
+        await t.pumpAndSettle();
+      }
+
+      final signature = find.text('By Anyxir');
+      await t.scrollUntilVisible(
+        signature,
+        250,
+        scrollable: desktop
+            ? find.byType(Scrollable).last
+            : find.byType(Scrollable).first,
+      );
+      await t.pumpAndSettle();
+
+      expect(
+        t.getTopLeft(signature).dy,
+        greaterThan(t.getBottomLeft(find.textContaining('AnyMusic : ')).dy),
+      );
+      expect(t.takeException(), isNull);
+    });
+  }
 }
