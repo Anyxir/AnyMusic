@@ -46,6 +46,7 @@ import 'package:anymusic/features/downloads/downloads_controller.dart';
 import 'package:anymusic/features/player/player_controller.dart';
 import 'package:anymusic/features/player/presentation/mini_player.dart';
 import 'package:anymusic/features/playlists/playlists_controller.dart';
+import 'package:anymusic/features/playlists/presentation/add_local_songs_button.dart';
 import 'package:anymusic/features/playlists/presentation/add_to_playlist_sheet.dart';
 import 'package:anymusic/features/playlists/presentation/playlists_screen.dart'
     show PlaylistCover;
@@ -509,6 +510,7 @@ class PlaylistDetailScreen extends ConsumerWidget {
                       child: const Text('Ajouter'),
                     ),
                   ),
+                  AddLocalSongsButton(playlistId: playlistId),
                   if (songs.isNotEmpty) ...[
                     Semantics(
                       key: const Key('playlist-download'),

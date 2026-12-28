@@ -101,6 +101,20 @@ class OfflineCovers {
     }
   }
 
+  /// Range l'image [bytes], tirée d'un fichier du téléphone, et rend son
+  /// adresse ; null si ce n'est pas une image. Ne lève jamais.
+  Future<String?> put(List<int> bytes) async {
+    if (bytes.length > _maxBytes || !_isImage(bytes)) return null;
+    final url = 'local:${sha1.convert(bytes)}';
+    if (pathOf(url) != null) return url;
+    try {
+      await _write(_name(url), bytes);
+      return url;
+    } on FileSystemException {
+      return null;
+    }
+  }
+
   /// Supprime la copie de [url].
   Future<void> delete(String url) async {
     final name = _name(url);
@@ -125,18 +139,21 @@ class OfflineCovers {
           !_isImage(bytes)) {
         return CoverSaveResult.unavailable;
       }
-      if (!await directory.exists()) await directory.create(recursive: true);
-      final name = _name(url);
-      final part = File('${_path(name)}.part');
-      await part.writeAsBytes(bytes, flush: true);
-      await part.rename(_path(name));
-      _known.add(name);
+      await _write(_name(url), bytes);
       return CoverSaveResult.saved;
     } on FileSystemException {
       return CoverSaveResult.unavailable;
     } on Object {
       return CoverSaveResult.offline;
     }
+  }
+
+  Future<void> _write(String name, List<int> bytes) async {
+    if (!await directory.exists()) await directory.create(recursive: true);
+    final part = File('${_path(name)}.part');
+    await part.writeAsBytes(bytes, flush: true);
+    await part.rename(_path(name));
+    _known.add(name);
   }
 
   /// JPEG, PNG, GIF ou WebP : une page d'erreur servie en 200 n'est jamais

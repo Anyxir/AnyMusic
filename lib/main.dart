@@ -27,7 +27,9 @@ import 'package:anymusic/data/media/flutter_media_session_port.dart';
 import 'package:anymusic/data/persistence/checkpoint_writer.dart';
 import 'package:anymusic/data/persistence/liked_artists_repository.dart';
 import 'package:anymusic/data/persistence/playback_checkpoint.dart';
+import 'package:anymusic/data/covers/offline_covers.dart';
 import 'package:anymusic/data/covers/offline_videos.dart';
+import 'package:anymusic/data/downloads/local_audio_importer.dart';
 import 'package:anymusic/data/import/import_wiring.dart';
 import 'package:anymusic/data/remote/listenfree_api_client.dart';
 import 'package:anymusic/data/remote/motion_artwork_client.dart';
@@ -37,6 +39,7 @@ import 'package:anymusic/data/window/noop_taskbar_port.dart';
 import 'package:anymusic/data/window/taskbar_thumb_port.dart';
 import 'package:audio_service/audio_service.dart';
 import 'package:anymusic/features/downloads/lifecycle/auto_download_listener.dart';
+import 'package:anymusic/features/downloads/lifecycle/download_keep_alive.dart';
 import 'package:anymusic/features/downloads/lifecycle/download_toast_listener.dart';
 import 'package:anymusic/features/player/canvas/canvas_controller.dart';
 import 'package:anymusic/features/player/media_session_listener.dart';
@@ -177,6 +180,10 @@ Future<void> main() async {
         (ref) => CatalogSuggestions(ref.watch(searchRepositoryProvider)).call,
       ),
       ...downloads.overrides,
+      if (defaultTargetPlatform == TargetPlatform.android)
+        localAudioImporterProvider.overrideWithValue(
+          LocalAudioImporter(downloads.downloads, OfflineCovers.current!),
+        ),
       ...playlists.overrides,
       // Artistes aimés : dépôt SharedPreferences réel derrière le contrat
       // domaine — sans lui, le provider domaine qui jette atteint l'UI
@@ -267,6 +274,7 @@ Future<void> main() async {
       ),
     );
     unawaited(androidHandler.startAudioSession());
+    keepDownloadsAlive(container);
   }
 
   // Checkpoint : l'écrivain observe le contrôleur (spec D4) — sans lui,

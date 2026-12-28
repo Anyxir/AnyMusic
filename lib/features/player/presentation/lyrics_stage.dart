@@ -87,6 +87,9 @@ class LyricsStage extends ChangeNotifier {
   int _revision = 0;
 
   _Sheet? _ink, _haze, _glow;
+
+  /// Case de chaque lettre dans les planches.
+  Map<String, int> _glyphs = const {};
   _Plate? _dot;
   final _Batch _light = _Batch();
   final _Batch _halos = _Batch();
@@ -149,6 +152,13 @@ class LyricsStage extends ChangeNotifier {
         }(),
     ];
     _height = top;
+    // Planches gardées (largeur seule changée) : les lignes neuves doivent y
+    // retrouver leurs lettres.
+    if (_ink != null) {
+      for (final b in _blocks) {
+        b.bind(_glyphs);
+      }
+    }
     _retarget(jump: true);
   }
 
@@ -564,7 +574,7 @@ class LyricsStage extends ChangeNotifier {
 
   void _prepareSheets() {
     if (_ink != null) return;
-    final glyphs = <String, int>{};
+    final glyphs = _glyphs = <String, int>{};
     for (final b in _blocks) {
       for (final p in b.texts) {
         glyphs.putIfAbsent(p, () => glyphs.length);

@@ -16,6 +16,8 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK"/>
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
+    <!-- Téléchargements en arrière-plan (DownloadService). -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC"/>
     <application
         android:label="AnyMusic"
         android:name="${applicationName}"
@@ -56,6 +58,10 @@
                 <action android:name="android.media.browse.MediaBrowserService"/>
             </intent-filter>
         </service>
+        <service
+            android:name=".DownloadService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync"/>
         <!-- Receveur des boutons physiques/Bluetooth (play/pause des
              AirPods) : redirigé vers le service mediaPlayback ci-dessus. -->
         <receiver android:name="com.ryanheise.audioservice.MediaButtonReceiver"

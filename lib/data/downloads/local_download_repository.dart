@@ -444,6 +444,58 @@ class LocalDownloadRepository implements DownloadRepository {
     }
   }
 
+  /// Range [source], une musique du téléphone, parmi les téléchargements de
+  /// [song]. [source] est déplacé.
+  Future<Result<DownloadedTrack, Failure>> importFile(
+    File source,
+    Song song, {
+    int? bitrateKbps,
+  }) async {
+    final target = File(pathFor(song.id));
+    var moved = false;
+    try {
+      // Lu d'abord : un index illisible refuse l'import, comme un transfert.
+      _readIndex();
+      if (!directory.existsSync()) directory.createSync(recursive: true);
+      try {
+        await source.rename(target.path);
+      } on FileSystemException {
+        // Autre volume : copie puis suppression.
+        await source.copy(target.path);
+        await source.delete();
+      }
+      moved = true;
+      final track = DownloadedTrack(
+        id: song.id,
+        title: song.title,
+        artists: song.artists,
+        albumName: song.albumName,
+        durationSeconds: song.durationSeconds,
+        coverUrl: song.coverUrl,
+        localPath: target.path,
+        qualityLabel: 'Fichier du téléphone',
+        bitrateKbps: bitrateKbps,
+        bytes: target.lengthSync(),
+        year: song.year,
+        artistIds: song.artistIds,
+      );
+      _writeIndex(
+        _readIndex()
+          ..removeWhere((e) => e['id'] == song.id)
+          ..add(_trackToJson(track)),
+      );
+      return Ok<DownloadedTrack, Failure>(track);
+    } on FormatException {
+      if (moved) _deleteQuietly(target.path);
+      return const Err<DownloadedTrack, Failure>(InvalidJsonFailure());
+    } on FileSystemException {
+      if (moved) _deleteQuietly(target.path);
+      return const Err<DownloadedTrack, Failure>(
+        DownloadFailure(DownloadFailureReason.storage),
+      );
+    }
+  }
+
   @override
   Future<Result<List<DownloadedTrack>, Failure>> list() async {
     try {
