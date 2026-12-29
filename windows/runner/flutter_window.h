@@ -53,6 +53,11 @@ class FlutterWindow : public Win32Window {
   // comme le bouton natif). Remis à false à chaque capture perdue.
   bool max_button_pressed_ = false;
 
+  // Souris sur le bouton agrandir. La zone est non-cliente : Flutter n'en
+  // reçoit aucun mouvement, on les lui relaie pour que le survol s'anime.
+  bool max_button_hovered_ = false;
+  void EndMaxButtonHover();
+
   // Plein écran : la fenêtre couvre l'écran entier, sans bordure de
   // redimensionnement ni zone de titre. Style et placement d'origine sont
   // rendus à la sortie (fenêtre agrandie comprise).

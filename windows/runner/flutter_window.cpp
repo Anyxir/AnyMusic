@@ -30,6 +30,7 @@ constexpr int kThumbButtonLike = 4;
 constexpr int kTitleBarHeight = 48;
 constexpr int kMaxButtonLeftInset = 88;   // zone = [right-88, right-44[
 constexpr int kMaxButtonRightInset = 44;
+constexpr UINT_PTR kMaxButtonHoverTimer = 1;
 // Zone des trois boutons (min Right-110, agrandir Right-66, fermer
 // Right-22) : la bande droite de 130 px est exclue du HTCAPTION (drag).
 constexpr int kButtonsZoneInset = 130;
@@ -650,6 +651,11 @@ LRESULT CALLBACK FlutterWindow::ChildSubclassProc(HWND window, UINT message,
                                                     UINT_PTR subclass_id,
                                                     DWORD_PTR ref_data) {
   const auto* self = reinterpret_cast<const FlutterWindow*>(ref_data);
+  // Souris sur le bouton agrandir (zone du parent) : Windows signale aussitôt
+  // une sortie à l'enfant, qui éteindrait le survol relayé.
+  if (message == WM_MOUSELEAVE && self && self->max_button_hovered_) {
+    return 0;
+  }
   // Plein écran : ni titre ni bouton natif, tout revient à Flutter.
   if (message == WM_NCHITTEST && !(self && self->fullscreen_)) {
     POINT pt = {GET_X_LPARAM(lparam), GET_Y_LPARAM(lparam)};
@@ -681,6 +687,13 @@ LRESULT CALLBACK FlutterWindow::ChildSubclassProc(HWND window, UINT message,
     }
   }
   return ::DefSubclassProc(window, message, wparam, lparam);
+}
+
+void FlutterWindow::EndMaxButtonHover() {
+  if (!max_button_hovered_) return;
+  max_button_hovered_ = false;
+  ::KillTimer(GetHandle(), kMaxButtonHoverTimer);
+  ::SendMessage(child_hwnd_, WM_MOUSELEAVE, 0, 0);
 }
 
 LRESULT
@@ -766,6 +779,50 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
     if (IsInMaxButtonZone(pt, rc)) {
       return HTMAXBUTTON;
     }
+  }
+
+  // --- Survol du bouton agrandir, relayé à Flutter ----------------------
+  if (message == WM_NCMOUSEMOVE) {
+    if (wparam == HTMAXBUTTON) {
+      TRACKMOUSEEVENT track = {sizeof(track), TME_LEAVE | TME_NONCLIENT, hwnd,
+                               0};
+      ::TrackMouseEvent(&track);
+      max_button_hovered_ = true;
+      POINT pt = {GET_X_LPARAM(lparam), GET_Y_LPARAM(lparam)};
+      ::ScreenToClient(child_hwnd_, &pt);
+      ::SendMessage(child_hwnd_, WM_MOUSEMOVE, 0, MAKELPARAM(pt.x, pt.y));
+    } else {
+      EndMaxButtonHover();
+    }
+  } else if (max_button_hovered_ &&
+             (message == WM_NCMOUSELEAVE ||
+              (message == WM_TIMER && wparam == kMaxButtonHoverTimer))) {
+    // Le menu d'ancrage prend la souris sans qu'elle quitte le bouton : le
+    // survol dure jusqu'à ce que le curseur en sorte vraiment.
+    POINT pt;
+    RECT rc;
+    ::GetClientRect(hwnd, &rc);
+    if (::GetCursorPos(&pt) && ::ScreenToClient(hwnd, &pt) &&
+        IsInMaxButtonZone(pt, rc)) {
+      ::SetTimer(hwnd, kMaxButtonHoverTimer, 50, nullptr);
+    } else {
+      EndMaxButtonHover();
+    }
+  }
+
+  // Windows place le menu d'ancrage sous le bouton agrandir qu'on lui décrit.
+  // Sa réponse par défaut (barre native, moins haute) mettait le menu sur la
+  // moitié basse du nôtre, où il avalait le clic.
+  if (message == WM_GETTITLEBARINFOEX && !fullscreen_) {
+    const LRESULT result = ::DefWindowProc(hwnd, message, wparam, lparam);
+    RECT rc;
+    ::GetClientRect(hwnd, &rc);
+    RECT button = {rc.right - kMaxButtonLeftInset, 0,
+                   rc.right - kMaxButtonRightInset, kTitleBarHeight};
+    ::MapWindowPoints(hwnd, nullptr, reinterpret_cast<POINT*>(&button), 2);
+    // Indice 3 : bouton agrandir (doc TITLEBARINFOEX).
+    reinterpret_cast<TITLEBARINFOEX*>(lparam)->rgrect[3] = button;
+    return result;
   }
 
   // --- Clic natif sur le bouton agrandir -------------------------------
