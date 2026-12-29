@@ -564,7 +564,8 @@ void FlutterWindow::SetFullscreen(bool fullscreen) {
     fullscreen_ = true;
     ::SetWindowLongPtr(
         hwnd, GWL_STYLE,
-        style_before_fullscreen_ & ~(WS_THICKFRAME | WS_MAXIMIZE));
+        style_before_fullscreen_ &
+            ~(WS_CAPTION | WS_THICKFRAME | WS_MAXIMIZE));
     const RECT& area = info.rcMonitor;
     ::SetWindowPos(hwnd, HWND_TOP, area.left, area.top, area.right - area.left,
                    area.bottom - area.top,
@@ -769,7 +770,7 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
 
   // --- Clic natif sur le bouton agrandir -------------------------------
   // La zone répond HTMAXBUTTON (voir ci-dessus) mais Windows ne dessine
-  // aucun bouton (pas de WS_CAPTION) : DefWindowProc ne transforme PAS
+  // aucun bouton (pas de WS_SYSMENU) : DefWindowProc ne transforme PAS
   // le clic en commande système (mesure 2026-10-27 : appui +
   // relâchement = aucun effet). On le fait ici, comme les applications
   // à barre de titre custom (Notepad, Edge) : relâchement dans le
@@ -861,7 +862,7 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
   // Zone non-cliente réduite aux seules bordures de redimensionnement
   // invisibles : le cadre natif Windows (WS_THICKFRAME) gère le
   // redimensionnement nativement — aucun subclass nécessaire. La barre
-  // de titre native est supprimée (WS_CAPTION retiré à la création).
+  // de titre native est supprimée ici : tout le haut va au contenu.
   if (message == WM_NCCALCSIZE) {
     if (wparam == TRUE && !fullscreen_) {
       auto* params = reinterpret_cast<NCCALCSIZE_PARAMS*>(lparam);

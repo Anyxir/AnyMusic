@@ -144,21 +144,23 @@ bool Win32Window::Create(const std::wstring& title,
     return false;
   }
 
-  // Supprime WS_CAPTION + WS_SYSMENU des le demarrage : DWM ne peut plus
-  // dessiner ses boutons natifs (survol blanc, capture souris) par-dessus
-  // le rendu Flutter. WS_THICKFRAME est GARDE : sans lui, Windows 11
-  // dessine des bordures DWM invisibles qui causent une bordure blanche
-  // au lancement (bug 2026-10-26). C'est WM_NCCALCSIDE dans
-  // flutter_window.cpp qui supprime visuellement la zone non-cliente.
+  // Supprime WS_SYSMENU des le demarrage : sans lui, Windows ne dessine aucun
+  // bouton natif (survol blanc, capture souris) par-dessus le rendu Flutter.
+  //
+  // WS_CAPTION est GARDE : Windows n'anime l'ouverture, la fermeture et la
+  // reduction que des fenetres qui l'ont. WM_NCCALCSIZE dans
+  // flutter_window.cpp supprime visuellement la barre de titre.
+  // WS_THICKFRAME est GARDE : sans lui, Windows 11 dessine des bordures DWM
+  // invisibles qui causent une bordure blanche au lancement (bug 2026-10-26).
   //
   // WS_MAXIMIZEBOX est AUSSI GARDE (retour 2026-10-26) : il rend la
   // fenetre "maximizable" aux yeux de Windows 11 — requis pour le flyout
   // Snap Layouts au survol du bouton agrandir (doc MS : WM_NCHITTEST ->
   // HTMAXBUTTON + WS_MAXIMIZEBOX) et pour le double-clic natif sur la
-  // zone de titre (WM_NCLBUTTONDBLCLK -> SC_MAXIMIZE). Sans WS_CAPTION,
-  // aucun bouton natif n'est dessine par DWM.
+  // zone de titre (WM_NCLBUTTONDBLCLK -> SC_MAXIMIZE). WS_MINIMIZEBOX permet
+  // de reduire en cliquant sur l'icone de la barre des taches.
   DWORD style = GetWindowLong(window, GWL_STYLE);
-  style &= ~(WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX);
+  style &= ~WS_SYSMENU;
   SetWindowLong(window, GWL_STYLE, style);
 
   UpdateTheme(window);
