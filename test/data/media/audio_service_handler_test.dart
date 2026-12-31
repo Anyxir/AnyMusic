@@ -10,9 +10,12 @@
 // le faux moteur — preuve que la commande est bien passée par le contrôleur.
 import 'dart:async';
 
+import 'package:anymusic/core/errors/failures.dart';
+import 'package:anymusic/core/errors/result.dart';
 import 'package:anymusic/data/persistence/playback_checkpoint.dart';
 import 'package:anymusic/domain/models/player_state.dart';
 import 'package:anymusic/domain/models/song.dart';
+import 'package:anymusic/domain/repositories/stream_resolver.dart';
 import 'package:anymusic/features/player/media_session_bridge.dart';
 import 'package:anymusic/features/player/player_controller.dart';
 import 'package:anymusic/data/media/audio_service_handler.dart';
@@ -605,35 +608,131 @@ void main() {
     );
 
     test(
-      'pont branché : play republié, le checkpoint n\'est JAMAIS lu',
+      'pont branché, file vide : l\'appui restaure et joue quand même',
       () async {
-        var loads = 0;
-        final h = await _mount(
-          loadCheckpoint: () async {
-            loads++;
-            return kWakeCheckpoint;
-          },
-        );
+        final h = await _mount(loadCheckpoint: () async => kWakeCheckpoint);
         final received = <MediaSessionCommand>[];
         final subscription = h.handler.commands.listen(received.add);
         addTearDown(subscription.cancel);
 
-        await h.handler.play();
+        final flight = h.handler.play();
+        await pumpEventQueue();
+        h.engine.emitProcessingState(PlaybackProcessingState.ready);
+        await flight;
+
+        expect(received, isEmpty, reason: 'exécution unique, sans le pont');
+        expect(h.engine.opened, [kFakeStream]);
+        expect(h.engine.playCalls, 1);
+      },
+    );
+
+    test('l\'appui annonce la lecture AVANT la fin du chargement', () async {
+      final h = await _mount(loadCheckpoint: () async => kWakeCheckpoint);
+      final states = <PlaybackState>[];
+      final subscription = h.handler.playbackState.listen(states.add);
+      addTearDown(subscription.cancel);
+
+      unawaited(h.handler.play());
+      await pumpEventQueue();
+
+      expect(h.engine.playCalls, 0, reason: 'le moteur charge encore');
+      expect(
+        states.any(
+          (s) => s.playing && s.processingState == AudioProcessingState.loading,
+        ),
+        isTrue,
+      );
+      expect(states.last.playing, isTrue, reason: 'tenu jusqu\'au son');
+    });
+
+    test(
+      'longue pause : adresse redemandée, position gardée, éveil tenu',
+      () async {
+        final h = await _mount(staleStreamAfter: Duration.zero);
+        await h.play(_a);
+        h.engine.emitPosition(const Duration(seconds: 42));
+        await h.container
+            .read(playerControllerProvider.notifier)
+            .togglePlayPause();
+        h.engine.emitPlaying(false);
         await pumpEventQueue();
 
+        final flight = h.handler.play();
+        await pumpEventQueue();
+        expect(h.engine.opened, hasLength(2), reason: 'adresse redemandée');
         expect(
-          loads,
-          0,
-          reason: 'le pont décide : le handler ne restaure rien',
+          h.container.read(playerControllerProvider).position,
+          const Duration(seconds: 42),
         );
-        expect(received.single.type, MediaSessionCommandType.play);
         expect(
-          h.engine.opened,
-          isEmpty,
-          reason: 'file vide : le pont est neutre',
+          h.handler.playbackState.value.playing,
+          isTrue,
+          reason: 'le chargement ne doit pas relâcher le verrou d\'éveil',
+        );
+        h.engine
+          ..emitProcessingState(PlaybackProcessingState.ready)
+          ..emitPlaying(true);
+        await flight;
+        expect(
+          h.container.read(playerControllerProvider).status,
+          PlayerStatus.playing,
         );
       },
     );
+
+    test('rien à reprendre : l\'annonce est retirée', () async {
+      final h = await _mount(loadCheckpoint: () async => null);
+      await h.handler.play();
+      final last = h.handler.playbackState.value;
+      expect(last.playing, isFalse);
+      expect(last.processingState, AudioProcessingState.idle);
+    });
+
+    test(
+      'chargement échoué (hors ligne) : l\'appui suivant réessaie',
+      () async {
+        var online = false;
+        final h = await _mount(
+          loadCheckpoint: () async => kWakeCheckpoint,
+          resolver: FakeStreamResolver(
+            (_) => online
+                ? const Ok<MediaStream, Failure>(kFakeStream)
+                : const Err<MediaStream, Failure>(
+                    PlaybackFailure(PlaybackFailureReason.unknown),
+                  ),
+          ),
+        );
+        final subscription = h.handler.commands.listen((_) {});
+        addTearDown(subscription.cancel);
+        await h.handler.play();
+        expect(
+          h.container.read(playerControllerProvider).status,
+          PlayerStatus.failed,
+        );
+
+        online = true;
+        final flight = h.handler.play();
+        await pumpEventQueue();
+        h.engine
+          ..emitProcessingState(PlaybackProcessingState.ready)
+          ..emitPlaying(true);
+        await flight;
+        final state = h.container.read(playerControllerProvider);
+        expect(state.status, PlayerStatus.playing);
+        expect(state.song, _b);
+      },
+    );
+
+    test('Android demande le dernier titre écouté', () async {
+      final h = await _mount(loadCheckpoint: () async => kWakeCheckpoint);
+      final recent = await h.handler.getChildren(AudioService.recentRootId);
+      expect(recent.single.id, _b.id);
+      expect(recent.single.playable, isTrue);
+      expect(
+        await h.handler.getChildren(AudioService.browsableRootId),
+        isEmpty,
+      );
+    });
   });
 }
 
@@ -661,13 +760,17 @@ class _HandlerHarness {
 /// (spec D5-1) : par défaut aucun — le handler ne restaure rien.
 Future<_HandlerHarness> _mount({
   Future<PlaybackCheckpoint?> Function()? loadCheckpoint,
+  StreamResolver? resolver,
+  Duration? staleStreamAfter,
 }) async {
   final engine = FakePlaybackEngine();
   final container = ProviderContainer(
     overrides: [
       playbackEngineProvider.overrideWithValue(engine),
+      if (staleStreamAfter != null)
+        staleStreamAfterProvider.overrideWithValue(staleStreamAfter),
       streamResolverProvider.overrideWithValue(
-        FakeStreamResolver.resolving(kFakeStream),
+        resolver ?? FakeStreamResolver.resolving(kFakeStream),
       ),
     ],
   );

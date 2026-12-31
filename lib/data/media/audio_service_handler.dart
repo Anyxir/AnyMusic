@@ -71,6 +71,11 @@ class AnyAudioHandler extends BaseAudioHandler implements AudioHandlerTarget {
   /// le port republie un état (il ne connaît que lecture/pause + position).
   AudioProcessingState _processing = AudioProcessingState.idle;
 
+  /// Lecture demandée par le système, pas encore audible. Le chargement est
+  /// alors annoncé « en lecture » : sinon Android relâche son verrou d'éveil
+  /// et le téléphone, écran éteint, se rendort avant le premier son.
+  bool _playRequested = false;
+
   /// Abonnements `audio_session` (spec D8), résiliés à la fin de vie.
   StreamSubscription<AudioInterruptionEvent>? _interruptionSubscription;
   StreamSubscription<void>? _noisySubscription;
@@ -91,13 +96,36 @@ class AnyAudioHandler extends BaseAudioHandler implements AudioHandlerTarget {
   /// checkpoint (même logique que le montage, gate mono-instance côté
   /// contrôleur), puis application de l'intention. Sans checkpoint, neutre —
   /// jamais d'état fabriqué.
+  ///
+  /// Le pont n'exécute que sur un morceau prêt : file pas encore restaurée,
+  /// chargement en cours ou en échec (pas de réseau au démarrage) se règlent
+  /// ici, même écran monté — sinon l'appui serait perdu.
   @override
   Future<void> play() async {
-    if (_pontBranche) {
+    final status = state.status;
+    final ready =
+        status == PlayerStatus.playing ||
+        status == PlayerStatus.paused ||
+        status == PlayerStatus.completed;
+    _playRequested = status != PlayerStatus.playing;
+    if (_pontBranche && ready) {
       _commands.add(const MediaSessionCommand(MediaSessionCommandType.play));
       return;
     }
-    if (state.queue.isEmpty) {
+    if (!ready) {
+      // Android n'accorde que 10 s après l'appui pour passer au premier plan :
+      // le service se déclare tout de suite, sans attendre le réseau.
+      playbackState.add(
+        PlaybackState(
+          playing: true,
+          processingState: AudioProcessingState.loading,
+          updatePosition: state.position,
+        ),
+      );
+    }
+    if (status == PlayerStatus.failed) {
+      await _notifier.retry();
+    } else if (state.queue.isEmpty) {
       await _notifier.restoreFromCheckpointIfIdle(await _loadCheckpoint());
     }
     // Reconstruction déjà en vol (le montage de l'app lit le même
@@ -105,9 +133,29 @@ class AnyAudioHandler extends BaseAudioHandler implements AudioHandlerTarget {
     await _notifier.checkpointRestoration;
     // Et survit au chargement engagé par la reconstruction.
     await _whenSettled();
-    if (state.status == PlayerStatus.paused) {
+    if (state.status == PlayerStatus.paused ||
+        state.status == PlayerStatus.completed) {
       await _notifier.togglePlayPause();
     }
+    // Rien à jouer : l'annonce ci-dessus est retirée, le service s'arrête.
+    if (state.status == PlayerStatus.idle) _publish(state);
+  }
+
+  /// Dernier morceau écouté, demandé par Android pour son lecteur de reprise
+  /// (réglages rapides), y compris après un redémarrage du téléphone.
+  @override
+  Future<List<MediaItem>> getChildren(
+    String parentMediaId, [
+    Map<String, dynamic>? options,
+  ]) async {
+    if (parentMediaId != AudioService.recentRootId) return const [];
+    final checkpoint = await _loadCheckpoint();
+    final song =
+        state.song ??
+        (checkpoint == null || checkpoint.queue.isEmpty
+            ? null
+            : checkpoint.queue[checkpoint.currentIndex]);
+    return [if (song != null) _toMediaItem(song)];
   }
 
   /// Attente la fin d'un chargement en cours : l'intention `play` livrée
@@ -263,7 +311,9 @@ class AnyAudioHandler extends BaseAudioHandler implements AudioHandlerTarget {
   }) {
     playbackState.add(
       PlaybackState(
-        playing: playing,
+        playing:
+            playing ||
+            (_playRequested && _processing == AudioProcessingState.loading),
         processingState: _processing,
         updatePosition: position,
         updateTime: DateTime.now(),
@@ -285,7 +335,10 @@ class AnyAudioHandler extends BaseAudioHandler implements AudioHandlerTarget {
     mediaItem.add(song == null ? null : _toMediaItem(song));
 
     _processing = _toProcessingState(player.status);
-    final playing = player.status == PlayerStatus.playing;
+    final loading = player.status == PlayerStatus.loading;
+    if (!loading) _playRequested = false;
+    final playing =
+        player.status == PlayerStatus.playing || (loading && _playRequested);
     playbackState.add(
       PlaybackState(
         playing: playing,

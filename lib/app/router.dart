@@ -9,6 +9,7 @@ import 'package:anymusic/features/library/presentation/library_screen.dart';
 import 'package:anymusic/features/playlists/presentation/playlist_detail_screen.dart';
 import 'package:anymusic/features/playlists/presentation/playlists_screen.dart';
 import 'package:anymusic/features/player/presentation/mini_player.dart';
+import 'package:anymusic/features/player/presentation/music_accent.dart';
 import 'package:anymusic/features/player/presentation/player_screen.dart';
 import 'package:anymusic/features/search/presentation/catalog_playlist_screen.dart';
 import 'package:anymusic/features/search/presentation/search_screen.dart';
@@ -168,7 +169,7 @@ class AnymusicRouter {
           name: 'player',
           path: '/player',
           pageBuilder: (context, state) =>
-              _page(context, state, dragArea: true, const PlayerScreen()),
+              _page(context, state, dragArea: true, const MusicAccent(child: PlayerScreen())),
         ),
         // Coquille de bureau (rail, « À l'écoute », lecteur) : elle entoure
         // les branches et les pages playlist et artiste, qui changent sans

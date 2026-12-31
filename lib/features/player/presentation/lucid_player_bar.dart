@@ -14,6 +14,7 @@ import 'package:anymusic/domain/models/song.dart';
 import 'package:anymusic/features/player/player_controller.dart';
 import 'package:anymusic/features/player/presentation/lyrics_screen.dart';
 import 'package:anymusic/features/player/presentation/mini_player.dart';
+import 'package:anymusic/features/player/presentation/music_accent.dart';
 import 'package:anymusic/features/player/presentation/song_like_button.dart';
 import 'package:anymusic/shared/icons/app_icon.dart';
 import 'package:anymusic/shared/widgets/am_motion.dart';
@@ -53,7 +54,7 @@ class LucidPlayerBar extends ConsumerWidget {
                 opacityScale: 1.3,
                 child: SizedBox(
                   height: height,
-                  child: _Bar(state: state, song: song),
+                  child: MusicAccent(child: _Bar(state: state, song: song)),
                 ),
               ),
             ),
@@ -149,7 +150,7 @@ class _Bar extends ConsumerWidget {
                     MingCuteIcons.layoutRightLine,
                     fontSize: 20,
                     color: look.nowPlayingPanel
-                        ? AppPalette.gold
+                        ? Theme.of(context).colorScheme.primary
                         : AppPalette.textSecondary,
                   ),
                 ),

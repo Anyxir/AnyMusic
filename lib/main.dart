@@ -19,6 +19,7 @@ import 'package:anymusic/app/window/window_title_bar.dart';
 import 'package:anymusic/core/toast/am_toast.dart';
 import 'package:anymusic/core/theme/anymusic_theme.dart';
 import 'package:anymusic/data/audio/media_kit_playback_engine.dart';
+import 'package:anymusic/data/audio/media_kit_sound_analyzer.dart';
 import 'package:anymusic/data/local/app_database.dart';
 import 'package:anymusic/data/local/connection.dart';
 import 'package:anymusic/data/media/audio_service_handler.dart';
@@ -30,6 +31,7 @@ import 'package:anymusic/data/persistence/playback_checkpoint.dart';
 import 'package:anymusic/data/covers/offline_covers.dart';
 import 'package:anymusic/data/covers/offline_videos.dart';
 import 'package:anymusic/data/downloads/local_audio_importer.dart';
+import 'package:anymusic/data/downloads/listen_free_quality_stream_source.dart';
 import 'package:anymusic/data/import/import_wiring.dart';
 import 'package:anymusic/data/remote/listenfree_api_client.dart';
 import 'package:anymusic/data/remote/motion_artwork_client.dart';
@@ -43,7 +45,9 @@ import 'package:anymusic/features/downloads/lifecycle/download_keep_alive.dart';
 import 'package:anymusic/features/downloads/lifecycle/download_toast_listener.dart';
 import 'package:anymusic/features/player/canvas/canvas_controller.dart';
 import 'package:anymusic/features/player/media_session_listener.dart';
+import 'package:anymusic/features/downloads/downloads_controller.dart';
 import 'package:anymusic/features/player/player_controller.dart';
+import 'package:anymusic/features/player/presentation/music_timeline.dart';
 import 'package:anymusic/features/player/smart_shuffle.dart';
 import 'package:anymusic/features/player/taskbar_listener.dart';
 import 'package:anymusic/features/search/search_controller.dart';
@@ -191,6 +195,12 @@ Future<void> main() async {
       buildLikedArtistsOverride(),
       ...buildSyncOverrides(playlistRepo: playlists.playlists),
       ...buildImportOverrides(httpClient: httpClient),
+      soundAnalyzerProvider.overrideWith(
+        (ref) => MediaKitSoundAnalyzer(
+          downloads: ref.watch(downloadsRepositoryProvider),
+          streams: ListenFreeQualityStreamSource(apiClient),
+        ),
+      ),
       playbackEngineProvider.overrideWith((ref) {
         final engine = MediaKitPlaybackEngine();
         ref.onDispose(engine.dispose);

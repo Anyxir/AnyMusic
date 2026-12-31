@@ -29,7 +29,9 @@ class SongLikeButton extends ConsumerWidget {
         child: AppIcon(
           liked ? MingCuteIcons.heartFill : MingCuteIcons.heartLine,
           fontSize: 20,
-          color: liked ? AppPalette.gold : AppPalette.textSecondary,
+          color: liked
+              ? Theme.of(context).colorScheme.primary
+              : AppPalette.textSecondary,
         ),
       ),
     );

@@ -14,6 +14,7 @@ import 'package:anymusic/core/theme/glass.dart';
 import 'package:anymusic/core/theme/lucid_appearance.dart';
 import 'package:anymusic/features/player/player_controller.dart';
 import 'package:anymusic/features/player/presentation/lucid_player_bar.dart';
+import 'package:anymusic/features/player/presentation/music_accent.dart';
 import 'package:anymusic/features/player/presentation/now_playing_panel.dart';
 import 'package:anymusic/shared/icons/app_icon.dart';
 import 'package:anymusic/shared/widgets/am_motion.dart';
@@ -118,7 +119,7 @@ class LucidShell extends ConsumerWidget {
                                 ? Padding(
                                     padding: EdgeInsets.only(left: gap),
                                     child: const LucidPanel(
-                                      child: NowPlayingPanel(),
+                                      child: MusicAccent(child: NowPlayingPanel()),
                                     ),
                                   )
                                 : const SizedBox.expand(),

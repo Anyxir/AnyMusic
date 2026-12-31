@@ -67,6 +67,12 @@ final streamResolverProvider = Provider<StreamResolver>((ref) {
 /// s'appuient jamais sur un `Random()` nu.
 final shuffleRandomProvider = Provider<Random>((ref) => Random());
 
+/// Âge au-delà duquel l'adresse audio ouverte est redemandée avant de
+/// reprendre : elle expire côté serveur pendant une longue pause.
+final staleStreamAfterProvider = Provider<Duration>(
+  (ref) => const Duration(minutes: 30),
+);
+
 /// Délai avant une reprise automatique de lecture après un échec transitoire.
 ///
 /// Une coupure réseau au moment de l'ouverture d'un flux fait échouer mpv
@@ -135,6 +141,9 @@ class PlayerNotifier extends Notifier<PlayerState> {
   /// Restauration de checkpoint en vol, le cas échéant — voir
   /// [restoreFromCheckpointIfIdle].
   Future<void>? _restoreInFlight;
+
+  /// Heure d'ouverture du flux courant — voir [staleStreamAfterProvider].
+  DateTime? _streamOpenedAt;
 
   /// Position de reprise demandée au moteur pendant le chargement, à
   /// ré-appliquer dès que le moteur publie `ready` (spec D5-2).
@@ -374,6 +383,7 @@ class PlayerNotifier extends Notifier<PlayerState> {
           // (y compris ceux publiés pendant l'ouverture, prévus par le
           // contrat) sont les seuls désormais applicables.
           _openGeneration = generation;
+          _streamOpenedAt = DateTime.now();
           await _engine.open(value);
           // Un morceau a pu être demandé pendant l'ouverture : la piste
           // ouverte ne doit alors jamais démarrer à son profit — le morceau
@@ -963,6 +973,16 @@ class PlayerNotifier extends Notifier<PlayerState> {
           await _engine.pause();
         case PlayerStatus.paused:
         case PlayerStatus.completed:
+          final openedAt = _streamOpenedAt;
+          if (openedAt != null &&
+              DateTime.now().difference(openedAt) >=
+                  ref.read(staleStreamAfterProvider)) {
+            if (state.status == PlayerStatus.completed) {
+              state = state.copyWith(position: Duration.zero);
+            }
+            await retry();
+            return;
+          }
           _playIntent = true;
           if (state.status == PlayerStatus.completed) {
             // Fin de piste : rejouer depuis le début, jamais au milieu du néant.

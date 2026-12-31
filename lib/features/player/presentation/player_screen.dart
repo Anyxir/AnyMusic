@@ -19,9 +19,8 @@
 /// avec libellé non réduit à une couleur (le statut est aussi un texte,
 /// l'icône est aussi une forme) ; cibles ≥ 44 px garanties par
 /// `minimumSize` / `SizedBox` — mesurées par les tests widget à 360, 800 et
-/// 1440 px. Aucune animation ajoutée : sous `disableAnimations` (reduced
-/// motion) l'écran se comporte exactement pareil, le chargement passant par
-/// [StateView] qui réduit déjà sa motion à zéro.
+/// 1440 px. Sous `disableAnimations` (reduced motion), la timeline
+/// ([PlayerSeekBar]) reste immobile et [StateView] réduit sa motion à zéro.
 library;
 
 import 'package:anymusic/shared/icons/play_glyph.dart';
@@ -36,6 +35,7 @@ import 'package:anymusic/domain/models/song.dart';
 import 'package:anymusic/features/downloads/presentation/download_button.dart';
 import 'package:anymusic/features/player/player_controller.dart';
 import 'package:anymusic/features/player/smart_shuffle.dart';
+import 'package:anymusic/features/player/presentation/music_timeline.dart';
 import 'package:anymusic/features/player/presentation/player_lyrics_section.dart';
 import 'package:anymusic/features/player/presentation/player_queue_panel.dart';
 import 'package:anymusic/features/playlists/playlists_controller.dart';
@@ -334,12 +334,12 @@ class _PlayerBody extends ConsumerWidget {
             onRetry: () => playerNotifier.retry(),
           ),
         if (state.status != PlayerStatus.failed) ...[
-          _SeekBar(
+          PlayerSeekBar(
+            sliderKey: const Key('player-seek-bar'),
             position: state.position,
             duration: state.duration,
             enabled: _controlsEnabled,
             onSeek: playerNotifier.seekTo,
-            tokens: tokens,
           ),
           _TimesRow(
             position: state.position,
@@ -468,7 +468,7 @@ class _StatusLine extends StatelessWidget {
       PlayerStatus.failed => (MingCuteIcons.alertLine, 'Échec de lecture'),
     };
     final color = status == PlayerStatus.playing
-        ? AppPalette.gold
+        ? Theme.of(context).colorScheme.primary
         : AppPalette.textMuted;
     return Semantics(
       key: const Key('player-status'),
@@ -481,86 +481,6 @@ class _StatusLine extends StatelessWidget {
           const SizedBox(width: AppSpacing.xs),
           Text(label, style: AppText.overline.copyWith(color: color)),
         ],
-      ),
-    );
-  }
-}
-
-/// Barre de progression fine (4 px, curseur discret) ; zone tactile 48 px.
-class _SeekBar extends StatefulWidget {
-  const _SeekBar({
-    required this.position,
-    required this.duration,
-    required this.enabled,
-    required this.onSeek,
-    required this.tokens,
-  });
-
-  final Duration position;
-  final Duration? duration;
-  final bool enabled;
-  final ValueChanged<Duration> onSeek;
-  final AmTokens tokens;
-
-  @override
-  State<_SeekBar> createState() => _SeekBarState();
-}
-
-class _SeekBarState extends State<_SeekBar> {
-  Duration? _dragPosition;
-
-  @override
-  Widget build(BuildContext context) {
-    final duration = widget.duration;
-    final max = duration?.inMilliseconds.toDouble() ?? 0;
-    final shown = _dragPosition ?? widget.position;
-    final value = shown.inMilliseconds
-        .toDouble()
-        .clamp(0.0, max <= 0 ? 1 : max)
-        .toDouble();
-    final enabled =
-        widget.enabled && duration != null && duration > Duration.zero;
-
-    return Semantics(
-      container: true,
-      label: 'Progression de la lecture',
-      child: SliderTheme(
-        data: SliderTheme.of(context).copyWith(
-          trackHeight: 4,
-          activeTrackColor: AppPalette.gold,
-          inactiveTrackColor: AppPalette.divider,
-          disabledActiveTrackColor: AppPalette.textMuted,
-          disabledInactiveTrackColor: AppPalette.divider,
-          thumbColor: AppPalette.textPrimary,
-          disabledThumbColor: AppPalette.textMuted,
-          overlayColor: AppPalette.goldFaint,
-          thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 6),
-          overlayShape: const RoundSliderOverlayShape(overlayRadius: 16),
-          trackShape: const RoundedRectSliderTrackShape(),
-        ),
-        child: SizedBox(
-          height: 48,
-          child: Slider(
-            key: const Key('player-seek-bar'),
-            value: value,
-            min: 0,
-            max: max <= 0 ? 1 : max,
-            padding: EdgeInsets.zero,
-            onChanged: enabled
-                ? (milliseconds) => setState(
-                    () => _dragPosition = Duration(
-                      milliseconds: milliseconds.round(),
-                    ),
-                  )
-                : null,
-            onChangeEnd: enabled
-                ? (milliseconds) {
-                    setState(() => _dragPosition = null);
-                    widget.onSeek(Duration(milliseconds: milliseconds.round()));
-                  }
-                : null,
-          ),
-        ),
       ),
     );
   }

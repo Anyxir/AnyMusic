@@ -16,6 +16,7 @@ import 'package:anymusic/domain/models/player_state.dart';
 import 'package:anymusic/domain/models/song.dart';
 import 'package:anymusic/features/player/player_controller.dart';
 import 'package:anymusic/features/player/presentation/mini_player.dart';
+import 'package:anymusic/features/player/presentation/music_timeline.dart';
 import 'package:anymusic/features/player/presentation/player_screen.dart';
 import 'package:anymusic/shared/icons/control_icons.dart';
 import 'package:anymusic/shared/icons/play_glyph.dart';
@@ -180,14 +181,10 @@ void main() {
     await t.pump();
     await t.pump();
 
-    final bar = t.getSize(find.byKey(const Key('mini-player-seek-zone')));
-    final filled = t.getSize(
-      find.byKey(const Key('mini-player-progress-fill')),
-    );
     expect(
-      filled.width,
-      moreOrLessEquals(bar.width / 2, epsilon: 2),
-      reason: '143 s sur 286 s = moitié de la barre (zone de geste)',
+      t.widget<MusicTimeline>(find.byType(MusicTimeline)).fraction,
+      0.5,
+      reason: '143 s sur 286 s = moitié de la barre',
     );
     expect(t.takeException(), isNull);
   });
@@ -932,7 +929,7 @@ void main() {
     expect(t.takeException(), isNull);
   });
 
-  uiTest('lecture en pastille blanche, etats actifs blancs pas accent', (
+  uiTest('lecture et etats actifs a la couleur du morceau', (
     t,
   ) async {
     final engine = FakePlaybackEngine();
@@ -946,23 +943,21 @@ void main() {
 
     final tokens = AmTokens.dark;
     const enabled = <WidgetState>{};
-    // Lecture/pause : variante `primary` AnyMusic — pastille claire, icône
-    // sombre, jamais l'accent sur une commande de lecture (E-17).
+    // Morceau sans pochette lisible : l'accent reste l'or du thème.
     final play = t.widget<IconButton>(
       find.byKey(const Key('mini-player-play-toggle')),
     );
     expect(
       play.style?.backgroundColor?.resolve(enabled),
-      tokens.btnPrimaryBg,
-      reason: 'lecture = bouton primary AnyMusic',
+      tokens.accentPrimary,
+      reason: 'lecture = accent du morceau',
     );
     expect(
       play.style?.foregroundColor?.resolve(enabled),
       tokens.btnPrimaryText,
     );
 
-    // Etats actifs (mélange, répétition, muet) : blanc — l'accent reste
-    // réservé aux états d'alerte, jamais aux toggles du transport.
+    // Etats actifs (mélange, répétition, muet) : même accent.
     for (final key in const [
       'mini-player-shuffle',
       'mini-player-repeat',
@@ -971,8 +966,8 @@ void main() {
       final control = t.widget<IconControlButton>(find.byKey(Key(key)));
       expect(
         control.activeColor,
-        tokens.textPrimary,
-        reason: '$key actif = blanc (AnyMusic), pas accent',
+        tokens.accentPrimary,
+        reason: '$key actif = accent du morceau',
       );
     }
     expect(t.takeException(), isNull);

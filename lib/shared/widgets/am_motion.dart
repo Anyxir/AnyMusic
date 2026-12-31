@@ -284,7 +284,11 @@ class _AmEqualizerState extends ConsumerState<AmEqualizer> {
       child: RepaintBoundary(
         child: CustomPaint(
           size: Size.square(widget.size),
-          painter: _EqualizerPainter(_phase, playing: widget.playing),
+          painter: _EqualizerPainter(
+            _phase,
+            playing: widget.playing,
+            color: Theme.of(context).colorScheme.primary,
+          ),
         ),
       ),
     );
@@ -292,11 +296,12 @@ class _AmEqualizerState extends ConsumerState<AmEqualizer> {
 }
 
 class _EqualizerPainter extends CustomPainter {
-  _EqualizerPainter(this.phase, {required this.playing})
+  _EqualizerPainter(this.phase, {required this.playing, required this.color})
     : super(repaint: phase);
 
   final ValueNotifier<double> phase;
   final bool playing;
+  final Color color;
 
   /// Battements par boucle et décalage de chaque barre : entiers, pour que
   /// la boucle se referme sans à-coup.
@@ -305,7 +310,7 @@ class _EqualizerPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final slot = size.width / _bars.length;
-    final paint = Paint()..color = AppPalette.gold;
+    final paint = Paint()..color = color;
     for (var i = 0; i < _bars.length; i++) {
       final (beats, shift) = _bars[i];
       final wave = math.sin(phase.value * 2 * math.pi * beats + shift);
@@ -321,5 +326,6 @@ class _EqualizerPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_EqualizerPainter old) => old.playing != playing;
+  bool shouldRepaint(_EqualizerPainter old) =>
+      old.playing != playing || old.color != color;
 }

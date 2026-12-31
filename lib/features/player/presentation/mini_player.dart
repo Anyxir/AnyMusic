@@ -29,8 +29,7 @@
 /// commande porte un libellé d'état explicite (jamais la couleur seule), la
 /// progression est un nœud `slider` annonçant « position sur durée » ;
 /// cibles ≥ 44 px mesurées par les tests widget à 360, 800 et 1440 px.
-/// Aucune animation ajoutée : sous `disableAnimations` (reduced motion) le
-/// mini-lecteur se comporte exactement pareil.
+/// Sous `disableAnimations` (reduced motion) la timeline reste immobile.
 library;
 
 import 'dart:math' as math;
@@ -43,6 +42,8 @@ import 'package:anymusic/core/theme/am_tokens.dart';
 import 'package:anymusic/domain/models/player_state.dart';
 import 'package:anymusic/domain/models/song.dart';
 import 'package:anymusic/features/player/player_controller.dart';
+import 'package:anymusic/features/player/presentation/music_accent.dart';
+import 'package:anymusic/features/player/presentation/music_timeline.dart';
 import 'package:anymusic/features/player/smart_shuffle.dart';
 import 'package:anymusic/shared/formats/clock_format.dart';
 
@@ -60,10 +61,6 @@ import 'package:go_router/go_router.dart';
 /// Hauteur de la zone de geste de la progression (px) — cible tactile
 /// ≥ 44 px pour appui et glisser (spec §10).
 const double _seekRowHeight = 44;
-
-/// Hauteur de la barre fine (px) — visuel seul, centré dans la zone de
-/// geste (ni cible ni hauteur de ligne de texte : la cible est la zone).
-const double _progressHeight = 4;
 
 /// Côté de la pochette carrée (px).
 const double _coverSide = 44;
@@ -132,10 +129,9 @@ class MiniPlayer extends ConsumerWidget {
       ),
       child: song == null
           ? const SizedBox.shrink(key: ValueKey('mini-player-empty'))
-          : _MiniPlayerBar(
+          : MusicAccent(
               key: const ValueKey('mini-player-bar'),
-              state: state,
-              song: song,
+              child: _MiniPlayerBar(state: state, song: song),
             ),
     );
   }
@@ -145,7 +141,7 @@ class MiniPlayer extends ConsumerWidget {
 /// d'ouverture), barre de progression interactive et transport — mise en
 /// page choisie par la contrainte de largeur (2 ou 3 lignes).
 class _MiniPlayerBar extends ConsumerWidget {
-  const _MiniPlayerBar({required this.state, required this.song, super.key});
+  const _MiniPlayerBar({required this.state, required this.song});
 
   final PlayerState state;
   final Song song;
@@ -389,7 +385,7 @@ class PlayerProgressSlider extends StatefulWidget {
 }
 
 class _PlayerProgressSliderState extends State<PlayerProgressSlider> {
-  /// Survol de la zone : la barre s'épaissit et montre sa poignée.
+  /// Survol de la zone : la timeline s'épaissit.
   bool _hover = false;
 
   /// Aperçu local pendant un geste : la position affichée suit le doigt,
@@ -436,9 +432,6 @@ class _PlayerProgressSliderState extends State<PlayerProgressSlider> {
     final announced = duration == null
         ? ''
         : '${formatClockDuration(shown)} sur ${formatClockDuration(duration)}';
-    final active = seekable && (_hover || _dragPosition != null);
-    final trackHeight = active ? _progressHeight + 2 : _progressHeight;
-    final motion = AppMotion.of(context, AppMotion.fast);
 
     return Semantics(
       key: const Key('mini-player-progress'),
@@ -509,48 +502,12 @@ class _PlayerProgressSliderState extends State<PlayerProgressSlider> {
                       child: SizedBox(
                         key: const Key('mini-player-seek-zone'),
                         height: widget.zoneHeight,
-                        child: Stack(
-                          clipBehavior: Clip.none,
-                          alignment: Alignment.centerLeft,
-                          children: [
-                            AnimatedContainer(
-                              duration: motion,
-                              height: trackHeight,
-                              clipBehavior: Clip.antiAlias,
-                              decoration: const BoxDecoration(
-                                color: Color(0x2EF5F2EC),
-                                borderRadius: AppRadius.brPill,
-                              ),
-                              alignment: Alignment.centerLeft,
-                              child: FractionallySizedBox(
-                                widthFactor: fraction,
-                                heightFactor: 1,
-                                child: ColoredBox(
-                                  key: const Key('mini-player-progress-fill'),
-                                  color: active
-                                      ? AppPalette.goldBright
-                                      : tokens.accentPrimary,
-                                ),
-                              ),
-                            ),
-                            Positioned(
-                              left: width * fraction - 6,
-                              child: IgnorePointer(
-                                child: AnimatedScale(
-                                  scale: active ? 1 : 0,
-                                  duration: motion,
-                                  child: const DecoratedBox(
-                                    decoration: BoxDecoration(
-                                      color: AppPalette.textPrimary,
-                                      shape: BoxShape.circle,
-                                      boxShadow: AppElevation.subtle,
-                                    ),
-                                    child: SizedBox.square(dimension: 12),
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ],
+                        child: MusicTimeline(
+                          compact: true,
+                          fraction: fraction,
+                          enabled: seekable,
+                          dragging: _dragPosition != null,
+                          hovered: seekable && _hover,
                         ),
                       ),
                     ),
@@ -620,7 +577,7 @@ class PlayerTransportControls extends StatelessWidget {
           icon: ControlIcons.shuffle,
           active: state.shuffle,
           toggle: true,
-          activeColor: tokens.textPrimary,
+          activeColor: tokens.accentPrimary,
           inactiveColor: tokens.textSecondary,
           onPressed: enabled ? onShuffleToggle : null,
           badge: state.smartShuffle ? ControlIcons.sparkle : null,
@@ -666,7 +623,7 @@ class PlayerTransportControls extends StatelessWidget {
               : ControlIcons.repeatAll,
           active: repeatMode != RepeatMode.off,
           toggle: true,
-          activeColor: tokens.textPrimary,
+          activeColor: tokens.accentPrimary,
           inactiveColor: tokens.textSecondary,
           onPressed: enabled ? onRepeatToggle : null,
           semanticsLabel: switch (repeatMode) {
@@ -706,7 +663,7 @@ class PlayerMuteButton extends StatelessWidget {
       icon: muted ? ControlIcons.volumeOff : ControlIcons.volumeOn,
       active: muted,
       toggle: true,
-      activeColor: tokens.textPrimary,
+      activeColor: tokens.accentPrimary,
       inactiveColor: tokens.textSecondary,
       onPressed: enabled ? onPressed : null,
       semanticsLabel: muted ? 'Rétablir le son' : 'Couper le son',
@@ -744,13 +701,12 @@ class _PlayPauseButton extends StatelessWidget {
           key: const Key('mini-player-play-toggle'),
           onPressed: enabled ? onPressed : null,
           iconSize: 28,
-          // Pastille `primary` AnyMusic : fond clair, icône sombre — la
-          // commande de lecture n'est jamais peinte en accent (E-17).
+          // Pastille à la couleur du morceau ([MusicAccent]), icône sombre.
           color: tokens.btnPrimaryText,
           style:
               IconButton.styleFrom(
                 minimumSize: const Size(_controlSide, _controlSide),
-                backgroundColor: tokens.btnPrimaryBg,
+                backgroundColor: tokens.accentPrimary,
               ).copyWith(
                 // Désactivé = secondaire lisible (spec retours P4), idem partagé —
                 // résolution complète pour ne jamais écraser la pastille.

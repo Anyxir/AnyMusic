@@ -148,11 +148,11 @@ class PlayerQueueRow extends StatelessWidget {
                     Row(
                       children: [
                         if (suggested) ...[
-                          const AppIcon(
+                          AppIcon(
                             ControlIcons.sparkle,
-                            key: Key('queue-row-suggested'),
+                            key: const Key('queue-row-suggested'),
                             fontSize: 12,
-                            color: AppPalette.gold,
+                            color: Theme.of(context).colorScheme.primary,
                           ),
                           const SizedBox(width: AppSpacing.xs),
                         ],

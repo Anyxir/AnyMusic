@@ -52,7 +52,9 @@ class WindowFullscreenButton extends ConsumerWidget {
               ? MingCuteIcons.fullscreenExit2Line
               : MingCuteIcons.fullscreen2Line,
           fontSize: 20,
-          color: fullscreen ? AppPalette.gold : AppPalette.textSecondary,
+          color: fullscreen
+              ? Theme.of(context).colorScheme.primary
+              : AppPalette.textSecondary,
         ),
       ),
     );

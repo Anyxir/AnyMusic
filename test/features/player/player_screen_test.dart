@@ -124,6 +124,14 @@ Widget _harnessWithDownloads(
   );
 }
 
+/// L'onde de la timeline ne s'arrête jamais en lecture : `pumpAndSettle`
+/// n'en finirait pas. Deux secondes suffisent aux autres animations.
+Future<void> _settle(WidgetTester t) async {
+  for (var i = 0; i < 40; i++) {
+    await t.pump(const Duration(milliseconds: 50));
+  }
+}
+
 /// Ratio de contraste WCAG 2.2 : `(L1 + 0.05) / (L2 + 0.05)` où L est la
 /// luminance relative sRGB. Helper de test — voir le même calcul dans
 /// `responsive_test.dart` et `theme_test.dart`.
@@ -294,7 +302,7 @@ void main() {
       find.byKey(const Key('player-seek-bar')),
       const Offset(240, 0),
     );
-    await t.pumpAndSettle();
+    await _settle(t);
 
     expect(f.engine.seeks, isNotEmpty, reason: 'le drag déclenche seekTo');
     expect(f.engine.seeks.last, greaterThan(Duration.zero));
@@ -777,7 +785,7 @@ void main() {
       // Télécharger : le dépôt reçoit le morceau, l état passe à downloaded
       // et la sanction de retrait (showRemove) s affiche.
       await _ensureVisibleAndTap(t, find.byKey(const Key('download-button')));
-      await t.pumpAndSettle();
+      await _settle(t);
       expect(repository.downloads.map((s) => s.id), ['WQhKX4KX']);
       expect(find.byKey(const Key('downloaded-badge')), findsOneWidget);
       expect(
@@ -800,7 +808,7 @@ void main() {
       await _startPlaying(t);
 
       await _ensureVisibleAndTap(t, find.byKey(const Key('download-button')));
-      await t.pumpAndSettle();
+      await _settle(t);
       expect(
         find.byKey(const Key('download-error-message')),
         findsOneWidget,
@@ -863,7 +871,7 @@ void main() {
     // Typographie Outfit (refonte noir et or) : à 800×600 le transport passe
     // sous le pli — on le fait défiler à l'écran avant l'appui.
     await t.ensureVisible(previous);
-    await t.pumpAndSettle();
+    await _settle(t);
     final gesture = await t.startGesture(t.getCenter(previous));
     await t.pump();
     final pressed = t.widget<AnimatedScale>(
@@ -876,7 +884,7 @@ void main() {
     );
 
     await gesture.up();
-    await t.pumpAndSettle();
+    await _settle(t);
     expect(t.takeException(), isNull);
   });
 

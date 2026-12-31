@@ -49,7 +49,7 @@ class SongDownloadAction extends ConsumerWidget {
       SongDownloadStatus.downloaded => (
         'Disponible hors ligne',
         null,
-        icon(MingCuteIcons.checkCircleFill, AppPalette.gold),
+        icon(MingCuteIcons.checkCircleFill, Theme.of(context).colorScheme.primary),
       ),
       SongDownloadStatus.failed => (
         'Échec : réessayer le téléchargement de ${song.title}',
@@ -88,7 +88,7 @@ class _Progress extends ConsumerWidget {
             value: fraction,
             strokeWidth: 2,
             strokeCap: StrokeCap.round,
-            color: AppPalette.gold,
+            color: Theme.of(context).colorScheme.primary,
             backgroundColor: AppPalette.outline,
           ),
           const AppIcon(

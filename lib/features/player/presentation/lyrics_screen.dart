@@ -21,6 +21,8 @@ import 'package:anymusic/features/player/lyrics_controller.dart';
 import 'package:anymusic/features/player/player_controller.dart';
 import 'package:anymusic/features/player/presentation/lyrics_backdrop.dart';
 import 'package:anymusic/features/player/presentation/lyrics_view.dart';
+import 'package:anymusic/features/player/presentation/music_accent.dart';
+import 'package:anymusic/features/player/presentation/music_timeline.dart';
 import 'package:anymusic/shared/icons/app_icon.dart';
 import 'package:anymusic/shared/widgets/song_cover.dart';
 import 'package:flutter/material.dart';
@@ -34,7 +36,7 @@ Future<void> showLyricsScreen(BuildContext context) {
       settings: const RouteSettings(name: 'lyrics'),
       transitionDuration: AppMotion.of(context, AppMotion.slow),
       reverseTransitionDuration: AppMotion.of(context, AppMotion.normal),
-      pageBuilder: (_, _, _) => const LyricsScreen(),
+      pageBuilder: (_, _, _) => const MusicAccent(child: LyricsScreen()),
       transitionsBuilder: (_, animation, _, child) => FadeTransition(
         opacity: CurvedAnimation(parent: animation, curve: AppMotion.enter),
         child: child,
@@ -159,7 +161,7 @@ class LyricsScreen extends ConsumerWidget {
                                 MingCuteIcons.videoLine,
                                 fontSize: 20,
                                 color: wanted
-                                    ? AppPalette.gold
+                                    ? Theme.of(context).colorScheme.primary
                                     : AppPalette.textSecondary,
                               ),
                             ),
@@ -343,24 +345,13 @@ class _Controls extends ConsumerWidget {
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        SliderTheme(
-          data: SliderTheme.of(context).copyWith(
-            trackHeight: 4,
-            thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 6),
-            overlayShape: SliderComponentShape.noOverlay,
-            activeTrackColor: AppPalette.textPrimary,
-            inactiveTrackColor: const Color(0x33F5F2EC),
-            thumbColor: AppPalette.textPrimary,
-          ),
-          child: Slider(
-            key: const Key('lyrics-seek'),
-            value: total.inMilliseconds == 0
-                ? 0
-                : pos.inMilliseconds / total.inMilliseconds,
-            onChanged: total.inMilliseconds == 0
-                ? null
-                : (v) => notifier.seekTo(total * v),
-          ),
+        PlayerSeekBar(
+          sliderKey: const Key('lyrics-seek'),
+          position: pos,
+          duration: state.duration,
+          enabled: true,
+          onSeek: notifier.seekTo,
+          height: 32,
         ),
         const SizedBox(height: AppSpacing.xs),
         Row(
@@ -394,7 +385,7 @@ class _Controls extends ConsumerWidget {
                 onPressed: notifier.togglePlayPause,
                 icon: PlayGlyph(
                   playing: playing,
-                  color: AppPalette.goldBright,
+                  color: Theme.of(context).colorScheme.primary,
                   size: 32,
                 ),
               ),

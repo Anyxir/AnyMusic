@@ -31,6 +31,39 @@ final lyricsTonesProvider = FutureProvider.autoDispose
       return [for (final c in coverColors(cover.rgba)) backdropTone(c)];
     });
 
+/// Trois couleurs lumineuses pour la timeline ; vide si la pochette est
+/// illisible.
+final timelineColorsProvider = FutureProvider.autoDispose
+    .family<List<Color>, String>((ref, url) async {
+      final cover = await _pixels(url);
+      return cover == null
+          ? const []
+          : timelineColors(coverColors(cover.rgba));
+    });
+
+/// Trois teintes vives tirées des couleurs [cover]. Le gris ne sert que si la
+/// pochette n'a rien d'autre, et une pochette d'une seule couleur donne trois
+/// clartés de cette couleur : aucune teinte n'est inventée.
+List<Color> timelineColors(List<Color> cover) {
+  if (cover.isEmpty) return const [];
+  bool vivid(Color c) {
+    final channels = [c.r, c.g, c.b]..sort();
+    return channels.last - channels.first >= 0.12;
+  }
+
+  final colorful = cover.where(vivid).toList();
+  const lightness = [0.66, 0.77, 0.58];
+  return [
+    for (var i = 0; i < 3; i++)
+      if (colorful.isEmpty)
+        HSLColor.fromAHSL(1, 0, 0, lightness[i] + 0.1).toColor()
+      else
+        HSLColor.fromColor(
+          glowFromCover(colorful[i % colorful.length]),
+        ).withLightness(lightness[i]).toColor(),
+  ];
+}
+
 /// Jusqu'à [count] couleurs bien distinctes de l'image, la plus présente
 /// d'abord. Les couleurs vives passent avant les ternes de même surface.
 List<Color> coverColors(Uint8List rgba, {int count = 5}) {
