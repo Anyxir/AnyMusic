@@ -110,7 +110,11 @@ class _CoverHeader extends StatelessWidget {
               child: LayoutBuilder(
                 builder: (context, c) => AmSwap(
                   switchKey: song.id,
-                  child: SongCover(url: song.coverUrl, size: c.maxWidth),
+                  child: SongCover(
+                    url: song.coverUrl,
+                    size: c.maxWidth,
+                    radius: AppRadius.md,
+                  ),
                 ),
               ),
             ),

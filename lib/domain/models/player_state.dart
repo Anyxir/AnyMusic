@@ -110,6 +110,9 @@ class PlayerState {
     this.playOrder,
     this.suggestedIds = const {},
     this.muted = false,
+    this.volume = 1,
+    this.rate = 1,
+    this.stopAtTrackEnd = false,
   });
 
   /// Morceau en lecture ; `null` tant qu'aucun morceau n'a été choisi.
@@ -168,6 +171,15 @@ class PlayerState {
   /// défaut : le son passe.
   final bool muted;
 
+  /// Volume de l'app, de 0 à 1.
+  final double volume;
+
+  /// Vitesse de lecture (1 = normale).
+  final double rate;
+
+  /// Minuteur de veille « fin du titre » : le suivant est préparé en pause.
+  final bool stopAtTrackEnd;
+
   /// Copie avec les champs donnés (les autres sont conservés).
   PlayerState copyWith({
     Song? song,
@@ -183,6 +195,9 @@ class PlayerState {
     List<int>? playOrder,
     Set<String>? suggestedIds,
     bool? muted,
+    double? volume,
+    double? rate,
+    bool? stopAtTrackEnd,
     bool clearDuration = false,
     bool clearFailure = false,
     bool clearCurrentIndex = false,
@@ -204,6 +219,9 @@ class PlayerState {
       playOrder: clearPlayOrder ? null : (playOrder ?? this.playOrder),
       suggestedIds: suggestedIds ?? this.suggestedIds,
       muted: muted ?? this.muted,
+      volume: volume ?? this.volume,
+      rate: rate ?? this.rate,
+      stopAtTrackEnd: stopAtTrackEnd ?? this.stopAtTrackEnd,
     );
   }
 
@@ -224,7 +242,10 @@ class PlayerState {
       _sameOrder(other.playOrder, playOrder) &&
       other.suggestedIds.length == suggestedIds.length &&
       other.suggestedIds.containsAll(suggestedIds) &&
-      other.muted == muted;
+      other.muted == muted &&
+      other.volume == volume &&
+      other.rate == rate &&
+      other.stopAtTrackEnd == stopAtTrackEnd;
 
   @override
   int get hashCode => Object.hash(
@@ -241,6 +262,9 @@ class PlayerState {
     playOrder == null ? null : Object.hashAll(playOrder!),
     Object.hashAllUnordered(suggestedIds),
     muted,
+    volume,
+    rate,
+    stopAtTrackEnd,
   );
 
   @override
@@ -256,7 +280,10 @@ class PlayerState {
       'repeatMode: $repeatMode, '
       'shuffle: $shuffle, '
       'smartShuffle: $smartShuffle, '
-      'muted: $muted)';
+      'muted: $muted, '
+      'volume: $volume, '
+      'rate: $rate, '
+      'stopAtTrackEnd: $stopAtTrackEnd)';
 }
 
 bool _sameOrder(List<int>? a, List<int>? b) =>

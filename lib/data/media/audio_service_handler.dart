@@ -120,6 +120,7 @@ class AnyAudioHandler extends BaseAudioHandler implements AudioHandlerTarget {
           playing: true,
           processingState: AudioProcessingState.loading,
           updatePosition: state.position,
+          speed: state.rate,
         ),
       );
     }
@@ -316,6 +317,7 @@ class AnyAudioHandler extends BaseAudioHandler implements AudioHandlerTarget {
             (_playRequested && _processing == AudioProcessingState.loading),
         processingState: _processing,
         updatePosition: position,
+        speed: state.rate,
         updateTime: DateTime.now(),
         controls: const [],
       ),
@@ -344,6 +346,7 @@ class AnyAudioHandler extends BaseAudioHandler implements AudioHandlerTarget {
         playing: playing,
         processingState: _processing,
         updatePosition: player.position,
+        speed: player.rate,
         updateTime: DateTime.now(),
         // Rien n'est ajouté ici : les contrôles du casque viennent du port
         // (`AudioServicePort`, plan T7) — ce handler ne décide d'aucune

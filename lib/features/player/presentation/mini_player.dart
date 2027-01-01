@@ -44,6 +44,7 @@ import 'package:anymusic/domain/models/song.dart';
 import 'package:anymusic/features/player/player_controller.dart';
 import 'package:anymusic/features/player/presentation/music_accent.dart';
 import 'package:anymusic/features/player/presentation/music_timeline.dart';
+import 'package:anymusic/features/player/presentation/player_gestures.dart';
 import 'package:anymusic/features/player/smart_shuffle.dart';
 import 'package:anymusic/shared/formats/clock_format.dart';
 
@@ -222,39 +223,44 @@ class _MiniPlayerBar extends ConsumerWidget {
                               },
                               // Survoll E-16 : `hover:bg-border-alpha-14`.
                               hoverColor: tokens.borderWhiteAlpha14,
-                              child: Row(
-                                children: [
-                                  _Cover(song: song),
-                                  SizedBox(width: tokens.spaceSm),
-                                  Expanded(
-                                    child: Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        Text(
-                                          song.title,
-                                          key: const Key('mini-player-title'),
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: textTheme.titleMedium
-                                              ?.copyWith(
-                                                color: tokens.textPrimary,
-                                              ),
-                                        ),
-                                        Text(
-                                          song.artists.join(', '),
-                                          key: const Key('mini-player-artist'),
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: textTheme.bodySmall?.copyWith(
-                                            color: tokens.textSecondary,
+                              child: SwipeToSkip(
+                                child: Row(
+                                  children: [
+                                    _Cover(song: song),
+                                    SizedBox(width: tokens.spaceSm),
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          Text(
+                                            song.title,
+                                            key: const Key('mini-player-title'),
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: textTheme.titleMedium
+                                                ?.copyWith(
+                                                  color: tokens.textPrimary,
+                                                ),
                                           ),
-                                        ),
-                                      ],
+                                          Text(
+                                            song.artists.join(', '),
+                                            key: const Key(
+                                              'mini-player-artist',
+                                            ),
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: textTheme.bodySmall
+                                                ?.copyWith(
+                                                  color: tokens.textSecondary,
+                                                ),
+                                          ),
+                                        ],
+                                      ),
                                     ),
-                                  ),
-                                ],
+                                  ],
+                                ),
                               ),
                             ),
                           ),
@@ -455,6 +461,7 @@ class _PlayerProgressSliderState extends State<PlayerProgressSlider> {
                 formatClockDuration(shown),
                 key: const Key('mini-player-position'),
                 style: textTheme.labelSmall?.copyWith(
+                  fontFeatures: const [FontFeature.tabularFigures()],
                   color: tokens.textSecondary,
                 ),
               ),
@@ -521,6 +528,7 @@ class _PlayerProgressSliderState extends State<PlayerProgressSlider> {
                 duration == null ? '' : formatClockDuration(duration),
                 key: const Key('mini-player-duration'),
                 style: textTheme.labelSmall?.copyWith(
+                  fontFeatures: const [FontFeature.tabularFigures()],
                   color: tokens.textSecondary,
                 ),
               ),

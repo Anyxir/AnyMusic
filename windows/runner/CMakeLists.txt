@@ -7,6 +7,7 @@ project(runner LANGUAGES CXX)
 #
 # Any new source files that you add to the application should be added here.
 add_executable(${BINARY_NAME} WIN32
+  "audio_import.cpp"
   "flutter_window.cpp"
   "main.cpp"
   "utils.cpp"
@@ -38,6 +39,8 @@ target_link_libraries(${BINARY_NAME} PRIVATE "comctl32.lib")
 # Mini-lecteur barre des tâches (ITaskbarList3) : COM + GUID TaskbarList.
 target_link_libraries(${BINARY_NAME} PRIVATE "ole32.lib")
 target_link_libraries(${BINARY_NAME} PRIVATE "uuid.lib")
+# Métadonnées des musiques ajoutées depuis le PC.
+target_link_libraries(${BINARY_NAME} PRIVATE "propsys.lib" "shell32.lib")
 target_include_directories(${BINARY_NAME} PRIVATE "${CMAKE_SOURCE_DIR}")
 
 # Run the Flutter tool portions of the build. This must not be removed.

@@ -28,6 +28,27 @@ import 'package:anymusic/sync/engine/sync_engine.dart';
 /// composition de l'app ; sans fournisseur, la baseline est vide.
 typedef BaselineOf = SyncBaseline Function();
 
+/// Ce que l'appareil associé peut demander en plus des playlists : la lecture
+/// et les fichiers ajoutés à la main. Implémenté hors du transport.
+abstract interface class PeerServices {
+  /// Lecture en cours ici.
+  Map<String, Object?> playback();
+
+  /// Joue ici la lecture reçue ; `false` si le morceau ne s'ouvre pas.
+  Future<bool> play(Map<String, Object?> checkpoint);
+
+  Future<void> pause();
+
+  /// Fichiers ajoutés à la main, en JSON.
+  Future<List<Map<String, Object?>>> localFiles();
+
+  /// Le pair signale qu'il a peut-être des fichiers pour nous.
+  void onPeerFiles();
+
+  /// Fichier [id] (ou sa pochette), `null` s'il n'est pas ici.
+  Future<File?> localFile(String id, {required bool cover});
+}
+
 /// Serveur de synchronisation LAN.
 ///
 /// Démarre un `HttpServer` sur l'interface locale (0.0.0.0) au port donné.
@@ -37,6 +58,7 @@ typedef BaselineOf = SyncBaseline Function();
 /// - `POST /sync/v1/pair` → appairage (TOFU, version 2 exigée)
 /// - `GET  /sync/v1/snapshot` → instantané d'état v2 (en-tête de version)
 /// - `POST /sync/v1/full-sync` → push d'état v2 (version dans le corps)
+/// - `/sync/v1/playback`, `/sync/v1/local-files` → voir [PeerServices]
 ///
 /// Le serveur ne gère PAS la logique métier : il délègue à un
 /// `SyncEngine` fourni à la construction.
@@ -56,7 +78,15 @@ class SyncServer {
     this.allowedDevices = const {},
     this.onPairRequest,
     this.baselineOf = SyncBaseline.empty,
+    this.peer,
+    this.onPeerContact,
   });
+
+  /// Lecture et fichiers ; `null` : routes absentes (404).
+  final PeerServices? peer;
+
+  /// Un appareil de confiance vient d'appeler depuis cette adresse.
+  final Future<void> Function(DeviceId deviceId, String address)? onPeerContact;
 
   /// Moteur de synchronisation (logique métier).
   final SyncEngine engine;
@@ -164,6 +194,28 @@ class SyncServer {
         return;
       }
 
+      final caller = request.headers.value('x-device-id');
+      if (caller != null && allowedDevices.contains(caller)) {
+        await _reportContact(request, caller);
+      }
+
+      if (path.startsWith(SyncRoutes.playback) ||
+          path.startsWith(SyncRoutes.localFiles)) {
+        // Plus strict que les playlists : un appareil inconnu ou anonyme ne
+        // commande pas la lecture et ne lit aucun fichier.
+        if (caller == null || !allowedDevices.contains(caller)) {
+          _sendError(
+            request,
+            HttpStatus.forbidden,
+            'device_not_trusted',
+            code: 'device_not_trusted',
+          );
+          return;
+        }
+        await _handlePeer(request);
+        return;
+      }
+
       switch ('$method $path') {
         case 'GET $kSyncApiPrefix/health':
           await _handleHealth(request);
@@ -186,7 +238,77 @@ class SyncServer {
     } catch (e) {
       _sendError(request, HttpStatus.internalServerError, 'internal_error: $e');
     } finally {
-      await request.response.close();
+      try {
+        await request.response.close();
+      } catch (_) {
+        // Connexion coupée par le pair.
+      }
+    }
+  }
+
+  Future<void> _reportContact(HttpRequest request, DeviceId deviceId) async {
+    final address = request.connectionInfo?.remoteAddress.address;
+    if (address != null) await onPeerContact?.call(deviceId, address);
+  }
+
+  /// Lecture et fichiers ajoutés à la main (appareil déjà vérifié).
+  Future<void> _handlePeer(HttpRequest request) async {
+    final services = peer;
+    final path = request.uri.path;
+    switch ('${request.method} $path') {
+      case _ when services == null:
+        break;
+      case 'GET ${SyncRoutes.playback}':
+        _sendJson(request, HttpStatus.ok, {
+          'deviceName': deviceInfo.deviceName,
+          'platform': deviceInfo.platform,
+          ...services.playback(),
+        });
+        return;
+      case 'POST ${SyncRoutes.playback}':
+        final body = await _readJsonBody(request);
+        final playing = body != null && await services.play(body);
+        _sendJson(request, HttpStatus.ok, {'playing': playing});
+        return;
+      case 'POST ${SyncRoutes.playbackPause}':
+        await services.pause();
+        _sendJson(request, HttpStatus.ok, {'paused': true});
+        return;
+      case 'GET ${SyncRoutes.localFiles}':
+        _sendJson(request, HttpStatus.ok, {
+          'files': await services.localFiles(),
+        });
+        if (request.uri.queryParameters['notify'] == '1') {
+          services.onPeerFiles();
+        }
+        return;
+      case final call when call.startsWith('GET ${SyncRoutes.localFiles}/'):
+        final parts = path.substring(SyncRoutes.localFiles.length + 1).split('/');
+        final cover = parts.length == 2 && parts[1] == 'cover';
+        if (parts.length != 1 && !cover) break;
+        final file = await services.localFile(parts[0], cover: cover);
+        if (file == null) break;
+        await _sendFile(request, file);
+        return;
+    }
+    _sendError(
+      request,
+      HttpStatus.notFound,
+      'route_not_found',
+      code: 'route_not_found',
+    );
+  }
+
+  /// Envoie [file] au fil de la lecture du disque. Un pair parti en route
+  /// n'est pas une erreur : il redemandera le fichier.
+  Future<void> _sendFile(HttpRequest request, File file) async {
+    final response = request.response
+      ..contentLength = await file.length()
+      ..headers.contentType = ContentType.binary;
+    try {
+      await response.addStream(file.openRead());
+    } catch (_) {
+      // En-têtes déjà partis : rien d'autre à répondre.
     }
   }
 
@@ -263,6 +385,7 @@ class SyncServer {
     }
 
     final accepted = await onPair(deviceId);
+    if (accepted) await _reportContact(request, deviceId);
     _sendJson(request, HttpStatus.ok, {
       'paired': accepted,
       'deviceId': deviceInfo.deviceId,

@@ -33,9 +33,12 @@ import 'package:anymusic/core/theme/typography.dart';
 import 'package:anymusic/domain/models/player_state.dart';
 import 'package:anymusic/domain/models/song.dart';
 import 'package:anymusic/features/downloads/presentation/download_button.dart';
+import 'package:anymusic/features/devices/device_button.dart';
 import 'package:anymusic/features/player/player_controller.dart';
 import 'package:anymusic/features/player/smart_shuffle.dart';
 import 'package:anymusic/features/player/presentation/music_timeline.dart';
+import 'package:anymusic/features/player/presentation/playback_options.dart';
+import 'package:anymusic/features/player/presentation/player_gestures.dart';
 import 'package:anymusic/features/player/presentation/player_lyrics_section.dart';
 import 'package:anymusic/features/player/presentation/player_queue_panel.dart';
 import 'package:anymusic/features/playlists/playlists_controller.dart';
@@ -369,6 +372,8 @@ class _PlayerBody extends ConsumerWidget {
           children: [
             const PlayerLyricsSection(),
             DownloadButton(song: song, showRemove: true),
+            const PlaybackOptionsButton(showTime: true),
+            const DeviceButton(),
           ],
         ),
       ],
@@ -421,27 +426,32 @@ class _Cover extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return AnimatedScale(
-      scale: playing ? 1 : 0.94,
-      duration: AppMotion.of(context, AppMotion.slow),
-      curve: AppMotion.emphasized,
-      child: Container(
-        width: side,
-        height: side,
-        decoration: const BoxDecoration(
-          borderRadius: AppRadius.brLg,
-          boxShadow: AppElevation.strong,
-        ),
-        child: ClipRRect(
-          borderRadius: AppRadius.brLg,
-          // Nouvelle piste : fondu enchaîné des pochettes.
-          child: AmSwap(
-            switchKey: song.id,
-            child: SongCover(
-              key: const Key('player-cover'),
-              url: song.coverUrl,
-              title: song.title,
-              size: side,
+    return SwipeToSkip(
+      child: AnimatedScale(
+        scale: playing ? 1 : 0.94,
+        duration: AppMotion.of(context, AppMotion.slow),
+        curve: AppMotion.emphasized,
+        child: Container(
+          width: side,
+          height: side,
+          decoration: const BoxDecoration(
+            borderRadius: AppRadius.brLg,
+            boxShadow: AppElevation.strong,
+          ),
+          child: ClipRRect(
+            borderRadius: AppRadius.brLg,
+            // Nouvelle piste : fondu enchaîné des pochettes.
+            child: DoubleTapSeek(
+              child: AmSwap(
+                switchKey: song.id,
+                child: SongCover(
+                  key: const Key('player-cover'),
+                  url: song.coverUrl,
+                  title: song.title,
+                  size: side,
+                  radius: AppRadius.lg,
+                ),
+              ),
             ),
           ),
         ),
@@ -525,8 +535,8 @@ class _LikeButton extends StatelessWidget {
 }
 
 /// Positions `1:23 / 4:46` sous la barre ; durée inconnue affichée `--:--`
-/// (jamais une durée fabriquée).
-class _TimesRow extends StatelessWidget {
+/// (jamais une durée fabriquée). Toucher la durée montre le temps restant.
+class _TimesRow extends StatefulWidget {
   const _TimesRow({
     required this.position,
     required this.duration,
@@ -538,21 +548,54 @@ class _TimesRow extends StatelessWidget {
   final AmTokens tokens;
 
   @override
+  State<_TimesRow> createState() => _TimesRowState();
+}
+
+class _TimesRowState extends State<_TimesRow> {
+  bool _remaining = false;
+
+  @override
   Widget build(BuildContext context) {
-    final textTheme = Theme.of(context).textTheme;
-    final style = textTheme.bodySmall?.copyWith(color: tokens.textSecondary);
+    final style = Theme.of(context).textTheme.bodySmall?.copyWith(
+      color: widget.tokens.textSecondary,
+      fontFeatures: const [FontFeature.tabularFigures()],
+    );
+    final duration = widget.duration;
+    final left = duration == null || duration < widget.position
+        ? Duration.zero
+        : duration - widget.position;
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
         Text(
-          formatPlayerDuration(position),
+          formatPlayerDuration(widget.position),
           key: const Key('player-position'),
           style: style,
         ),
-        Text(
-          duration == null ? '--:--' : formatPlayerDuration(duration!),
-          key: const Key('player-duration'),
-          style: style,
+        MouseRegion(
+          cursor: SystemMouseCursors.click,
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: () => setState(() => _remaining = !_remaining),
+            child: Padding(
+              // Cible plus grande que le texte.
+              padding: const EdgeInsets.fromLTRB(
+                AppSpacing.xl,
+                AppSpacing.sm,
+                0,
+                AppSpacing.sm,
+              ),
+              child: Text(
+                duration == null
+                    ? '--:--'
+                    : _remaining
+                    ? '−${formatPlayerDuration(left)}'
+                    : formatPlayerDuration(duration),
+                key: const Key('player-duration'),
+                style: style,
+              ),
+            ),
+          ),
         ),
       ],
     );
@@ -649,15 +692,19 @@ class _ControlRow extends StatelessWidget {
             // Répétition (droite)
             IconControlButton(
               key: const Key('player-repeat'),
-              icon: ControlIcons.repeatAll,
+              icon: state.repeatMode == RepeatMode.one
+                  ? ControlIcons.repeatOne
+                  : ControlIcons.repeatAll,
               active: isRepeating,
               toggle: true,
               activeColor: tokens.accentPrimary,
               inactiveColor: tokens.textSecondary,
               onPressed: enabled ? onRepeatToggle : null,
-              semanticsLabel: isRepeating
-                  ? 'Désactiver la répétition'
-                  : 'Activer la répétition',
+              semanticsLabel: switch (state.repeatMode) {
+                RepeatMode.off => 'Activer la répétition',
+                RepeatMode.all => 'Répéter toute la liste',
+                RepeatMode.one => 'Répéter le morceau en cours',
+              },
               tokens: tokens,
             ),
           ],

@@ -56,6 +56,13 @@ class SyncRoutes {
   static const String snapshot = '$kSyncApiPrefix/snapshot';
   static const String fullSync = '$kSyncApiPrefix/full-sync';
 
+  /// Lecture en cours (GET), reprise ici d'une lecture (POST), pause.
+  static const String playback = '$kSyncApiPrefix/playback';
+  static const String playbackPause = '$kSyncApiPrefix/playback/pause';
+
+  /// Fichiers ajoutés à la main : liste, puis `/<id>` et `/<id>/cover`.
+  static const String localFiles = '$kSyncApiPrefix/local-files';
+
   const SyncRoutes._();
 }
 

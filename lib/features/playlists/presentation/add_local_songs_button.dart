@@ -1,4 +1,4 @@
-/// Bouton « Depuis le téléphone » d'une playlist (Android seulement).
+/// Bouton « Depuis le téléphone » (ou « Depuis le PC ») d'une playlist.
 library;
 
 import 'dart:async';
@@ -10,9 +10,11 @@ import 'package:anymusic/core/toast/am_toast.dart';
 import 'package:anymusic/data/downloads/local_audio_importer.dart';
 import 'package:anymusic/data/lyrics/lyrics_repository.dart';
 import 'package:anymusic/domain/models/song.dart';
+import 'package:anymusic/features/devices/device_link.dart';
 import 'package:anymusic/features/downloads/downloads_controller.dart';
 import 'package:anymusic/features/playlists/playlists_controller.dart';
 import 'package:anymusic/shared/icons/app_icon.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_mingcute/flutter_mingcute.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -36,6 +38,7 @@ class _AddLocalSongsButtonState extends ConsumerState<AddLocalSongsButton> {
     final downloads = ref.read(downloadsControllerProvider.notifier);
     final lyrics = ref.read(lyricsRepositoryProvider);
     final bus = ref.read(amToastBusProvider);
+    final link = ref.read(deviceLinkProvider);
     setState(() => _busy = true);
     try {
       final picked = await importer.pick();
@@ -46,7 +49,11 @@ class _AddLocalSongsButtonState extends ConsumerState<AddLocalSongsButton> {
         if (result is Ok<Playlist, Failure>) added++;
         if (song.artists.isNotEmpty) unawaited(lyrics.saveForDownload(song));
       }
-      if (picked.songs.isNotEmpty) await downloads.load();
+      if (picked.songs.isNotEmpty) {
+        await downloads.load();
+        // L'autre appareil vient chercher ces fichiers.
+        link.syncFiles(notify: true).ignore();
+      }
       final failed = picked.failed + picked.songs.length - added;
       bus.emit(
         AmToastEvent(
@@ -74,11 +81,14 @@ class _AddLocalSongsButtonState extends ConsumerState<AddLocalSongsButton> {
     final importer = ref.watch(localAudioImporterProvider);
     if (importer == null) return const SizedBox.shrink();
     final tokens = context.amTokens;
+    final onPc = defaultTargetPlatform == TargetPlatform.windows;
     return Semantics(
       key: const Key('playlist-add-local'),
       button: true,
       enabled: !_busy,
-      label: 'Ajouter des musiques du téléphone',
+      label: onPc
+          ? 'Ajouter des musiques du PC'
+          : 'Ajouter des musiques du téléphone',
       child: OutlinedButton.icon(
         style: OutlinedButton.styleFrom(
           minimumSize: const Size(44, 44),
@@ -88,7 +98,13 @@ class _AddLocalSongsButtonState extends ConsumerState<AddLocalSongsButton> {
         ),
         onPressed: _busy ? null : () => _add(importer),
         icon: const AppIcon(MingCuteIcons.folderLine),
-        label: Text(_busy ? 'Ajout en cours…' : 'Depuis le téléphone'),
+        label: Text(
+          _busy
+              ? 'Ajout en cours…'
+              : onPc
+              ? 'Depuis le PC'
+              : 'Depuis le téléphone',
+        ),
       ),
     );
   }

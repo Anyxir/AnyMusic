@@ -473,7 +473,7 @@ class LocalDownloadRepository implements DownloadRepository {
         durationSeconds: song.durationSeconds,
         coverUrl: song.coverUrl,
         localPath: target.path,
-        qualityLabel: 'Fichier du téléphone',
+        qualityLabel: 'Fichier ajouté',
         bitrateKbps: bitrateKbps,
         bytes: target.lengthSync(),
         year: song.year,

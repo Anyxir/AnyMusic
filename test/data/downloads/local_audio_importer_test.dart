@@ -8,7 +8,9 @@ import 'package:anymusic/core/errors/result.dart';
 import 'package:anymusic/data/covers/offline_covers.dart';
 import 'package:anymusic/data/downloads/local_audio_importer.dart';
 import 'package:anymusic/data/downloads/local_download_repository.dart';
+import 'package:anymusic/data/downloads/local_file_sync.dart';
 import 'package:anymusic/domain/repositories/download_repository.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -58,6 +60,31 @@ void main() {
 
   Future<List<DownloadedTrack>> tracks() async =>
       (await downloads.list() as Ok<List<DownloadedTrack>, Failure>).value;
+
+  test('sur PC, le fichier d’origine reste en place', () async {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    const channel = MethodChannel('anymusic/window');
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    final original = File('${directory.path}/Mon titre.mp3')
+      ..writeAsStringSync('son');
+    messenger.setMockMethodCallHandler(
+      channel,
+      (_) async => [
+        {'path': original.path, 'name': 'Mon titre.mp3'},
+        {'path': '${directory.path}/absent.mp3', 'name': 'absent.mp3'},
+      ],
+    );
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+
+    final result = await LocalAudioImporter(downloads, covers).pick();
+    expect(result!.songs.single.title, 'Mon titre');
+    expect(result.failed, 1);
+    expect(original.readAsStringSync(), 'son');
+    final stored = (await tracks()).single;
+    expect(stored.id, 'local_${await sha1OfFile(original.path)}');
+    expect(File(stored.localPath).readAsStringSync(), 'son');
+  }, skip: !Platform.isWindows);
 
   test('lit les métadonnées et la pochette du fichier', () async {
     final png = Uint8List.fromList([

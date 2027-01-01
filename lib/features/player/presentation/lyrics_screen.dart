@@ -255,6 +255,7 @@ class _NowPlaying extends StatelessWidget {
                     url: song.coverUrl,
                     title: song.title,
                     size: c.maxWidth,
+                    radius: AppRadius.lg,
                   ),
                 ),
               ),

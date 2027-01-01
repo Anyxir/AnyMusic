@@ -218,6 +218,81 @@ class SyncClient {
     }
   }
 
+  /// Lecture en cours sur le pair : `GET /sync/v1/playback`.
+  Future<Result<Map<String, Object?>, Failure>> playback() =>
+      _object(() => _dio.get(SyncRoutes.playback));
+
+  /// Fait jouer [checkpoint] au pair. Il ne répond qu'une fois le morceau
+  /// ouvert, d'où l'attente plus longue.
+  Future<Result<Map<String, Object?>, Failure>> sendPlayback(
+    Map<String, Object?> checkpoint,
+  ) => _object(
+    () => _dio.post(
+      SyncRoutes.playback,
+      data: checkpoint,
+      options: Options(receiveTimeout: const Duration(seconds: 20)),
+    ),
+  );
+
+  /// Met le pair en pause.
+  Future<Result<Map<String, Object?>, Failure>> pausePlayback() =>
+      _object(() => _dio.post(SyncRoutes.playbackPause));
+
+  /// Fichiers ajoutés à la main sur le pair. [notify] : il vient ensuite
+  /// chercher les nôtres.
+  Future<Result<Map<String, Object?>, Failure>> localFiles({
+    bool notify = false,
+  }) => _object(
+    () => _dio.get(
+      SyncRoutes.localFiles,
+      queryParameters: {if (notify) 'notify': '1'},
+    ),
+  );
+
+  /// Copie le fichier [id] du pair dans [path] ; `false` s'il ne le rend pas.
+  Future<bool> downloadLocalFile(String id, String path) async {
+    try {
+      final response = await _dio.download(
+        '${SyncRoutes.localFiles}/$id',
+        path,
+      );
+      return response.statusCode == 200;
+    } on DioException {
+      return false;
+    }
+  }
+
+  /// Pochette du fichier [id] du pair, `null` s'il n'en a pas.
+  Future<List<int>?> localCover(String id) async {
+    try {
+      final response = await _dio.get<List<int>>(
+        '${SyncRoutes.localFiles}/$id/cover',
+        options: Options(responseType: ResponseType.bytes),
+      );
+      return response.statusCode == 200 ? response.data : null;
+    } on DioException {
+      return null;
+    }
+  }
+
+  /// Échange JSON commun : 404 = pair d'une version qui n'a pas la route.
+  Future<Result<Map<String, Object?>, Failure>> _object(
+    Future<Response<dynamic>> Function() send,
+  ) async {
+    try {
+      final response = await send();
+      final data = response.data;
+      return switch (response.statusCode) {
+        200 when data is Map => Ok(data.cast<String, Object?>()),
+        403 => const Err(SyncTransportFailure('device_not_trusted')),
+        404 => const Err(SyncTransportFailure('peer_outdated')),
+        final status => Err(SyncTransportFailure('http_$status')),
+      };
+    } on DioException catch (e) {
+      return Err(_mapDioError(e));
+    }
+  }
+
   /// Mappe un 400 : « sans version dans le corps » = pair v1 refusé le nôtre
   /// (incompatibilité de protocole) ; « 400 porteur de sa version » = refus
   /// légitime d'un pair v2 (payload malformé, etc.).

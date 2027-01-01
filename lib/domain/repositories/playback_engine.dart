@@ -63,6 +63,14 @@ abstract interface class PlaybackEngine {
   /// pistes et son affichage reviennent au contrôleur, jamais au moteur.
   Future<void> setMuted(bool muted);
 
+  /// Volume de l'app, de 0 à 1. Conservé d'une piste à l'autre, comme la
+  /// sourdine, qui reste prioritaire.
+  Future<void> setVolume(double volume);
+
+  /// Vitesse de lecture (1 = normale), hauteur du son conservée. Conservée
+  /// d'une piste à l'autre.
+  Future<void> setRate(double rate);
+
   /// Libère les ressources natives. Idempotent.
   Future<void> dispose();
 }

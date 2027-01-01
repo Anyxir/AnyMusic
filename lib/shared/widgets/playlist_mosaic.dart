@@ -57,7 +57,7 @@ class PlaylistMosaic extends StatelessWidget {
         ),
       );
     } else if ((playlist.coverUrl ?? '').isEmpty && covers.length == 4) {
-      Widget cell(int i) => SongCover(url: covers[i], size: size / 2);
+      Widget cell(int i) => SongCover(url: covers[i], size: size / 2, radius: 0);
       content = Column(
         children: [
           Row(children: [cell(0), cell(1)]),
@@ -65,7 +65,7 @@ class PlaylistMosaic extends StatelessWidget {
         ],
       );
     } else if (playlistCoverUrl(playlist) case final url?) {
-      content = SongCover(url: url, size: size);
+      content = SongCover(url: url, size: size, radius: 0);
     } else {
       final name = playlist.name.trim();
       content = DecoratedBox(

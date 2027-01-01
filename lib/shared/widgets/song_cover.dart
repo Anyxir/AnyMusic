@@ -30,7 +30,7 @@ import 'package:anymusic/shared/icons/app_icon.dart';
 /// Pochette de [title] (nom affiché dans le libellé de sémantique),
 /// chargée depuis [url] ; `null` → repli immédiat.
 class SongCover extends StatelessWidget {
-  const SongCover({super.key, this.url, this.size, this.title});
+  const SongCover({super.key, this.url, this.size, this.title, this.radius});
 
   /// URL de la pochette ; `null` (source sans pochette) → repli immédiat.
   final String? url;
@@ -43,6 +43,10 @@ class SongCover extends StatelessWidget {
   /// Titre du morceau : présent → la pochette porte la sémantique
   /// « Pochette de X » ; absent → purement décorative.
   final String? title;
+
+  /// Arrondi, `null` → jeton des vignettes. À donner quand le parent découpe
+  /// la pochette : le liseré suit la même forme. 0 → sans liseré.
+  final double? radius;
 
   @override
   Widget build(BuildContext context) {
@@ -57,6 +61,7 @@ class SongCover extends StatelessWidget {
           return SongCover(
             url: url,
             title: title,
+            radius: this.radius,
             size: side.isFinite && side > 0 ? side : tokens.size56,
           );
         },
@@ -65,31 +70,42 @@ class SongCover extends StatelessWidget {
     final size = requested;
     final dpr = MediaQuery.devicePixelRatioOf(context);
 
-    final cover = ClipRRect(
-      borderRadius: BorderRadius.circular(tokens.radiusSm),
-      child: SizedBox(
-        width: size,
-        height: size,
-        child: (url == null || url!.isEmpty)
-            ? _FallbackCover(tokens: tokens, size: size)
-            : Image(
-                image: coverImage(
-                  url!,
-                  cacheWidth: math.max((size * dpr).round(), 1),
+    final radius = BorderRadius.circular(this.radius ?? tokens.radiusSm);
+    final cover = DecoratedBox(
+      // Liseré neutre : une pochette sombre ne se fond pas dans la page.
+      position: DecorationPosition.foreground,
+      decoration: BoxDecoration(
+        borderRadius: radius,
+        border: this.radius == 0
+            ? null
+            : Border.all(color: const Color(0x1AFFFFFF)),
+      ),
+      child: ClipRRect(
+        borderRadius: radius,
+        child: SizedBox(
+          width: size,
+          height: size,
+          child: (url == null || url!.isEmpty)
+              ? _FallbackCover(tokens: tokens, size: size)
+              : Image(
+                  image: coverImage(
+                    url!,
+                    cacheWidth: math.max((size * dpr).round(), 1),
+                  ),
+                  width: size,
+                  height: size,
+                  fit: BoxFit.cover,
+                  filterQuality: FilterQuality.medium,
+                  // Chargement discret : un voile fumé à la place du frame,
+                  // jamais une roue de chargement.
+                  loadingBuilder: (context, child, loadingProgress) =>
+                      loadingProgress == null
+                      ? child
+                      : _FallbackCover(tokens: tokens, size: size),
+                  errorBuilder: (context, error, stackTrace) =>
+                      _FallbackCover(tokens: tokens, size: size),
                 ),
-                width: size,
-                height: size,
-                fit: BoxFit.cover,
-                filterQuality: FilterQuality.medium,
-                // Chargement discret : un voile fumé à la place du frame,
-                // jamais une roue de chargement.
-                loadingBuilder: (context, child, loadingProgress) =>
-                    loadingProgress == null
-                    ? child
-                    : _FallbackCover(tokens: tokens, size: size),
-                errorBuilder: (context, error, stackTrace) =>
-                    _FallbackCover(tokens: tokens, size: size),
-              ),
+        ),
       ),
     );
 

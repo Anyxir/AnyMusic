@@ -37,7 +37,7 @@ double fadeVolumeAt({
   required int steps,
   required int step,
 }) {
-  final t = steps <= 1 ? 1.0 : step / (steps - 1);
+  final t = steps <= 1 ? 1.0 : math.min(1.0, step / (steps - 1));
   final eased = t * t;
   return math.max(0.0, math.min(100.0, from + (to - from) * eased));
 }

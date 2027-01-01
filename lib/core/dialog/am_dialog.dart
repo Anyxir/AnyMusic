@@ -38,6 +38,7 @@ Future<T?> showAmDialog<T>({
   required List<GlassDialogAction> actions,
   String? title,
   String? message,
+  Widget? content,
   double maxWidth = 360,
 }) {
   return showGeneralDialog<T>(
@@ -73,6 +74,7 @@ Future<T?> showAmDialog<T>({
         actions: actions,
         title: title,
         message: message,
+        content: content,
       ),
     ),
   );
@@ -159,11 +161,17 @@ class _AmDialogPageState extends State<_AmDialogPage> {
 /// Panneau E-18 : `rounded-[20px]`, padding 20, header titre + description,
 /// actions en ligne. Le verre vient du `GlassCard` du package.
 class _AmDialogPanel extends StatelessWidget {
-  const _AmDialogPanel({required this.actions, this.title, this.message});
+  const _AmDialogPanel({
+    required this.actions,
+    this.title,
+    this.message,
+    this.content,
+  });
 
   final List<GlassDialogAction> actions;
   final String? title;
   final String? message;
+  final Widget? content;
 
   Widget _actionButton(BuildContext context, GlassDialogAction action) {
     final variant = switch ((action.isPrimary, action.isDestructive)) {
@@ -214,6 +222,7 @@ class _AmDialogPanel extends StatelessWidget {
                 textAlign: TextAlign.center,
                 style: TextStyle(fontSize: 14, color: tokens.textSecondary),
               ),
+            if (content != null) ...[const SizedBox(height: 16), content!],
             const SizedBox(height: 20),
             // Actions en ligne (E-18) : `gap` + boutons cancel + danger.
             Row(

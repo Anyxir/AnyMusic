@@ -155,6 +155,8 @@ class MediaKitPlaybackEngine implements PlaybackEngine {
         );
       }
     });
+    // Le premier fondu entrant part du silence.
+    unawaited(_player.setVolume(0));
   }
 
   final Player _player;
@@ -195,13 +197,28 @@ class MediaKitPlaybackEngine implements PlaybackEngine {
   /// perception logarithmique de l'oreille).
   static const _fadeSteps = 40;
 
+  double _volume = 100;
+  bool _muted = false;
+
+  /// Lecture demandée : en pause, le volume natif reste à zéro.
+  bool _audible = false;
+
+  /// Volume natif visé quand la musique joue.
+  double get _level => _muted ? 0 : _volume;
+
+  /// Applique [_level], sauf pendant un fondu (qui le vise déjà) ou en pause
+  /// (le prochain fondu entrant le visera).
+  Future<void> _applyLevel() async {
+    if (_audible && _fadeTimer == null) await _player.setVolume(_level);
+  }
+
   /// Annule le fondu en cours (avant d'en lancer un nouveau).
   void _cancelFade() {
     _fadeTimer?.cancel();
     _fadeTimer = null;
   }
 
-  /// Fondu entrant : volume actuel → 100 sur [_fadeDuration].
+  /// Fondu entrant : volume actuel → [_level] sur [_fadeDuration].
   ///
   /// On lit le volume actuel au lieu de forcer 0 : un saut brutal de
   /// volume produit un clic audible (grésillement) — retour 2026-10-26.
@@ -213,7 +230,7 @@ class MediaKitPlaybackEngine implements PlaybackEngine {
       (timer) {
         step++;
         _player.setVolume(
-          fadeVolumeAt(from: from, to: 100, steps: _fadeSteps, step: step),
+          fadeVolumeAt(from: from, to: _level, steps: _fadeSteps, step: step),
         );
         if (step >= _fadeSteps) {
           timer.cancel();
@@ -280,6 +297,7 @@ class MediaKitPlaybackEngine implements PlaybackEngine {
   @override
   Future<void> play() async {
     _cancelFade();
+    _audible = true;
     // Fondu entrant : volume de 0 → 100 avant de lancer la lecture
     // (retour 2026-10-26 : évite le clic de démarrage).
     _fadeIn();
@@ -289,6 +307,7 @@ class MediaKitPlaybackEngine implements PlaybackEngine {
   @override
   Future<void> pause() async {
     _cancelFade();
+    _audible = false;
     // Fondu sortant : volume de 100 → 0 puis pause réelle (retour
     // 2026-10-26 : évite la coupure brutale).
     _fadeOut(() => _player.pause());
@@ -298,7 +317,19 @@ class MediaKitPlaybackEngine implements PlaybackEngine {
   Future<void> seek(Duration position) => _player.seek(position);
 
   @override
-  Future<void> setMuted(bool muted) => _player.setVolume(muted ? 0 : 100);
+  Future<void> setMuted(bool muted) {
+    _muted = muted;
+    return _applyLevel();
+  }
+
+  @override
+  Future<void> setVolume(double volume) {
+    _volume = volume.clamp(0.0, 1.0) * 100;
+    return _applyLevel();
+  }
+
+  @override
+  Future<void> setRate(double rate) => _player.setRate(rate);
 
   @override
   Future<void> dispose() async {

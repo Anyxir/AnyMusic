@@ -31,6 +31,7 @@ class _SyncPrefsKeys {
   static const String deviceName = 'sync_device_name';
   static const String baseline = 'sync_baseline';
   static const String lastSyncAt = 'sync_last_sync_at';
+  static const String unpaired = 'sync_unpaired';
 }
 
 /// Dernier état effectivement **convenu** entre appareils (synchro v2).
@@ -178,8 +179,28 @@ class SyncConfig {
     );
   }
 
+  /// Retient l'adresse [ip] d'où l'appareil de confiance [deviceId] vient
+  /// d'appeler : associer d'un seul côté suffit, et une adresse changée par la
+  /// box se corrige seule. `true` si l'adresse utilisée a changé.
+  ///
+  /// Sans effet après une dissociation volontaire, ni pour un autre appareil
+  /// que celui déjà associé.
+  Future<bool> learnPeerAddress(DeviceId deviceId, String ip) async {
+    if (!trustedDevices.contains(deviceId)) return false;
+    if (pairedDeviceId == null) {
+      if (_read(() => prefs.getBool(_SyncPrefsKeys.unpaired)) ?? false) {
+        return false;
+      }
+    } else if (pairedDeviceId != deviceId || pairedDeviceIp == ip) {
+      return false;
+    }
+    await pairWithDevice(ip, deviceId);
+    return true;
+  }
+
   /// Supprime le pairing (l'appareil reste dans la liste de confiance).
   Future<void> unpair() async {
+    await prefs.setBool(_SyncPrefsKeys.unpaired, true);
     pairedDeviceIp = null;
     pairedDeviceId = null;
     await prefs.remove(_SyncPrefsKeys.pairedDeviceIp);
@@ -189,6 +210,8 @@ class SyncConfig {
   /// Ajoute un appareil à la liste de confiance (TOFU).
   Future<void> trustDevice(DeviceId deviceId) async {
     trustedDevices.add(deviceId);
+    // Nouvelle demande d'association : la dissociation passée est levée.
+    await prefs.remove(_SyncPrefsKeys.unpaired);
     await prefs.setStringList(
       _SyncPrefsKeys.trustedDevices,
       trustedDevices.toList(),

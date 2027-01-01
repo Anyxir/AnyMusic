@@ -11,6 +11,7 @@
 #include <optional>
 #include <string>
 
+#include "audio_import.h"
 #include "flutter/generated_plugin_registrant.h"
 
 namespace {
@@ -328,6 +329,8 @@ bool FlutterWindow::OnCreate() {
           result->Success();
         } else if (call.method_name() == "getPlacement") {
           result->Success(GetPlacement());
+        } else if (call.method_name() == "pickAudio") {
+          result->Success(PickAudioFiles(GetHandle()));
         } else if (call.method_name() == "setPlacement") {
           const auto* saved =
               std::get_if<flutter::EncodableList>(call.arguments());

@@ -19,6 +19,9 @@ class LyricClock {
   double _since = 0;
   bool playing = false;
 
+  /// Vitesse de lecture : secondes de musique par seconde réelle.
+  double rate = 1;
+
   /// Temps affiché, en secondes.
   double get time => _time;
 
@@ -36,8 +39,9 @@ class LyricClock {
 
   void advance(double dt) {
     if (!playing) return;
+    dt *= rate;
     _since += dt;
-    // Lecteur muet : jamais plus d'1,5 s d'avance sur lui.
+    // Lecteur muet : jamais plus d'1,5 s de musique d'avance.
     final expected = _base + math.min(_since, _maxLead);
     _time += dt;
     final gap = expected - _time;

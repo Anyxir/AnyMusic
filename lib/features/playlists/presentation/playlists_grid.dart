@@ -296,7 +296,7 @@ class _ArtistImage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => ClipOval(
-    child: SongCover(url: artist.imageUrl, size: side),
+    child: SongCover(url: artist.imageUrl, size: side, radius: side / 2),
   );
 }
 

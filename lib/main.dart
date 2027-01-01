@@ -46,13 +46,18 @@ import 'package:anymusic/features/downloads/lifecycle/download_toast_listener.da
 import 'package:anymusic/features/player/canvas/canvas_controller.dart';
 import 'package:anymusic/features/player/media_session_listener.dart';
 import 'package:anymusic/features/downloads/downloads_controller.dart';
+import 'package:anymusic/features/player/playback_memory.dart';
 import 'package:anymusic/features/player/player_controller.dart';
+import 'package:anymusic/features/player/player_shortcuts.dart';
 import 'package:anymusic/features/player/presentation/music_timeline.dart';
 import 'package:anymusic/features/player/smart_shuffle.dart';
 import 'package:anymusic/features/player/taskbar_listener.dart';
 import 'package:anymusic/features/search/search_controller.dart';
 import 'package:anymusic/core/theme/glass_theme.dart';
 import 'package:anymusic/core/theme/lucid_appearance.dart';
+import 'package:anymusic/data/downloads/local_file_sync.dart';
+import 'package:anymusic/features/devices/device_link.dart';
+import 'package:anymusic/features/player/discord_presence.dart';
 import 'package:anymusic/sync/sync_feature.dart';
 import 'package:anymusic/shared/widgets/smooth_wheel_scroll.dart';
 import 'package:flutter/material.dart';
@@ -166,6 +171,8 @@ Future<void> main() async {
     await windowManager.ensureInitialized();
   }
 
+  final prefs = await SharedPreferences.getInstance();
+
   late final AnyAudioHandler androidHandler;
   final container = ProviderContainer(
     overrides: [
@@ -184,7 +191,7 @@ Future<void> main() async {
         (ref) => CatalogSuggestions(ref.watch(searchRepositoryProvider)).call,
       ),
       ...downloads.overrides,
-      if (defaultTargetPlatform == TargetPlatform.android)
+      if (defaultTargetPlatform == TargetPlatform.android || Platform.isWindows)
         localAudioImporterProvider.overrideWithValue(
           LocalAudioImporter(downloads.downloads, OfflineCovers.current!),
         ),
@@ -194,6 +201,11 @@ Future<void> main() async {
       // (PlaylistsGrid / fiche artiste → ErrorWidget gris en release).
       buildLikedArtistsOverride(),
       ...buildSyncOverrides(playlistRepo: playlists.playlists),
+      // Lecture passée d'un appareil à l'autre, fichiers ajoutés à la main.
+      peerServicesProvider.overrideWith((ref) => ref.watch(deviceLinkProvider)),
+      localFileSyncProvider.overrideWithValue(
+        LocalFileSync(downloads.downloads, OfflineCovers.current!, prefs),
+      ),
       ...buildImportOverrides(httpClient: httpClient),
       soundAnalyzerProvider.overrideWith(
         (ref) => MediaKitSoundAnalyzer(
@@ -244,11 +256,9 @@ Future<void> main() async {
   );
 
   // Checkpoint de lecture (spec D4/D5) : les préférences sont lues UNE fois
-  // ici, partagées par l'écrivain, la restauration au montage et le loader
+  // plus haut, partagées par l'écrivain, la restauration au montage et le loader
   // du handler — les deux rôles de l'isolat (app au premier plan, service
   // de réveil) passent par ce même montage.
-  final prefs = await SharedPreferences.getInstance();
-
   // Handler audio_service unique de l'isole — Android uniquement (spec D9 :
   // Windows garde sa SMTC, aucun service). `AudioServiceActivity` réutilise
   // le moteur mis en cache par le réveil : UI et service partagent CE
@@ -319,6 +329,16 @@ Future<void> main() async {
           .restoreFromCheckpointIfIdle(checkpoint),
     );
   }
+
+  // Fichiers ajoutés à la main : échangés au démarrage et à chaque retour
+  // dans l'app, des deux côtés.
+  void syncFiles() =>
+      container.read(deviceLinkProvider).syncFiles(notify: true).ignore();
+  syncFiles();
+  AppLifecycleListener(onResume: syncFiles);
+
+  rememberPlayback(container, prefs);
+  if (discordAvailable) container.listen(discordPresenceProvider, (_, _) {});
 
   final lastPage = loadLastPage(prefs);
 
@@ -563,7 +583,9 @@ class _AnymusicAppState extends State<AnymusicApp> {
                   children: [
                     Positioned.fill(child: _RootAmBackground(router: _router)),
                     Positioned.fill(
-                      child: WindowFullscreenKeys(child: routedTree),
+                      child: WindowFullscreenKeys(
+                        child: PlayerShortcuts(child: routedTree),
+                      ),
                     ),
                     // Chrome de fenêtre AnyMusic en superposition : les contrôles
                     // (réduire / agrandir ↔ restaurer / fermer) font partie de la

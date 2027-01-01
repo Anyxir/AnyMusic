@@ -65,6 +65,7 @@ class _LyricsViewState extends ConsumerState<LyricsView> {
     super.initState();
     final s = ref.read(playerControllerProvider);
     _stage = _newStage();
+    _clock.rate = s.rate;
     _clock.sync(
       _seconds(s.position),
       playing: s.status == PlayerStatus.playing,
@@ -201,6 +202,7 @@ class _LyricsViewState extends ConsumerState<LyricsView> {
   @override
   Widget build(BuildContext context) {
     ref.listen(playerControllerProvider, (prev, next) {
+      _clock.rate = next.rate;
       if (prev?.position != next.position || prev?.status != next.status) {
         _clock.sync(
           _seconds(next.position),

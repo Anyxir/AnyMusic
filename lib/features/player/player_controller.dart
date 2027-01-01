@@ -331,8 +331,11 @@ class PlayerNotifier extends Notifier<PlayerState> {
       smartShuffle: state.smartShuffle,
       playOrder: sameQueue ? state.playOrder : null,
       suggestedIds: suggestedIds ?? (sameQueue ? state.suggestedIds : const {}),
-      // Le moteur garde sa sourdine d'un morceau à l'autre.
+      // Le moteur garde son, volume et vitesse d'un morceau à l'autre.
       muted: state.muted,
+      volume: state.volume,
+      rate: state.rate,
+      stopAtTrackEnd: state.stopAtTrackEnd,
     );
     // La file vient de changer : l'ordre mélangé (s'il est en service) doit
     // couvrir exactement cette nouvelle file.
@@ -438,7 +441,15 @@ class PlayerNotifier extends Notifier<PlayerState> {
   ///
   /// File vide : aucune action (rien de restaurable, jamais d'état fabriqué).
   /// Index hors bornes : borné à la file (jamais d'invention hors file).
-  Future<void> restoreFromCheckpoint(PlaybackCheckpoint checkpoint) async {
+  ///
+  /// [autoPlay] : lecture reprise d'un autre appareil. [queueIsPlayOrder] : la
+  /// file est déjà dans l'ordre d'écoute ([handoff]), l'aléatoire ne la
+  /// remélange pas.
+  Future<void> restoreFromCheckpoint(
+    PlaybackCheckpoint checkpoint, {
+    bool autoPlay = false,
+    bool queueIsPlayOrder = false,
+  }) async {
     if (checkpoint.queue.isEmpty) return;
     var index = checkpoint.currentIndex;
     if (index < 0) index = 0;
@@ -447,13 +458,48 @@ class PlayerNotifier extends Notifier<PlayerState> {
     setRepeatMode(checkpoint.repeatMode);
     setShuffle(checkpoint.shuffle);
     state = state.copyWith(smartShuffle: checkpoint.smartShuffle);
-    await _play(
+    final opening = _play(
       checkpoint.queue[index],
       queue: List<Song>.unmodifiable(checkpoint.queue),
       currentIndex: index,
-      autoPlay: false,
+      autoPlay: autoPlay,
       startPosition: checkpoint.position,
       suggestedIds: checkpoint.suggestedIds,
+    );
+    // `_play` a déjà publié la file (et tiré un ordre) avant sa première
+    // attente : l'ordre d'écoute reçu le remplace.
+    if (queueIsPlayOrder && state.shuffle) {
+      _setShuffleOrder([for (var i = 0; i < state.queue.length; i++) i]);
+    }
+    await opening;
+  }
+
+  /// Lecture courante à confier à un autre appareil, file rangée dans l'ordre
+  /// d'écoute ; `null` sans morceau.
+  ///
+  /// shortcut: 20 titres avant et 280 après, à élargir si des files plus
+  /// longues doivent suivre (un échange est borné à 256 Ko).
+  PlaybackCheckpoint? handoff() {
+    final current = state.currentIndex;
+    if (state.song == null || current == null) return null;
+    final order =
+        state.playOrder ?? [for (var i = 0; i < state.queue.length; i++) i];
+    final rank = order.indexOf(current);
+    if (rank < 0) return null;
+    final start = max(0, rank - 20);
+    final queue = [
+      for (final i in order.skip(start).take(300)) state.queue[i],
+    ];
+    final ids = {for (final song in queue) song.id};
+    return PlaybackCheckpoint(
+      queue: queue,
+      currentIndex: rank - start,
+      position: state.position,
+      repeatMode: state.repeatMode,
+      shuffle: state.shuffle,
+      smartShuffle: state.smartShuffle,
+      suggestedIds: state.suggestedIds.intersection(ids),
+      updatedAt: DateTime.now().millisecondsSinceEpoch,
     );
   }
 
@@ -626,6 +672,8 @@ class PlayerNotifier extends Notifier<PlayerState> {
       smartShuffle: state.smartShuffle,
       suggestedIds: state.suggestedIds,
       muted: state.muted,
+      volume: state.volume,
+      rate: state.rate,
     );
     _syncShuffleOrder(force: true);
     try {
@@ -937,13 +985,22 @@ class PlayerNotifier extends Notifier<PlayerState> {
 
   /// Auto-avance à la fin de piste (`ProcessingState.completed`) selon
   /// `repeatMode`. Jamais d'avance au-delà de la file : `off` s'arrête.
+  ///
+  /// Minuteur « fin du titre » : le suivant est préparé, en pause.
   Future<void> _autoAdvanceOnCompleted(int generation) async {
-    final target = _peekNext();
-    if (target == null) return;
     // Course avec une action utilisateur : l'événement a vieilli.
     if (generation != _generation) return;
+    final stop = state.stopAtTrackEnd;
+    if (stop) state = state.copyWith(stopAtTrackEnd: false);
+    final target = _peekNext();
+    if (target == null) return;
     if (target < 0 || target >= state.queue.length) return;
-    await _play(state.queue[target], queue: state.queue, currentIndex: target);
+    await _play(
+      state.queue[target],
+      queue: state.queue,
+      currentIndex: target,
+      autoPlay: !stop,
+    );
   }
 
   /// Index d'insertion de `playNext`, cohérent avec l'ordre mélangé.
@@ -1037,6 +1094,41 @@ class PlayerNotifier extends Notifier<PlayerState> {
     }
     if (!ref.mounted) return;
     state = state.copyWith(muted: target);
+  }
+
+  /// Avance ou recule de [delta] dans le morceau.
+  Future<void> skip(Duration delta) => seekTo(state.position + delta);
+
+  /// Volume de l'app, borné à 0..1. Monter le son rétablit un son coupé.
+  Future<void> setVolume(double volume) async {
+    final target = volume.clamp(0.0, 1.0).toDouble();
+    if (state.muted && target > 0) await toggleMute();
+    try {
+      await _engine.setVolume(target);
+    } catch (error) {
+      _fail(error);
+      return;
+    }
+    if (ref.mounted) state = state.copyWith(volume: target);
+  }
+
+  /// Vitesse de lecture, bornée à [minRate]..[maxRate].
+  Future<void> setRate(double rate) async {
+    final target = rate.clamp(minRate, maxRate).toDouble();
+    try {
+      await _engine.setRate(target);
+    } catch (error) {
+      _fail(error);
+      return;
+    }
+    if (ref.mounted) state = state.copyWith(rate: target);
+  }
+
+  static const double minRate = 0.5;
+  static const double maxRate = 2;
+
+  void setStopAtTrackEnd(bool value) {
+    state = state.copyWith(stopAtTrackEnd: value);
   }
 
   /// Publie l'état avec les champs donnés, en recalcule le statut.

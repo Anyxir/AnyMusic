@@ -317,7 +317,7 @@ class _SearchViewState extends ConsumerState<SearchView> {
     child: LucidMediaCard(
       key: Key('search-artist-${artist.id}'),
       artwork: (side) => ClipOval(
-        child: SongCover(url: artist.imageUrl, size: side),
+        child: SongCover(url: artist.imageUrl, size: side, radius: side / 2),
       ),
       title: artist.name,
       subtitle: 'Artiste',

@@ -24,6 +24,8 @@ import 'package:anymusic/app/shell/desktop/am_desktop_mode.dart';
 import 'package:anymusic/core/theme/am_tokens.dart';
 import 'package:anymusic/features/downloads/download_preferences.dart';
 import 'package:anymusic/features/downloads/presentation/download_messages.dart';
+import 'package:anymusic/features/player/discord_presence.dart';
+import 'package:anymusic/features/player/player_shortcuts.dart';
 import 'package:anymusic/features/settings/presentation/lucid_appearance_panel.dart';
 import 'package:anymusic/shared/widgets/app_logo.dart';
 import 'package:anymusic/shared/widgets/glass_surface.dart';
@@ -96,45 +98,56 @@ class _AmSettingsBody extends ConsumerStatefulWidget {
 class _AmSettingsBodyState extends ConsumerState<_AmSettingsBody> {
   int _selected = 0;
 
-  static const List<({String title, String description, Widget panel})>
+  static final List<({String title, String description, Widget panel})>
   _groups = [
     (
       title: 'Téléchargements',
       description:
           'Vos fichiers hors-ligne restent dans l’app : lecture sans réseau.',
-      panel: _DownloadsPanel(),
+      panel: const _DownloadsPanel(),
     ),
     (
       title: 'Apparence',
       description: 'Fond animé, couleurs et panneaux, d’après le thème Lucid.',
-      panel: LucidAppearancePanel(),
+      panel: const LucidAppearancePanel(),
+    ),
+    if (discordAvailable)
+      (
+        title: 'Discord',
+        description: 'Montrez à vos amis ce que vous écoutez.',
+        panel: const _DiscordPanel(),
+      ),
+    (
+      title: 'Raccourcis clavier',
+      description: 'Actifs partout dans l’app, sauf pendant une saisie.',
+      panel: const _ShortcutsPanel(),
     ),
     (
       title: 'Activation',
       description:
           'La synchronisation locale separe vos favoris et vos playlists.',
-      panel: _EnablePanel(),
+      panel: const _EnablePanel(),
     ),
     (
       title: 'Cet appareil',
       description: 'Nom et identifiant local de cet appareil.',
-      panel: _DevicePanel(),
+      panel: const _DevicePanel(),
     ),
     (
       title: 'Appairage',
       description: 'Associez un autre appareil de votre réseau local.',
-      panel: _PairPanel(),
+      panel: const _PairPanel(),
     ),
     (
       title: 'Synchronisation',
       description:
           'Envoyez maintenant ou en arrière-plan ; aucun serveur externe.',
-      panel: _SyncPanel(),
+      panel: const _SyncPanel(),
     ),
     (
       title: 'À propos',
       description: 'Aucun télémètre, aucune promesse fantôme.',
-      panel: _AboutPanel(),
+      panel: const _AboutPanel(),
     ),
   ];
 
@@ -348,6 +361,65 @@ class _DownloadsPanel extends ConsumerWidget {
           key: const Key('downloads-private-note'),
           style: textTheme.bodySmall?.copyWith(color: tokens.textSecondary),
         ),
+      ],
+    );
+  }
+}
+
+class _DiscordPanel extends ConsumerWidget {
+  const _DiscordPanel();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => _Panel(
+    title: 'Discord',
+    children: [
+      _ToggleRow(
+        switchKey: const Key('discord-presence-switch'),
+        value: ref.watch(discordPresenceProvider),
+        onChanged: (value) => unawaited(
+          ref.read(discordPresenceProvider.notifier).setEnabled(value),
+        ),
+        title: 'Afficher la musique en cours sur Discord',
+        subtitle:
+            'Titre, artiste et pochette apparaissent sur votre profil tant '
+            'que la musique joue.',
+      ),
+    ],
+  );
+}
+
+class _ShortcutsPanel extends StatelessWidget {
+  const _ShortcutsPanel();
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.amTokens;
+    final text = Theme.of(context).textTheme.bodyMedium;
+    return _Panel(
+      title: 'Lecteur',
+      children: [
+        for (final (keys, action) in playerShortcutHelp)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 6),
+            child: Row(
+              children: [
+                Expanded(child: Text(action, style: text)),
+                DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: tokens.borderWhiteAlpha14,
+                    borderRadius: BorderRadius.circular(tokens.radiusSm),
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 4,
+                    ),
+                    child: Text(keys, style: text),
+                  ),
+                ),
+              ],
+            ),
+          ),
       ],
     );
   }

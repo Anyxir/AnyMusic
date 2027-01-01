@@ -87,6 +87,7 @@ class _MusicTimelineState extends ConsumerState<MusicTimeline>
   Timer? _pace;
   Duration? _last;
   bool _playing = false;
+  double _rate = 1;
   bool _reduced = false;
 
   /// Position lâchée, tenue jusqu'à ce que le moteur l'ait rejointe : sans
@@ -164,7 +165,7 @@ class _MusicTimelineState extends ConsumerState<MusicTimeline>
         ? 0.0
         : math.min((now - last).inMicroseconds / 1e6, 0.1);
     if (_held != null) _heldFor += dt;
-    if (_playing) _since += dt;
+    if (_playing) _since += dt * _rate;
     _flow.hear(dt, _heard + _since);
     final settled = _flow.advance(
       dt,
@@ -190,6 +191,7 @@ class _MusicTimelineState extends ConsumerState<MusicTimeline>
     _playing = ref.watch(
       playerControllerProvider.select((s) => s.status == PlayerStatus.playing),
     );
+    _rate = ref.watch(playerControllerProvider.select((s) => s.rate));
     final song = ref.watch(playerControllerProvider.select((s) => s.song));
     final position = ref.watch(
       playerControllerProvider.select((s) => s.position),

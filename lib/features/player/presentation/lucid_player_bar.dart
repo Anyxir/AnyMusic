@@ -11,10 +11,13 @@ import 'package:anymusic/core/theme/lucid_appearance.dart';
 import 'package:anymusic/core/theme/typography.dart';
 import 'package:anymusic/domain/models/player_state.dart';
 import 'package:anymusic/domain/models/song.dart';
+import 'package:anymusic/features/devices/device_button.dart';
 import 'package:anymusic/features/player/player_controller.dart';
 import 'package:anymusic/features/player/presentation/lyrics_screen.dart';
 import 'package:anymusic/features/player/presentation/mini_player.dart';
 import 'package:anymusic/features/player/presentation/music_accent.dart';
+import 'package:anymusic/features/player/presentation/playback_options.dart';
+import 'package:anymusic/features/player/presentation/volume_control.dart';
 import 'package:anymusic/features/player/presentation/song_like_button.dart';
 import 'package:anymusic/shared/icons/app_icon.dart';
 import 'package:anymusic/shared/widgets/am_motion.dart';
@@ -54,7 +57,9 @@ class LucidPlayerBar extends ConsumerWidget {
                 opacityScale: 1.3,
                 child: SizedBox(
                   height: height,
-                  child: MusicAccent(child: _Bar(state: state, song: song)),
+                  child: MusicAccent(
+                    child: _Bar(state: state, song: song),
+                  ),
                 ),
               ),
             ),
@@ -79,12 +84,15 @@ class _Bar extends ConsumerWidget {
       PlayerStatus.completed => true,
       _ => false,
     };
+    // Place pour le curseur de volume ; sinon la molette sur l'icône suffit.
+    final roomy = MediaQuery.sizeOf(context).width >= 1100;
+    final sides = roomy ? 4 : 3;
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
       child: Row(
         children: [
           Expanded(
-            flex: 3,
+            flex: sides,
             child: Row(
               children: [
                 Flexible(child: _Track(song: song)),
@@ -121,47 +129,49 @@ class _Bar extends ConsumerWidget {
             ),
           ),
           Expanded(
-            flex: 3,
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.end,
-              children: [
-                IconButton(
-                  key: const Key('lucid-bar-lyrics'),
-                  tooltip: 'Paroles',
-                  onPressed: () => showLyricsScreen(context),
-                  icon: const AppIcon(
-                    MingCuteIcons.mic2Line,
-                    fontSize: 20,
-                    color: AppPalette.textSecondary,
+            flex: sides,
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerRight,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  IconButton(
+                    key: const Key('lucid-bar-lyrics'),
+                    tooltip: 'Paroles',
+                    onPressed: () => showLyricsScreen(context),
+                    icon: const AppIcon(
+                      MingCuteIcons.mic2Line,
+                      fontSize: 20,
+                      color: AppPalette.textSecondary,
+                    ),
                   ),
-                ),
-                IconButton(
-                  key: const Key('lucid-bar-panel'),
-                  tooltip: look.nowPlayingPanel
-                      ? "Masquer le panneau À l'écoute"
-                      : "Afficher le panneau À l'écoute",
-                  isSelected: look.nowPlayingPanel,
-                  onPressed: () => ref
-                      .read(lucidAppearanceProvider.notifier)
-                      .change(
-                        (a) => a.copyWith(nowPlayingPanel: !a.nowPlayingPanel),
-                      ),
-                  icon: AppIcon(
-                    MingCuteIcons.layoutRightLine,
-                    fontSize: 20,
-                    color: look.nowPlayingPanel
-                        ? Theme.of(context).colorScheme.primary
-                        : AppPalette.textSecondary,
+                  const PlaybackOptionsButton(),
+                  const DeviceButton(),
+                  IconButton(
+                    key: const Key('lucid-bar-panel'),
+                    tooltip: look.nowPlayingPanel
+                        ? "Masquer le panneau À l'écoute"
+                        : "Afficher le panneau À l'écoute",
+                    isSelected: look.nowPlayingPanel,
+                    onPressed: () => ref
+                        .read(lucidAppearanceProvider.notifier)
+                        .change(
+                          (a) =>
+                              a.copyWith(nowPlayingPanel: !a.nowPlayingPanel),
+                        ),
+                    icon: AppIcon(
+                      MingCuteIcons.layoutRightLine,
+                      fontSize: 20,
+                      color: look.nowPlayingPanel
+                          ? Theme.of(context).colorScheme.primary
+                          : AppPalette.textSecondary,
+                    ),
                   ),
-                ),
-                PlayerMuteButton(
-                  muted: state.muted,
-                  enabled: enabled,
-                  onPressed: notifier.toggleMute,
-                  tokens: tokens,
-                ),
-                const WindowFullscreenButton(),
-              ],
+                  VolumeControl(enabled: enabled, slider: roomy),
+                  const WindowFullscreenButton(),
+                ],
+              ),
             ),
           ),
         ],

@@ -105,6 +105,16 @@ class FakePlaybackEngine implements PlaybackEngine {
     mutedCalls.add(muted);
   }
 
+  /// Valeurs reçues par [setVolume] et [setRate], dans l'ordre d'appel.
+  final volumes = <double>[];
+  final rates = <double>[];
+
+  @override
+  Future<void> setVolume(double volume) async => volumes.add(volume);
+
+  @override
+  Future<void> setRate(double rate) async => rates.add(rate);
+
   @override
   Future<void> dispose() async {
     disposeCalls += 1;

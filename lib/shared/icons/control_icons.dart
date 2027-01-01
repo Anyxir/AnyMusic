@@ -24,7 +24,7 @@ import 'package:solar_icons/solar_icons.dart';
 ///
 /// Familles (usage réel mesuré chez AnyMusic, F-01/F-03/E-07) :
 /// - Solar Outline : transport (shuffle, repeat, repeatOne, previous, next)
-/// - Solar Bold : volume (volumeOn, volumeOff)
+/// - Solar Outline : volume (volumeOn, volumeOff)
 /// - MingCute Fill : play/pause (poids visuel), dragHandle
 /// - SF Symbols (conservés, D9) : windowMinimize, windowMaximize, windowRestore, windowClose
 abstract final class ControlIcons {
@@ -40,11 +40,11 @@ abstract final class ControlIcons {
   /// Répétition : morceau unique — Solar Outline.
   static const repeatOne = SolarIconsOutline.repeatOne;
 
-  /// Volume : haut-parleur (étiquette muet) — Solar Bold.
-  static const volumeOn = SolarIconsBold.volume;
+  /// Volume : haut-parleur (étiquette muet) — Solar Outline.
+  static const volumeOn = SolarIconsOutline.volumeLoud;
 
-  /// Volume : haut-parleur barré (son coupé) — Solar Bold.
-  static const volumeOff = SolarIconsBold.volumeCross;
+  /// Volume : haut-parleur barré (son coupé) — Solar Outline.
+  static const volumeOff = SolarIconsOutline.volumeCross;
 
   /// Lecture — MingCute Fill.
   static const play = MingCuteIcons.playFill;

@@ -50,6 +50,10 @@ final syncEngineProvider = Provider<SyncEngine>((ref) {
   );
 });
 
+/// Lecture et fichiers offerts à l'appareil associé (posé au montage) ; `null`
+/// : playlists seulement.
+final peerServicesProvider = Provider<PeerServices?>((ref) => null);
+
 /// Client vers le pair appairé, ou `null` s'il n'y en a pas.
 final syncClientProvider = Provider<SyncClient?>((ref) {
   final config = ref.watch(syncConfigProvider).value;
@@ -80,6 +84,14 @@ final syncServerProvider = FutureProvider<SyncServer?>((ref) async {
     // Baseline « état convenu » de cet appareil : c'est elle qui permet au
     // moteur d'arbitrer « un seul côté a changé » sur un push reçu (§9-3).
     baselineOf: () => config.baseline ?? const SyncBaseline.empty(),
+    peer: ref.watch(peerServicesProvider),
+    onPeerContact: (deviceId, address) async {
+      // Le client seul est reconstruit : relancer la configuration couperait
+      // ce serveur au milieu de sa réponse.
+      if (await config.learnPeerAddress(deviceId, address) && ref.mounted) {
+        ref.invalidate(syncClientProvider);
+      }
+    },
   );
   final result = await server.start();
   switch (result) {
@@ -284,7 +296,9 @@ class _SyncInitializerState extends ConsumerState<SyncInitializer> {
     // socket — jamais sur le chemin du premier rendu.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      ref.read(syncServerProvider);
+      // Écouté, pas seulement lu : sans écouteur, le serveur garderait les
+      // anciens réglages (association, désactivation) jusqu'au redémarrage.
+      ref.listenManual(syncServerProvider, (_, _) {});
       ref.read(syncSchedulerProvider);
     });
   }
@@ -297,6 +311,6 @@ DeviceInfo _deviceInfoOf(SyncConfig config) => DeviceInfo(
   deviceId: config.deviceId,
   deviceName: config.deviceName,
   platform: defaultTargetPlatform.name,
-  appVersion: '1.0.18',
+  appVersion: '1.0.21',
   protocolVersion: kSyncProtocolVersion,
 );
