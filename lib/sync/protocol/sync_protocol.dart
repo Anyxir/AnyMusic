@@ -29,6 +29,9 @@ import 'package:anymusic/sync/sync_types.dart';
 /// Taille maximale d'un payload de requête/réponse (256 KB).
 const int kMaxPayloadBytes = 256 * 1024;
 
+/// Taille maximale d'une commande de lecture : une file entière y tient.
+const int kMaxPlaybackBytes = 4 * 1024 * 1024;
+
 /// Préfixe de toutes les routes de synchronisation.
 const String kSyncApiPrefix = '/sync/v1';
 
@@ -59,6 +62,11 @@ class SyncRoutes {
   /// Lecture en cours (GET), reprise ici d'une lecture (POST), pause.
   static const String playback = '$kSyncApiPrefix/playback';
   static const String playbackPause = '$kSyncApiPrefix/playback/pause';
+
+  /// Télécommande : état en direct (GET, répond au prochain changement) et
+  /// commandes (POST).
+  static const String playbackState = '$kSyncApiPrefix/playback/state';
+  static const String playbackCommand = '$kSyncApiPrefix/playback/command';
 
   /// Fichiers ajoutés à la main : liste, puis `/<id>` et `/<id>/cover`.
   static const String localFiles = '$kSyncApiPrefix/local-files';

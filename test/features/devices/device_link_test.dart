@@ -4,6 +4,7 @@ import 'dart:io';
 
 import 'package:anymusic/core/errors/failures.dart';
 import 'package:anymusic/core/errors/result.dart';
+import 'package:anymusic/core/theme/anymusic_theme.dart';
 import 'package:anymusic/data/covers/offline_covers.dart';
 import 'package:anymusic/data/downloads/local_download_repository.dart';
 import 'package:anymusic/data/downloads/local_file_sync.dart';
@@ -142,6 +143,15 @@ class _Device {
   }
 }
 
+/// Attend que [done] soit vrai : les échanges passent par le réseau.
+Future<void> until(bool Function() done, {int seconds = 5}) async {
+  final clock = Stopwatch()..start();
+  while (!done()) {
+    if (clock.elapsed.inSeconds >= seconds) fail('toujours pas après $seconds s');
+    await Future<void>.delayed(const Duration(milliseconds: 10));
+  }
+}
+
 Song _song(String id) => Song(id: id, title: 'Titre $id', artists: const ['A']);
 
 void main() {
@@ -191,7 +201,7 @@ void main() {
       await sync.close();
     });
 
-    test('la lecture passe au PC au même endroit, puis chacun la sienne',
+    test('la lecture passe au PC au même endroit, le téléphone le commande',
         () async {
       await phone.player.setQueue([
         _song('1'),
@@ -210,11 +220,136 @@ void main() {
       expect(pc.engine.isAudible, isTrue);
       expect(phone.engine.isAudible, isFalse);
 
-      await phone.player.playSong(_song('9'));
-      await pumpEventQueue();
-      expect(pc.state.song?.id, '2');
+      // Le téléphone affiche ce que joue le PC et avance avec lui.
+      expect(phone.state.remote, 'PC');
+      expect(phone.state.song?.id, '2');
+      expect(phone.state.status, PlayerStatus.playing);
+      final shown = phone.state.position;
+      expect(shown, greaterThanOrEqualTo(const Duration(seconds: 42)));
+      await until(() => phone.state.position > shown);
+
+      // Pause, lecture, saut, volume, suivant, autre titre : tout va au PC.
+      await phone.player.togglePlayPause();
+      expect(phone.state.status, PlayerStatus.paused);
+      await until(() => !pc.engine.isAudible);
+      await phone.player.togglePlayPause();
+      await until(() => pc.engine.isAudible);
+      await phone.player.seekTo(const Duration(seconds: 90));
+      await until(() => pc.engine.seeks.last == const Duration(seconds: 90));
+      for (final v in [0.9, 0.5, 0.3]) {
+        await phone.player.setVolume(v);
+      }
+      await until(() => pc.state.volume == 0.3);
+      await phone.player.next();
+      await until(() => pc.state.song?.id == '3');
+      await until(() => phone.state.song?.id == '3');
+      await phone.player.setQueue([_song('8'), _song('9')], startIndex: 1);
+      await until(() => phone.state.song?.id == '9');
+      expect(pc.state.song?.id, '9');
+      await phone.player.removeFromQueue(0);
+      await until(() => phone.state.queue.length == 1);
+      expect(pc.state.queue.single.id, '9');
       expect(pc.engine.isAudible, isTrue);
+      expect(phone.engine.isAudible, isFalse);
+      expect(phone.engine.volumes, isEmpty);
+
+      // Et ce que fait le PC se voit sur le téléphone.
+      await pc.player.playSong(_song('5'));
+      await until(() => phone.state.song?.id == '5');
+      await pc.player.togglePlayPause();
+      await until(() => phone.state.status == PlayerStatus.paused);
+
+      // Retour ici : en pause comme là-bas, avec le volume d'ici.
+      await phone.player.togglePlayPause();
+      await until(() => phone.state.status == PlayerStatus.playing);
+      expect(await phone.link.takeFromPeer(), isNull);
+      await pumpEventQueue();
+      expect(phone.state.remote, isNull);
+      expect(phone.state.volume, 1);
       expect(phone.engine.isAudible, isTrue);
+      expect(pc.engine.isAudible, isFalse);
+
+      // De nouveau indépendants.
+      await phone.player.playSong(_song('7'));
+      await pumpEventQueue();
+      expect(pc.state.song?.id, '5');
+    });
+
+    test('ne plus commander : chacun la sienne', () async {
+      await phone.player.playSong(_song('1'));
+      await pumpEventQueue();
+      expect(await phone.link.sendToPeer(), isNull);
+      await phone.link.release();
+      await pumpEventQueue();
+      expect(phone.state.remote, isNull);
+      expect(phone.state.status, PlayerStatus.paused);
+      expect(pc.engine.isAudible, isTrue);
+      await phone.player.playSong(_song('2'));
+      await pumpEventQueue();
+      expect(pc.state.song?.id, '1');
+      expect(phone.engine.isAudible, isTrue);
+    });
+
+    test('commander l’autre sans changer ce qu’il joue, puis il part avec',
+        () async {
+      expect(await phone.link.controlPeer(), 'nothing_playing');
+      expect(phone.state.remote, isNull);
+      await pc.player.playSong(_song('4'));
+      await pumpEventQueue();
+      expect(await phone.link.controlPeer(), isNull);
+      expect(phone.state.song?.id, '4');
+      expect(pc.engine.isAudible, isTrue);
+
+      // Le PC envoie sa lecture au téléphone : les rôles s'inversent.
+      expect(await pc.link.sendToPeer(), isNull);
+      await pumpEventQueue();
+      expect(phone.state.remote, isNull);
+      expect(phone.engine.isAudible, isTrue);
+      expect(pc.state.remote, 'Téléphone');
+      expect(pc.engine.isAudible, isFalse);
+      await pc.player.togglePlayPause();
+      await until(() => !phone.engine.isAudible);
+    });
+
+    test('une file entière passe, même très longue', () async {
+      await phone.player.playSong(_song('0'));
+      await pumpEventQueue();
+      expect(await phone.link.sendToPeer(), isNull);
+      await phone.player.setQueue([
+        for (var i = 0; i < 4000; i++) _song('$i'),
+      ], startIndex: 3000);
+      await until(() => phone.state.queue.length == 4000);
+      expect(pc.state.song?.id, '3000');
+    });
+
+    test('PC disparu : le téléphone reprend la main, en pause', () async {
+      await phone.player.setQueue([_song('1'), _song('2')]);
+      await pumpEventQueue();
+      expect(await phone.link.sendToPeer(), isNull);
+      await pc.server.stop();
+      await until(() => phone.state.remote == null, seconds: 20);
+      await pumpEventQueue();
+      expect(phone.state.song?.id, '1');
+      expect(phone.state.queue, hasLength(2));
+      expect(phone.state.status, PlayerStatus.paused);
+      expect(phone.engine.isAudible, isFalse);
+    });
+
+    test('commandes illisibles ou périmées ignorées', () async {
+      await pc.player.setQueue([_song('1'), _song('2')]);
+      await pumpEventQueue();
+      for (final command in <Map<String, Object?>>[
+        {},
+        {'do': 'volume', 'value': 'fort'},
+        {'do': 'setQueue', 'start': 0, 'songs': [1]},
+        {'do': 'playAt', 'index': 1, 'rev': -1},
+        {'do': 'remove', 'index': 0, 'rev': -1},
+      ]) {
+        expect(await phone.peer!.command(command), isA<Ok<Object?, Failure>>());
+      }
+      expect(pc.state.song?.id, '1');
+      expect(pc.state.queue, hasLength(2));
+      expect(pc.state.volume, 1);
     });
 
     test('en aléatoire, la suite reste la même sur l’autre appareil', () async {
@@ -268,6 +403,8 @@ void main() {
       for (final answer in [
         await stranger.playback(),
         await stranger.pausePlayback(),
+        await stranger.watchPlayback(since: 0, rev: 0),
+        await stranger.command({'do': 'next'}),
         await stranger.localFiles(),
       ]) {
         final failure = (answer as Err<Map<String, Object?>, Failure>).failure;
@@ -388,6 +525,8 @@ void main() {
     expect(starts, 2);
   });
 
+  _controlledTest();
+
   testWidgets('la liste montre les deux appareils et envoie au toucher', (
     t,
   ) async {
@@ -433,8 +572,67 @@ void main() {
   });
 }
 
+void _controlledTest() {
+  testWidgets('en télécommande : appareil nommé, volume et sortie', (t) async {
+    final link = _FakeLink();
+    final engine = _Engine();
+    addTearDown(engine.close);
+    await t.pumpWidget(
+      ProviderScope(
+        overrides: [
+          playbackEngineProvider.overrideWithValue(engine),
+          deviceLinkProvider.overrideWithValue(link),
+          peerDeviceProvider.overrideWith(
+            (ref) async => (
+              name: 'PC',
+              isPhone: false,
+              song: _song('1'),
+              playing: true,
+              pairIp: null,
+            ),
+          ),
+        ],
+        child: MaterialApp(
+          theme: buildAnymusicTheme(AnymusicAppearance.values.first),
+          home: const Scaffold(
+            body: Column(children: [DeviceButton(showName: true), DeviceList()]),
+          ),
+        ),
+      ),
+    );
+    final sent = <Map<String, Object?>>[];
+    final container = ProviderScope.containerOf(
+      t.element(find.byType(DeviceList)),
+    );
+    container
+        .read(playerControllerProvider.notifier)
+        .mirror(
+          PlayerState(
+            song: _song('1'),
+            status: PlayerStatus.paused,
+            remote: 'PC',
+          ),
+          sent.add,
+        );
+    await t.pump();
+    expect(find.text('Écoute sur PC'), findsOneWidget);
+    expect(find.text('En pause : Titre 1'), findsOneWidget);
+    await t.tap(find.byKey(const Key('volume-slider')));
+    expect(sent.single['do'], 'volume');
+    expect(engine.volumes, isEmpty);
+    await t.tap(find.byKey(const Key('device-release')));
+    await t.pump();
+    expect(link.released, 1);
+    await t.pumpWidget(const SizedBox());
+  });
+}
+
 class _FakeLink implements DeviceLink {
   int sent = 0;
+  int released = 0;
+
+  @override
+  Future<void> release() async => released++;
 
   @override
   Future<String?> sendToPeer() async {

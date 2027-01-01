@@ -208,7 +208,9 @@ class PlaylistDetailScreen extends ConsumerWidget {
     final state = ref.watch(playlistsControllerProvider);
     // Présence du mini-lecteur : suivi de l'état lecture (spec mini-lecteur
     // 2026-10-25 — partout sauf /player ; sans morceau, pas de barre).
-    final hasMini = ref.watch(playerControllerProvider).song != null;
+    final hasMini = ref.watch(
+      playerControllerProvider.select((s) => s.song != null),
+    );
     final playlist = state.byId(playlistId);
 
     // Bureau : la coquille porte déjà fond, retour et lecteur.

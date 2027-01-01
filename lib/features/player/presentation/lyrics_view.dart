@@ -22,6 +22,7 @@ import 'package:anymusic/features/player/lyrics_controller.dart';
 import 'package:anymusic/features/player/player_controller.dart';
 import 'package:anymusic/features/player/presentation/lyrics_stage.dart';
 import 'package:anymusic/shared/widgets/am_frame_clock.dart';
+import 'package:anymusic/shared/widgets/am_pulse.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -31,6 +32,7 @@ class LyricsView extends ConsumerStatefulWidget {
     required this.lyrics,
     this.fontSize = 36,
     this.bleed = EdgeInsets.zero,
+    this.calm = false,
   });
 
   final SongLyrics lyrics;
@@ -41,6 +43,10 @@ class LyricsView extends ConsumerStatefulWidget {
 
   /// Espace libre à gauche et à droite de la vue, où la lueur peut déborder.
   final EdgeInsets bleed;
+
+  /// Petite vue : pleine cadence d'écran pendant les glissements seulement,
+  /// cadence des décors le reste du temps.
+  final bool calm;
 
   @override
   ConsumerState<LyricsView> createState() => _LyricsViewState();
@@ -119,9 +125,21 @@ class _LyricsViewState extends ConsumerState<LyricsView> {
   }
 
   /// L'horloge s'arrête seule quand plus rien ne bouge.
-  void _wake() => _visible && widget.lyrics.synced
-      ? AmFrameClock.instance.add(_onFrame)
-      : AmFrameClock.instance.remove(_onFrame);
+  void _wake() {
+    if (!_visible || !widget.lyrics.synced) return _sleep();
+    if (widget.calm && !_userScrolling && !_stage.gliding) {
+      AmFrameClock.instance.remove(_onFrame);
+      AmPulse.instance.add(_onFrame);
+    } else {
+      AmPulse.instance.remove(_onFrame);
+      AmFrameClock.instance.add(_onFrame);
+    }
+  }
+
+  void _sleep() {
+    AmFrameClock.instance.remove(_onFrame);
+    AmPulse.instance.remove(_onFrame);
+  }
 
   void _onFrame(double dt) {
     _clock.advance(dt);
@@ -133,7 +151,7 @@ class _LyricsViewState extends ConsumerState<LyricsView> {
     }
     final moving = _stage.step(dt);
     _stage.redraw();
-    if (!moving && !_clock.playing) AmFrameClock.instance.remove(_onFrame);
+    !moving && !_clock.playing ? _sleep() : _wake();
   }
 
   void _follow({bool jump = false}) {
@@ -192,7 +210,7 @@ class _LyricsViewState extends ConsumerState<LyricsView> {
 
   @override
   void dispose() {
-    AmFrameClock.instance.remove(_onFrame);
+    _sleep();
     _resumeFollow?.cancel();
     _stage.dispose();
     _scroll.dispose();

@@ -41,6 +41,7 @@ import 'package:anymusic/core/theme/glass.dart';
 import 'package:anymusic/core/theme/am_tokens.dart';
 import 'package:anymusic/domain/models/player_state.dart';
 import 'package:anymusic/domain/models/song.dart';
+import 'package:anymusic/features/devices/device_button.dart';
 import 'package:anymusic/features/player/player_controller.dart';
 import 'package:anymusic/features/player/presentation/music_accent.dart';
 import 'package:anymusic/features/player/presentation/music_timeline.dart';
@@ -244,18 +245,21 @@ class _MiniPlayerBar extends ConsumerWidget {
                                                   color: tokens.textPrimary,
                                                 ),
                                           ),
-                                          Text(
-                                            song.artists.join(', '),
-                                            key: const Key(
-                                              'mini-player-artist',
+                                          if (state.remote case final name?)
+                                            RemoteLabel(name: name)
+                                          else
+                                            Text(
+                                              song.artists.join(', '),
+                                              key: const Key(
+                                                'mini-player-artist',
+                                              ),
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: textTheme.bodySmall
+                                                  ?.copyWith(
+                                                    color: tokens.textSecondary,
+                                                  ),
                                             ),
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
-                                            style: textTheme.bodySmall
-                                                ?.copyWith(
-                                                  color: tokens.textSecondary,
-                                                ),
-                                          ),
                                         ],
                                       ),
                                     ),

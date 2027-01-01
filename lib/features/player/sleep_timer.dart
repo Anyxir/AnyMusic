@@ -99,7 +99,9 @@ class SleepTimer extends Notifier<Duration?> {
 
   /// Part du volume choisi réellement envoyée au moteur.
   void _level(double part) {
-    final volume = ref.read(playerControllerProvider).volume;
+    final PlayerState(:volume, :remote) = ref.read(playerControllerProvider);
+    // En télécommande, l'arrêt se fait sans fondu : le moteur d'ici est muet.
+    if (remote != null) return;
     unawaited(ref.read(playbackEngineProvider).setVolume(volume * part));
   }
 }

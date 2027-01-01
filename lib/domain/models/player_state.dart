@@ -113,6 +113,7 @@ class PlayerState {
     this.volume = 1,
     this.rate = 1,
     this.stopAtTrackEnd = false,
+    this.remote,
   });
 
   /// Morceau en lecture ; `null` tant qu'aucun morceau n'a été choisi.
@@ -180,6 +181,10 @@ class PlayerState {
   /// Minuteur de veille « fin du titre » : le suivant est préparé en pause.
   final bool stopAtTrackEnd;
 
+  /// Nom de l'appareil qui joue à notre place : cet état est alors le sien et
+  /// les commandes lui sont envoyées. `null` : la musique sort d'ici.
+  final String? remote;
+
   /// Copie avec les champs donnés (les autres sont conservés).
   PlayerState copyWith({
     Song? song,
@@ -198,10 +203,12 @@ class PlayerState {
     double? volume,
     double? rate,
     bool? stopAtTrackEnd,
+    String? remote,
     bool clearDuration = false,
     bool clearFailure = false,
     bool clearCurrentIndex = false,
     bool clearPlayOrder = false,
+    bool clearRemote = false,
   }) {
     return PlayerState(
       song: song ?? this.song,
@@ -222,6 +229,7 @@ class PlayerState {
       volume: volume ?? this.volume,
       rate: rate ?? this.rate,
       stopAtTrackEnd: stopAtTrackEnd ?? this.stopAtTrackEnd,
+      remote: clearRemote ? null : (remote ?? this.remote),
     );
   }
 
@@ -245,7 +253,8 @@ class PlayerState {
       other.muted == muted &&
       other.volume == volume &&
       other.rate == rate &&
-      other.stopAtTrackEnd == stopAtTrackEnd;
+      other.stopAtTrackEnd == stopAtTrackEnd &&
+      other.remote == remote;
 
   @override
   int get hashCode => Object.hash(
@@ -265,6 +274,7 @@ class PlayerState {
     volume,
     rate,
     stopAtTrackEnd,
+    remote,
   );
 
   @override
@@ -283,7 +293,8 @@ class PlayerState {
       'muted: $muted, '
       'volume: $volume, '
       'rate: $rate, '
-      'stopAtTrackEnd: $stopAtTrackEnd)';
+      'stopAtTrackEnd: $stopAtTrackEnd, '
+      'remote: $remote)';
 }
 
 bool _sameOrder(List<int>? a, List<int>? b) =>

@@ -469,6 +469,32 @@ void main() {
         );
       });
 
+      test('musique sur un autre appareil : casque débranché sans effet, '
+          'boutons de volume pour lui', () async {
+        final h = await _mount();
+        await h.play(_a);
+        final sent = <Map<String, Object?>>[];
+        h.container
+            .read(playerControllerProvider.notifier)
+            .mirror(
+              h.container
+                  .read(playerControllerProvider)
+                  .copyWith(remote: 'PC', volume: 0.5),
+              sent.add,
+            );
+        await h.handler.onBecomingNoisy();
+        expect(sent, isEmpty);
+
+        final info = h.handler.androidPlaybackInfo.value;
+        expect(info, isA<RemoteAndroidPlaybackInfo>());
+        expect((info as RemoteAndroidPlaybackInfo).volume, 10);
+        await h.handler.androidSetRemoteVolume(15);
+        expect(sent.single, {'do': 'volume', 'value': 0.75});
+        await h.handler.androidAdjustRemoteVolume(AndroidVolumeDirection.raise);
+        expect(sent.last['value'], closeTo(0.8, 1e-9));
+        expect(h.engine.volumes, isEmpty);
+      });
+
       test('becomingNoisy déjà en pause → neutre', () async {
         final h = await _mount();
         await h.play(_a);

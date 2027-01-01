@@ -49,11 +49,21 @@ int ResizeFrame() {
   return ::GetSystemMetrics(SM_CXFRAME) + ::GetSystemMetrics(SM_CXPADDEDBORDER);
 }
 
-// Bord haut redimensionnable : contrairement aux trois autres, Windows ne le
-// rend pas invisible (bande noire au-dessus de l'app). Il est donc pris dans
-// le contenu, sauf agrandi, où la fenêtre ne se redimensionne pas.
-bool IsInTopResizeZone(HWND top_level, const POINT& pt) {
-  return pt.y < ResizeFrame() && !::IsZoomed(top_level);
+// Bord ou coin de redimensionnement sous [pt] (coordonnées clientes), sinon
+// HTNOWHERE. Le contenu va jusqu'aux quatre bords : une bordure réservée à
+// Windows se verrait comme une bande noire.
+LRESULT ResizeEdge(HWND top_level, POINT pt) {
+  if (::IsZoomed(top_level)) return HTNOWHERE;
+  RECT rc;
+  ::GetClientRect(top_level, &rc);
+  const int frame = ResizeFrame();
+  const bool left = pt.x < frame;
+  const bool right = pt.x >= rc.right - frame;
+  if (pt.y < frame) return left ? HTTOPLEFT : right ? HTTOPRIGHT : HTTOP;
+  if (pt.y >= rc.bottom - frame) {
+    return left ? HTBOTTOMLEFT : right ? HTBOTTOMRIGHT : HTBOTTOM;
+  }
+  return left ? HTLEFT : right ? HTRIGHT : HTNOWHERE;
 }
 
 bool IsInMaxButtonZone(const POINT& pt, const RECT& rc) {
@@ -666,7 +676,7 @@ LRESULT CALLBACK FlutterWindow::ChildSubclassProc(HWND window, UINT message,
     RECT rc;
     ::GetClientRect(window, &rc);
 
-    if (IsInTopResizeZone(::GetAncestor(window, GA_ROOT), pt)) {
+    if (ResizeEdge(::GetAncestor(window, GA_ROOT), pt) != HTNOWHERE) {
       return HTTRANSPARENT;
     }
 
@@ -759,20 +769,16 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
   // - bouton agrandir (44px centres sur Right-66) -> HTMAXBUTTON : flyout
   //   Snap Layouts au survol (Win11, doc MS : HTMAXBUTTON + WS_MAXIMIZEBOX)
   //   + clic transforme en WM_SYSCOMMAND plus bas (SC_MAXIMIZE / SC_RESTORE) ;
+  // - bords et coins (8px) -> ResizeEdge : redimensionnement natif ;
   // - ailleurs : on laisse la chaine habituelle (HandleTopLevelWindowProc
-  //   puis DefWindowProc) — HTCLIENT pour le contenu Flutter et bordures
-  //   8px -> resize natif 4 bords / 4 coins, inchange.
+  //   puis DefWindowProc) — HTCLIENT pour le contenu Flutter.
   if (message == WM_NCHITTEST && !fullscreen_) {
     POINT pt = {GET_X_LPARAM(lparam), GET_Y_LPARAM(lparam)};
     ::ScreenToClient(hwnd, &pt);
     RECT rc;
     ::GetClientRect(hwnd, &rc);
-    if (IsInTopResizeZone(hwnd, pt)) {
-      const int frame = ResizeFrame();
-      if (pt.x < frame) return HTTOPLEFT;
-      if (pt.x >= rc.right - frame) return HTTOPRIGHT;
-      return HTTOP;
-    }
+    const LRESULT edge = ResizeEdge(hwnd, pt);
+    if (edge != HTNOWHERE) return edge;
     // Meme carve que l'enfant (ChildSubclassProc) : la bande du bouton
     // retour (gauche 64px) n'est jamais un titre — le clic va a Flutter.
     if (pt.y < kTitleBarHeight && pt.x >= kBackButtonZoneInset &&
@@ -919,20 +925,25 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
     return 0;
   }
 
-  // Zone non-cliente réduite aux seules bordures de redimensionnement
-  // invisibles : le cadre natif Windows (WS_THICKFRAME) gère le
-  // redimensionnement nativement — aucun subclass nécessaire. La barre
-  // de titre native est supprimée ici : tout le haut va au contenu.
+  // Réduite : Flutter ne se met en veille que si sa vue a une taille nulle,
+  // et window_manager avale ce message plus bas. Sans cela l'app dessinait
+  // sans fin, fenêtre réduite. La taille revient au WM_SIZE suivant.
+  if (message == WM_SIZE && wparam == SIZE_MINIMIZED && child_hwnd_) {
+    ::MoveWindow(child_hwnd_, 0, 0, 0, 0, FALSE);
+    // Rend à Windows la mémoire qui ne sert pas en arrière-plan ; elle
+    // revient à la demande.
+    ::SetProcessWorkingSetSize(::GetCurrentProcess(), static_cast<SIZE_T>(-1),
+                               static_cast<SIZE_T>(-1));
+  }
+
+  // Aucune zone non-cliente : le contenu occupe toute la fenêtre, le
+  // redimensionnement passe par ResizeEdge. Agrandie, la fenêtre déborde de
+  // l'écran de [frame] de chaque côté : à retirer.
   if (message == WM_NCCALCSIZE) {
-    if (wparam == TRUE && !fullscreen_) {
-      auto* params = reinterpret_cast<NCCALCSIZE_PARAMS*>(lparam);
+    if (wparam == TRUE && !fullscreen_ && ::IsZoomed(hwnd)) {
       const int frame = ResizeFrame();
-      params->rgrc[0].left += frame;
-      // Agrandie, la fenêtre déborde de l'écran de [frame] : à retirer aussi
-      // en haut. Sinon le contenu va jusqu'au bord (pas de bande noire).
-      if (::IsZoomed(hwnd)) params->rgrc[0].top += frame;
-      params->rgrc[0].right -= frame;
-      params->rgrc[0].bottom -= frame;
+      ::InflateRect(&reinterpret_cast<NCCALCSIZE_PARAMS*>(lparam)->rgrc[0],
+                    -frame, -frame);
     }
     return 0;
   }
@@ -943,10 +954,10 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
     return 1;
   }
 
-  // Peint la bordure non-cliente (8px réservés par WM_NCCALCSIZE) en
+  // Peint la bordure non-cliente (fenêtre agrandie seulement) en
   // sombre. Sans cela, Windows peint en blanc par défaut → bordure
   // blanche + artefacts après redimensionnement (retour 2026-10-26).
-  if (message == WM_NCPAINT && fullscreen_) {
+  if (message == WM_NCPAINT && (fullscreen_ || !::IsZoomed(hwnd))) {
     return 0;
   }
   if (message == WM_NCPAINT) {
@@ -959,10 +970,7 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
       const int h = wr.bottom - wr.top;
       HBRUSH brush = ::CreateSolidBrush(RGB(18, 18, 18));
       RECT border;
-      // Le haut appartient au contenu tant que la fenêtre n'est pas agrandie.
-      if (::IsZoomed(hwnd)) {
-        border = {0, 0, w, frame}; ::FillRect(hdc, &border, brush);
-      }
+      border = {0, 0, w, frame}; ::FillRect(hdc, &border, brush);
       border = {0, h - frame, w, h}; ::FillRect(hdc, &border, brush);
       border = {0, 0, frame, h}; ::FillRect(hdc, &border, brush);
       border = {w - frame, 0, w, h}; ::FillRect(hdc, &border, brush);

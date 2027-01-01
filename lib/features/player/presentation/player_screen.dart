@@ -373,7 +373,7 @@ class _PlayerBody extends ConsumerWidget {
             const PlayerLyricsSection(),
             DownloadButton(song: song, showRemove: true),
             const PlaybackOptionsButton(showTime: true),
-            const DeviceButton(),
+            const DeviceButton(showName: true),
           ],
         ),
       ],

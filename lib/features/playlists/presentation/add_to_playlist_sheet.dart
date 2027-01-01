@@ -155,7 +155,7 @@ class AddFromPlayerSheet extends ConsumerWidget {
     final tokens = AnymusicTokens.of(context);
     final textTheme = Theme.of(context).textTheme;
     final state = ref.watch(playlistsControllerProvider);
-    final queue = ref.watch(playerControllerProvider).queue;
+    final queue = ref.watch(playerControllerProvider.select((s) => s.queue));
     final notifier = ref.read(playlistsControllerProvider.notifier);
 
     final present = {

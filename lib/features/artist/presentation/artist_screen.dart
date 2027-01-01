@@ -77,7 +77,9 @@ class ArtistScreen extends ConsumerWidget {
     final detail = ref.watch(artistControllerProvider(artistId));
     // Présence du mini-lecteur : suivi de l'état lecture (spec mini-lecteur
     // 2026-10-25 — partout sauf /player ; sans morceau, pas de barre).
-    final hasMini = ref.watch(playerControllerProvider).song != null;
+    final hasMini = ref.watch(
+      playerControllerProvider.select((s) => s.song != null),
+    );
 
     // Bureau : la coquille porte déjà fond, retour et lecteur.
     if (LucidShellScope.isActive(context)) {

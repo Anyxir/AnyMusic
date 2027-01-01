@@ -38,6 +38,18 @@ class _CanvasVideoState extends ConsumerState<CanvasVideo> {
   bool _shown = false;
   bool _visible = true;
 
+  /// Fenêtre réduite ou écran éteint : personne ne regarde la vidéo.
+  bool _hidden = false;
+  late final AppLifecycleListener _lifecycle = AppLifecycleListener(
+    onHide: () => _setHidden(true),
+    onShow: () => _setHidden(false),
+  );
+
+  void _setHidden(bool hidden) {
+    _hidden = hidden;
+    _follow();
+  }
+
   @override
   void initState() {
     super.initState();
@@ -50,6 +62,7 @@ class _CanvasVideoState extends ConsumerState<CanvasVideo> {
       ),
     );
     _controller = VideoController(_player);
+    _lifecycle;
     unawaited(_open());
   }
 
@@ -71,6 +84,7 @@ class _CanvasVideoState extends ConsumerState<CanvasVideo> {
   /// En marche avec la musique, et seulement si l'écran est au premier plan.
   bool get _wanted =>
       _visible &&
+      !_hidden &&
       ref.read(playerControllerProvider).status == PlayerStatus.playing;
 
   void _follow() => unawaited(_wanted ? _player.play() : _player.pause());
@@ -87,6 +101,7 @@ class _CanvasVideoState extends ConsumerState<CanvasVideo> {
 
   @override
   void dispose() {
+    _lifecycle.dispose();
     unawaited(_player.dispose());
     super.dispose();
   }

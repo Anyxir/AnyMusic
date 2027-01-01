@@ -91,7 +91,13 @@ final playerControllerProvider = NotifierProvider<PlayerNotifier, PlayerState>(
   PlayerNotifier.new,
 );
 
+/// Envoie une commande à l'appareil qui joue à notre place.
+typedef RemoteSend = void Function(Map<String, Object?> command);
+
 /// Contrôleur du lecteur : la seule machine à états de la lecture.
+///
+/// En télécommande ([mirror]), le moteur d'ici se tait : l'état publié est
+/// celui de l'autre appareil et chaque commande lui est envoyée.
 class PlayerNotifier extends Notifier<PlayerState> {
   /// Moteur courant, fixé au montage.
   late final PlaybackEngine _engine;
@@ -172,6 +178,19 @@ class PlayerNotifier extends Notifier<PlayerState> {
   /// la reprise (lequel aurait incrémenté `_generation`).
   int? _scheduledRetryGeneration;
 
+  /// Télécommande en service ; `null` : la musique sort d'ici.
+  RemoteSend? _remote;
+
+  /// Volume, son coupé et vitesse d'ici, rendus en quittant la télécommande.
+  (double, bool, double) _ownSound = (1, false, 1);
+
+  /// Fait avancer la position entre deux nouvelles de l'autre appareil.
+  Timer? _remoteTick;
+  final Stopwatch _remoteClock = Stopwatch();
+
+  /// Saut demandé il y a peu : une ancienne position reçue est ignorée.
+  DateTime? _remoteSeekUntil;
+
   @override
   PlayerState build() {
     final engine = ref.read(playbackEngineProvider);
@@ -235,6 +254,7 @@ class PlayerNotifier extends Notifier<PlayerState> {
     ];
 
     ref.onDispose(() {
+      _remoteTick?.cancel();
       for (final subscription in subscriptions) {
         unawaited(subscription.cancel());
       }
@@ -246,13 +266,88 @@ class PlayerNotifier extends Notifier<PlayerState> {
     return const PlayerState();
   }
 
+  /// Affiche [next], l'état de l'autre appareil ([PlayerState.remote] le
+  /// nomme), et lui envoie désormais les commandes par [send].
+  void mirror(PlayerState next, RemoteSend send) {
+    if (_remote == null) {
+      _ownSound = (state.volume, state.muted, state.rate);
+      // Plus aucun événement ni chargement d'ici n'a de droit sur l'état.
+      _generation++;
+      _suggestionRequest++;
+      _pendingRestoreSeek = null;
+      _remoteClock.start();
+      _remoteTick = Timer.periodic(
+        const Duration(milliseconds: 200),
+        (_) => _advanceRemote(),
+      );
+      unawaited(_engine.pause().catchError((Object _) {}));
+    }
+    _remote = send;
+    _advanceRemote();
+    final gap = (next.position - state.position).abs();
+    final seeking = _remoteSeekUntil?.isAfter(DateTime.now()) ?? false;
+    final keep =
+        next.song?.id == state.song?.id &&
+        (seeking
+            ? gap > const Duration(milliseconds: 1500)
+            : next.status == PlayerStatus.playing &&
+                  gap < const Duration(milliseconds: 250));
+    state = keep ? next.copyWith(position: state.position) : next;
+  }
+
+  void _advanceRemote() {
+    final elapsed = _remoteClock.elapsed;
+    _remoteClock.reset();
+    if (state.remote == null || state.status != PlayerStatus.playing) return;
+    final position = state.position + elapsed * state.rate;
+    final end = state.duration;
+    state = state.copyWith(
+      position: end != null && position > end ? end : position,
+    );
+  }
+
+  /// Rend le lecteur à cet appareil, sans rien jouer.
+  void _endRemote() {
+    if (_remote == null) return;
+    _remote = null;
+    _remoteTick?.cancel();
+    _remoteClock.stop();
+    _remoteSeekUntil = null;
+    final (volume, muted, rate) = _ownSound;
+    state = state.copyWith(
+      volume: volume,
+      muted: muted,
+      rate: rate,
+      stopAtTrackEnd: false,
+      clearRemote: true,
+    );
+    // Un minuteur de veille a pu laisser le moteur en plein fondu.
+    unawaited(_engine.setVolume(volume).catchError((Object _) {}));
+  }
+
+  /// Quitte la télécommande : même file, même endroit, en pause ici. L'autre
+  /// appareil continue.
+  Future<void> leaveRemote() async {
+    if (_remote == null) return;
+    final checkpoint = handoff();
+    _endRemote();
+    if (checkpoint == null) {
+      state = PlayerState(
+        volume: state.volume,
+        muted: state.muted,
+        rate: state.rate,
+      );
+      return;
+    }
+    await restoreFromCheckpoint(checkpoint, queueIsPlayOrder: true);
+  }
+
   /// Lance la lecture de [song] : le morceau choisi devient la file
   /// d'attente ([song] seule, index 0), puis résolution du flux puis
   /// ouverture et lecture sur le moteur. L'état passe immédiatement en
   /// `loading` (la résolution est réseau) ; un échec de résolution devient
   /// `failed` typé. Les réglages `repeatMode`/`shuffle` sont conservés.
-  Future<void> playSong(Song song) =>
-      _play(song, queue: List<Song>.unmodifiable([song]), currentIndex: 0);
+  Future<void> playSong(Song song) => setQueue([song]);
 
   /// Réessaie la lecture après un échec : le flux est résolu à nouveau
   /// (l'URL peut avoir expiré entre-temps) et la lecture reprend à la
@@ -261,6 +356,10 @@ class PlayerNotifier extends Notifier<PlayerState> {
   /// seul morceau, contrairement à [playSong]). Sans morceau courant :
   /// neutre, rien à réessayer.
   Future<void> retry() async {
+    if (_remote case final send?) {
+      send({'do': 'retry'});
+      return;
+    }
     final song = state.song;
     if (song == null) return;
     final queue = state.queue;
@@ -419,6 +518,14 @@ class PlayerNotifier extends Notifier<PlayerState> {
   /// `null`, mais la lecture éventuellement en cours continue — aucun appel
   /// moteur, aucun contenu inventé.
   Future<void> setQueue(List<Song> songs, {int startIndex = 0}) async {
+    if (_remote case final send?) {
+      send({
+        'do': 'setQueue',
+        'songs': [for (final song in songs) PlaybackCheckpoint.songToJson(song)],
+        'start': startIndex,
+      });
+      return;
+    }
     if (songs.isEmpty) {
       state = state.copyWith(queue: const [], clearCurrentIndex: true);
       _syncShuffleOrder();
@@ -451,6 +558,7 @@ class PlayerNotifier extends Notifier<PlayerState> {
     bool queueIsPlayOrder = false,
   }) async {
     if (checkpoint.queue.isEmpty) return;
+    _endRemote();
     var index = checkpoint.currentIndex;
     if (index < 0) index = 0;
     if (index >= checkpoint.queue.length) index = checkpoint.queue.length - 1;
@@ -476,9 +584,6 @@ class PlayerNotifier extends Notifier<PlayerState> {
 
   /// Lecture courante à confier à un autre appareil, file rangée dans l'ordre
   /// d'écoute ; `null` sans morceau.
-  ///
-  /// shortcut: 20 titres avant et 280 après, à élargir si des files plus
-  /// longues doivent suivre (un échange est borné à 256 Ko).
   PlaybackCheckpoint? handoff() {
     final current = state.currentIndex;
     if (state.song == null || current == null) return null;
@@ -486,19 +591,14 @@ class PlayerNotifier extends Notifier<PlayerState> {
         state.playOrder ?? [for (var i = 0; i < state.queue.length; i++) i];
     final rank = order.indexOf(current);
     if (rank < 0) return null;
-    final start = max(0, rank - 20);
-    final queue = [
-      for (final i in order.skip(start).take(300)) state.queue[i],
-    ];
-    final ids = {for (final song in queue) song.id};
     return PlaybackCheckpoint(
-      queue: queue,
-      currentIndex: rank - start,
+      queue: [for (final i in order) state.queue[i]],
+      currentIndex: rank,
       position: state.position,
       repeatMode: state.repeatMode,
       shuffle: state.shuffle,
       smartShuffle: state.smartShuffle,
-      suggestedIds: state.suggestedIds.intersection(ids),
+      suggestedIds: state.suggestedIds,
       updatedAt: DateTime.now().millisecondsSinceEpoch,
     );
   }
@@ -542,6 +642,10 @@ class PlayerNotifier extends Notifier<PlayerState> {
   /// Insère [song] juste après la piste courante, sans la lire. File vide :
   /// la piste est en file sans devenir courante (rien ne joue, index `null`).
   void playNext(Song song) {
+    if (_remote case final send?) {
+      send({'do': 'playNext', 'song': PlaybackCheckpoint.songToJson(song)});
+      return;
+    }
     if (state.queue.isEmpty) {
       state = state.copyWith(
         queue: List<Song>.unmodifiable([song]),
@@ -573,6 +677,10 @@ class PlayerNotifier extends Notifier<PlayerState> {
 
   /// Ajoute [song] à la fin de la file, sans la lire.
   void addToQueue(Song song) {
+    if (_remote case final send?) {
+      send({'do': 'addToQueue', 'song': PlaybackCheckpoint.songToJson(song)});
+      return;
+    }
     final queue = List<Song>.of(state.queue)..add(song);
     state = state.copyWith(queue: List<Song>.unmodifiable(queue));
     _shuffleInsert(queue.length - 1);
@@ -583,6 +691,10 @@ class PlayerNotifier extends Notifier<PlayerState> {
   /// s'arrête honnête (moteur silencieux, `idle`, sans contenu inventé) tout
   /// en gardant le reste de la file.
   Future<void> removeFromQueue(int index) async {
+    if (_remote case final send?) {
+      send({'do': 'remove', 'index': index});
+      return;
+    }
     final queue = List<Song>.of(state.queue);
     if (index < 0 || index >= queue.length) return;
     final current = state.currentIndex;
@@ -628,6 +740,10 @@ class PlayerNotifier extends Notifier<PlayerState> {
   /// Réordonne la file : déplace l'élément [oldIndex] vers [newIndex].
   /// Met à jour `currentIndex` si la piste courante est déplacée.
   Future<void> reorderQueue(int oldIndex, int newIndex) async {
+    if (_remote case final send?) {
+      send({'do': 'reorder', 'from': oldIndex, 'to': newIndex});
+      return;
+    }
     if (oldIndex < 0 || oldIndex >= state.queue.length) return;
     if (newIndex < 0 || newIndex >= state.queue.length) return;
     if (oldIndex == newIndex) return;
@@ -688,6 +804,10 @@ class PlayerNotifier extends Notifier<PlayerState> {
 
   /// Saute à la piste [index] de la file et la joue.
   Future<void> playAt(int index) async {
+    if (_remote case final send?) {
+      send({'do': 'playAt', 'index': index});
+      return;
+    }
     if (index < 0 || index >= state.queue.length) return;
     await _play(state.queue[index], queue: state.queue, currentIndex: index);
   }
@@ -695,6 +815,10 @@ class PlayerNotifier extends Notifier<PlayerState> {
   /// Piste suivante selon `repeatMode`/`shuffle` ; en fin de file avec
   /// répétition éteinte, la lecture est arrêtée (pause), jamais rebouclée.
   Future<void> next() async {
+    if (_remote case final send?) {
+      send({'do': 'next'});
+      return;
+    }
     final target = _peekNext();
     if (target == null) {
       if (state.song != null) {
@@ -714,6 +838,10 @@ class PlayerNotifier extends Notifier<PlayerState> {
   /// retour au début de la piste ; sinon la piste d'avant (wrap en `all`),
   /// ou simple retour à zéro en `off`.
   Future<void> previous() async {
+    if (_remote case final send?) {
+      send({'do': 'previous'});
+      return;
+    }
     final queue = state.queue;
     final current = state.currentIndex;
     if (queue.isEmpty || current == null || state.song == null) return;
@@ -752,13 +880,15 @@ class PlayerNotifier extends Notifier<PlayerState> {
 
   /// Fixe le mode de répétition.
   void setRepeatMode(RepeatMode mode) {
+    if (_remote case final send?) {
+      send({'do': 'repeat', 'mode': mode.name});
+      return;
+    }
     state = state.copyWith(repeatMode: mode);
   }
 
   /// Cycle : `off → all → one → off`.
-  void cycleRepeatMode() {
-    state = state.copyWith(repeatMode: state.repeatMode.next);
-  }
+  void cycleRepeatMode() => setRepeatMode(state.repeatMode.next);
 
   /// Active ou désactive le mélange. L'activation tire une nouvelle
   /// permutation depuis [shuffleRandomProvider] (semable en test) ; la piste
@@ -766,6 +896,10 @@ class PlayerNotifier extends Notifier<PlayerState> {
   /// s'il est en service ; la désactivation retire ses suggestions.
   void setShuffle(bool enabled) {
     if (enabled == state.shuffle) return;
+    if (_remote case final send?) {
+      send({'do': 'shuffle', 'value': enabled});
+      return;
+    }
     if (!enabled) _dropSuggestions();
     state = state.copyWith(shuffle: enabled, smartShuffle: false);
     _syncShuffleOrder();
@@ -775,6 +909,10 @@ class PlayerNotifier extends Notifier<PlayerState> {
   /// Désactivé, l'aléatoire simple reste en service.
   void setSmartShuffle(bool enabled) {
     if (enabled == state.smartShuffle) return;
+    if (_remote case final send?) {
+      send({'do': 'smartShuffle', 'value': enabled});
+      return;
+    }
     if (!enabled) _dropSuggestions();
     state = state.copyWith(
       shuffle: enabled || state.shuffle,
@@ -943,6 +1081,10 @@ class PlayerNotifier extends Notifier<PlayerState> {
   /// Déplace un morceau à venir : [from] et [to] sont des rangs dans
   /// [PlayerState.upcoming]. En aléatoire, seul l'ordre d'écoute bouge.
   Future<void> moveUpcoming(int from, int to) async {
+    if (_remote case final send?) {
+      send({'do': 'move', 'from': from, 'to': to});
+      return;
+    }
     final upcoming = state.upcoming;
     if (from < 0 || from >= upcoming.length) return;
     if (to < 0 || to >= upcoming.length || from == to) return;
@@ -1023,6 +1165,22 @@ class PlayerNotifier extends Notifier<PlayerState> {
   /// typé : l'UI n'attend jamais le Future, aucune erreur asynchrone ne
   /// doit s'échapper.
   Future<void> togglePlayPause() async {
+    if (_remote case final send?) {
+      // L'intention, pas une bascule : l'autre a pu changer entre-temps.
+      final play = state.status != PlayerStatus.playing;
+      if (state.status == PlayerStatus.idle ||
+          state.status == PlayerStatus.failed) {
+        return;
+      }
+      send({'do': 'playing', 'value': play});
+      if (state.status != PlayerStatus.loading) {
+        _advanceRemote();
+        state = state.copyWith(
+          status: play ? PlayerStatus.playing : PlayerStatus.paused,
+        );
+      }
+      return;
+    }
     try {
       switch (state.status) {
         case PlayerStatus.playing:
@@ -1067,13 +1225,21 @@ class PlayerNotifier extends Notifier<PlayerState> {
   /// échec typé, pas une exception asynchrane non traitée.
   Future<void> seekTo(Duration position) async {
     if (state.song == null ||
-        _processing == PlaybackProcessingState.idle ||
-        _processing == PlaybackProcessingState.loading) {
+        (_remote == null &&
+            (_processing == PlaybackProcessingState.idle ||
+                _processing == PlaybackProcessingState.loading))) {
       return;
     }
     var bounded = position < Duration.zero ? Duration.zero : position;
     final max = state.duration;
     if (max != null && bounded > max) bounded = max;
+    if (_remote case final send?) {
+      send({'do': 'seek', 'ms': bounded.inMilliseconds});
+      _remoteSeekUntil = DateTime.now().add(const Duration(seconds: 1));
+      _remoteClock.reset();
+      state = state.copyWith(position: bounded);
+      return;
+    }
     try {
       await _engine.seek(bounded);
     } catch (error) {
@@ -1086,6 +1252,11 @@ class PlayerNotifier extends Notifier<PlayerState> {
   /// rejet devient un échec typé.
   Future<void> toggleMute() async {
     final target = !state.muted;
+    if (_remote case final send?) {
+      send({'do': 'muted', 'value': target});
+      state = state.copyWith(muted: target);
+      return;
+    }
     try {
       await _engine.setMuted(target);
     } catch (error) {
@@ -1102,6 +1273,14 @@ class PlayerNotifier extends Notifier<PlayerState> {
   /// Volume de l'app, borné à 0..1. Monter le son rétablit un son coupé.
   Future<void> setVolume(double volume) async {
     final target = volume.clamp(0.0, 1.0).toDouble();
+    if (_remote case final send?) {
+      send({'do': 'volume', 'value': target});
+      state = state.copyWith(
+        volume: target,
+        muted: state.muted && target == 0,
+      );
+      return;
+    }
     if (state.muted && target > 0) await toggleMute();
     try {
       await _engine.setVolume(target);
@@ -1115,6 +1294,10 @@ class PlayerNotifier extends Notifier<PlayerState> {
   /// Vitesse de lecture, bornée à [minRate]..[maxRate].
   Future<void> setRate(double rate) async {
     final target = rate.clamp(minRate, maxRate).toDouble();
+    if (_remote case final send?) {
+      send({'do': 'rate', 'value': target});
+      return;
+    }
     try {
       await _engine.setRate(target);
     } catch (error) {
@@ -1128,6 +1311,10 @@ class PlayerNotifier extends Notifier<PlayerState> {
   static const double maxRate = 2;
 
   void setStopAtTrackEnd(bool value) {
+    if (_remote case final send?) {
+      send({'do': 'stopAtTrackEnd', 'value': value});
+      return;
+    }
     state = state.copyWith(stopAtTrackEnd: value);
   }
 

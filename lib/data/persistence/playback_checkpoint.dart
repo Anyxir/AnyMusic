@@ -74,7 +74,7 @@ class PlaybackCheckpoint {
   /// aller-retour, pas de flottant dans le stockage.
   Map<String, Object?> toJson() => <String, Object?>{
     'version': kVersion,
-    'queue': <Object?>[for (final song in queue) _songToJson(song)],
+    'queue': <Object?>[for (final song in queue) songToJson(song)],
     'currentIndex': currentIndex,
     'positionMs': position.inMilliseconds,
     'repeatMode': repeatMode.name,
@@ -97,7 +97,7 @@ class PlaybackCheckpoint {
     final queue = <Song>[];
     for (final rawSong in rawQueue) {
       if (rawSong is! Map) return null;
-      final song = _songFromJson(rawSong);
+      final song = songFromJson(rawSong);
       if (song == null) return null;
       queue.add(song);
     }
@@ -171,7 +171,7 @@ class PlaybackCheckpoint {
 
   /// Réduit un [Song] à ses **champs de domaine** : `resolvedStream` est
   /// volontairement absent (re-résolu au réveil, jamais de flux périmé).
-  static Map<String, Object?> _songToJson(Song song) => <String, Object?>{
+  static Map<String, Object?> songToJson(Song song) => <String, Object?>{
     'id': song.id,
     'title': song.title,
     'artists': <Object?>[...song.artists],
@@ -184,7 +184,7 @@ class PlaybackCheckpoint {
 
   /// Reconstruit un [Song] depuis sa forme JSON ; `null` si un seul champ
   /// obligatoire manque ou a un type inattendu.
-  static Song? _songFromJson(Map rawSong) {
+  static Song? songFromJson(Map rawSong) {
     final id = rawSong['id'];
     if (id is! String || id.isEmpty) return null;
     final title = rawSong['title'];

@@ -245,6 +245,9 @@ class LyricsStage extends ChangeNotifier {
     return moving || !_lightX.atRest || !_lightY.atRest;
   }
 
+  /// Lignes en train de glisser vers leur place, à plus d'un pixel.
+  bool get gliding => _motions.any((m) => m.shift.value.abs() > 1);
+
   void redraw() => notifyListeners();
 
   /// Place qu'ouvrent les intermèdes au-dessus de l'élément [i].

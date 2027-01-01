@@ -25,6 +25,8 @@ void rememberPlayback(ProviderContainer container, SharedPreferences prefs) {
     _,
     next,
   ) {
+    // En télécommande, ce sont les réglages de l'autre appareil.
+    if (container.read(playerControllerProvider).remote != null) return;
     save?.cancel();
     save = Timer(const Duration(milliseconds: 400), () {
       unawaited(prefs.setDouble(_volumeKey, next.$1));

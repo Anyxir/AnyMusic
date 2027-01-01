@@ -246,12 +246,36 @@ class AnyAudioHandler extends BaseAudioHandler implements AudioHandlerTarget {
   Future<void> onAudioInterruption(AudioInterruptionEvent event) async {
     if (!event.begin) return;
     if (event.type == AudioInterruptionType.duck) return;
+    // La musique sort d'un autre appareil : un appel ici ne la coupe pas.
+    if (state.remote != null) return;
     await pause();
   }
 
   /// Déconnexion du périphérique (AirPods retirées, spec D8) : pause
   /// immédiate — jamais de lecture qui se poursuit sur le haut-parleur.
-  Future<void> onBecomingNoisy() => pause();
+  Future<void> onBecomingNoisy() async {
+    if (state.remote == null) await pause();
+  }
+
+  /// Crans des boutons de volume du téléphone pour l'appareil commandé.
+  static const int _volumeSteps = 20;
+
+  /// Cran annoncé à Android ; `null` : le téléphone règle son propre son.
+  int? _remoteVolume;
+
+  @override
+  Future<void> androidSetRemoteVolume(int volumeIndex) async {
+    if (state.remote == null) return;
+    await _notifier.setVolume(volumeIndex / _volumeSteps);
+  }
+
+  @override
+  Future<void> androidAdjustRemoteVolume(
+    AndroidVolumeDirection direction,
+  ) async {
+    if (state.remote == null) return;
+    await _notifier.setVolume(state.volume + direction.index / _volumeSteps);
+  }
 
   /// Configuration de la session audio (spec D8, best-effort) : session
   /// « musique », interruptions et `becomingNoisy` branchés sur les méthodes
@@ -335,6 +359,25 @@ class AnyAudioHandler extends BaseAudioHandler implements AudioHandlerTarget {
   void _publish(PlayerState player) {
     final song = player.song;
     mediaItem.add(song == null ? null : _toMediaItem(song));
+
+    // Télécommande : les boutons de volume règlent l'autre appareil.
+    final volume = player.remote == null
+        ? null
+        : player.muted
+        ? 0
+        : (player.volume * _volumeSteps).round();
+    if (volume != _remoteVolume) {
+      _remoteVolume = volume;
+      androidPlaybackInfo.add(
+        volume == null
+            ? LocalAndroidPlaybackInfo()
+            : RemoteAndroidPlaybackInfo(
+                volumeControlType: AndroidVolumeControlType.absolute,
+                maxVolume: _volumeSteps,
+                volume: volume,
+              ),
+      );
+    }
 
     _processing = _toProcessingState(player.status);
     final loading = player.status == PlayerStatus.loading;

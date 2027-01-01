@@ -234,6 +234,24 @@ class SyncClient {
     ),
   );
 
+  /// État en direct du pair. Il répond dès que son état n'est plus [since],
+  /// au plus tard après quelques secondes ; la file n'est jointe que si elle
+  /// n'est plus [rev].
+  Future<Result<Map<String, Object?>, Failure>> watchPlayback({
+    required int since,
+    required int rev,
+  }) => _object(
+    () => _dio.get(
+      SyncRoutes.playbackState,
+      queryParameters: {'since': since, 'rev': rev},
+    ),
+  );
+
+  /// Commande la lecture du pair.
+  Future<Result<Map<String, Object?>, Failure>> command(
+    Map<String, Object?> command,
+  ) => _object(() => _dio.post(SyncRoutes.playbackCommand, data: command));
+
   /// Met le pair en pause.
   Future<Result<Map<String, Object?>, Failure>> pausePlayback() =>
       _object(() => _dio.post(SyncRoutes.playbackPause));

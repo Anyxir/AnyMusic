@@ -405,6 +405,7 @@ class _LyricsCard extends ConsumerWidget {
                 child: SizedBox(
                   height: _lyricsHeight,
                   child: LyricsView(
+                    calm: true,
                     key: ObjectKey(lyrics),
                     lyrics: lyrics,
                     fontSize: 24,

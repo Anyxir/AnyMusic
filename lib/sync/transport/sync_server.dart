@@ -39,6 +39,13 @@ abstract interface class PeerServices {
 
   Future<void> pause();
 
+  /// État en direct : répond au prochain changement après [since]. File
+  /// jointe si elle n'est plus [rev].
+  Future<Map<String, Object?>> watch({required int since, required int rev});
+
+  /// Commande reçue de la télécommande ; illisible ou périmée : ignorée.
+  Future<void> command(Map<String, Object?> command);
+
   /// Fichiers ajoutés à la main, en JSON.
   Future<List<Map<String, Object?>>> localFiles();
 
@@ -184,7 +191,7 @@ class SyncServer {
     try {
       // Validation taille payload pour toutes les requêtes.
       final contentLength = request.headers.contentLength;
-      if (contentLength > kMaxPayloadBytes) {
+      if (contentLength > _maxBytes(path)) {
         _sendError(
           request,
           HttpStatus.requestEntityTooLarge,
@@ -246,6 +253,10 @@ class SyncServer {
     }
   }
 
+  static int _maxBytes(String path) => path.startsWith(SyncRoutes.playback)
+      ? kMaxPlaybackBytes
+      : kMaxPayloadBytes;
+
   Future<void> _reportContact(HttpRequest request, DeviceId deviceId) async {
     final address = request.connectionInfo?.remoteAddress.address;
     if (address != null) await onPeerContact?.call(deviceId, address);
@@ -269,6 +280,23 @@ class SyncServer {
         final body = await _readJsonBody(request);
         final playing = body != null && await services.play(body);
         _sendJson(request, HttpStatus.ok, {'playing': playing});
+        return;
+      case 'GET ${SyncRoutes.playbackState}':
+        final query = request.uri.queryParameters;
+        final state = await services.watch(
+          since: int.tryParse(query['since'] ?? '') ?? 0,
+          rev: int.tryParse(query['rev'] ?? '') ?? 0,
+        );
+        _sendJson(request, HttpStatus.ok, {
+          'deviceName': deviceInfo.deviceName,
+          'platform': deviceInfo.platform,
+          ...state,
+        });
+        return;
+      case 'POST ${SyncRoutes.playbackCommand}':
+        final body = await _readJsonBody(request);
+        if (body != null) await services.command(body);
+        _sendJson(request, HttpStatus.ok, {'done': body != null});
         return;
       case 'POST ${SyncRoutes.playbackPause}':
         await services.pause();
@@ -520,7 +548,7 @@ class SyncServer {
       final bytes = <int>[];
       await for (final chunk in request) {
         bytes.addAll(chunk);
-        if (bytes.length > kMaxPayloadBytes) return null;
+        if (bytes.length > _maxBytes(request.uri.path)) return null;
       }
       if (bytes.isEmpty) return null;
       final decoded = jsonDecode(utf8.decode(bytes));

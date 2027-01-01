@@ -12,13 +12,21 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 class VolumeControl extends ConsumerWidget {
-  const VolumeControl({required this.enabled, required this.slider, super.key});
+  const VolumeControl({
+    required this.enabled,
+    required this.slider,
+    this.width = 96,
+    super.key,
+  });
 
   /// Bouton muet utilisable.
   final bool enabled;
 
   /// Assez de place pour le curseur.
   final bool slider;
+
+  /// Largeur du curseur.
+  final double width;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -51,7 +59,7 @@ class VolumeControl extends ConsumerWidget {
           ),
           if (slider)
             SizedBox(
-              width: 96,
+              width: width,
               child: SliderTheme(
                 data: SliderTheme.of(context).copyWith(
                   trackHeight: 4,

@@ -311,6 +311,6 @@ DeviceInfo _deviceInfoOf(SyncConfig config) => DeviceInfo(
   deviceId: config.deviceId,
   deviceName: config.deviceName,
   platform: defaultTargetPlatform.name,
-  appVersion: '1.0.21',
+  appVersion: '1.0.24',
   protocolVersion: kSyncProtocolVersion,
 );

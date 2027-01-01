@@ -14,6 +14,7 @@ import 'package:anymusic/features/lyrics/lyrics_glow.dart';
 import 'package:anymusic/features/player/player_controller.dart';
 import 'package:anymusic/features/player/presentation/music_accent.dart';
 import 'package:anymusic/features/player/presentation/music_timeline.dart';
+import 'package:anymusic/shared/widgets/am_pulse.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -101,13 +102,20 @@ void main() {
 
   testWidgets("l'onde bouge en lecture et s'arrête en pause", (t) async {
     final engine = await open(t, onSeek: (_) {});
-    await t.pump(const Duration(seconds: 3));
-    await t.pump(const Duration(milliseconds: 16));
-    expect(t.binding.hasScheduledFrame, isTrue, reason: 'onde en mouvement');
+    for (var i = 0; i < 150; i++) {
+      await t.pump(const Duration(milliseconds: 20));
+    }
+    expect(AmPulse.instance.isRunning, isTrue, reason: 'onde en mouvement');
+    expect(
+      t.binding.transientCallbackCount,
+      0,
+      reason: 'lecture installée : plus de course à la cadence de l’écran',
+    );
 
     engine.emitPlaying(false);
     await t.pumpAndSettle();
     expect(t.binding.hasScheduledFrame, isFalse, reason: 'repos en pause');
+    expect(AmPulse.instance.isRunning, isFalse);
     await close(t);
   });
 

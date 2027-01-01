@@ -9,7 +9,6 @@
 /// reconstruit. Animations réduites : une barre colorée immobile.
 library;
 
-import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
@@ -22,6 +21,7 @@ import 'package:anymusic/domain/repositories/sound_analyzer.dart';
 import 'package:anymusic/features/lyrics/lyrics_glow.dart';
 import 'package:anymusic/features/player/player_controller.dart';
 import 'package:anymusic/shared/formats/clock_format.dart';
+import 'package:anymusic/shared/widgets/am_pulse.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
@@ -78,14 +78,17 @@ class MusicTimeline extends ConsumerStatefulWidget {
 
 class _MusicTimelineState extends ConsumerState<MusicTimeline>
     with SingleTickerProviderStateMixin {
-  /// Sur téléphone, la barre du bas est posée sur un flou : la redessiner à
-  /// chaque image de l'écran viderait la batterie.
-  static const _compactPace = Duration(milliseconds: 33);
+  /// Sur téléphone, la barre du bas est posée sur un flou : 30 images par
+  /// seconde suffisent et ménagent la batterie.
+  static const double _compactPace = 0.03;
 
   late final _Flow _flow = _Flow(widget.fraction);
   late final Ticker _ticker = createTicker(_tick);
-  Timer? _pace;
   Duration? _last;
+
+  /// Temps en attente entre deux images sur téléphone.
+  double _owed = 0;
+  bool _visible = true;
   bool _playing = false;
   double _rate = 1;
   bool _reduced = false;
@@ -103,6 +106,7 @@ class _MusicTimelineState extends ConsumerState<MusicTimeline>
   void didChangeDependencies() {
     super.didChangeDependencies();
     _reduced = AppMotion.reduced(context);
+    _visible = TickerMode.valuesOf(context).enabled;
   }
 
   @override
@@ -120,7 +124,7 @@ class _MusicTimelineState extends ConsumerState<MusicTimeline>
 
   @override
   void dispose() {
-    _pace?.cancel();
+    AmPulse.instance.remove(_onPulse);
     _ticker.dispose();
     _flow.dispose();
     super.dispose();
@@ -136,24 +140,44 @@ class _MusicTimelineState extends ConsumerState<MusicTimeline>
     return held;
   }
 
+  double get _grip => widget.dragging || widget.hovered ? 1 : 0;
+
+  /// Lecture installée, rien en transition : l'onde ondule doucement, à la
+  /// cadence commune des décors. Redessiner toute la fenêtre à 240 Hz pour
+  /// elle occupait un cœur du processeur. Tout le reste suit l'écran.
+  bool get _calm =>
+      _playing && !widget.dragging && _held == null && _flow.steady(_grip);
+
   void _wake() {
     if (_reduced) {
-      _pace?.cancel();
+      AmPulse.instance.remove(_onPulse);
       _ticker.stop();
       _held = null;
-      _flow.snap(
-        fraction: widget.fraction,
-        grip: widget.dragging || widget.hovered ? 1 : 0,
-      );
+      _flow.snap(fraction: widget.fraction, grip: _grip);
       return;
     }
-    if (_ticker.isActive) return;
-    if (_pace?.isActive ?? false) {
-      _pace!.cancel();
-    } else {
-      _last = null;
+    if (_calm) {
+      _ticker.stop();
+      _visible
+          ? AmPulse.instance.add(_onPulse)
+          : AmPulse.instance.remove(_onPulse);
+      return;
     }
+    AmPulse.instance.remove(_onPulse);
+    if (_ticker.isActive) return;
+    _last = null;
     _ticker.start();
+  }
+
+  void _onPulse(double dt) {
+    _owed += dt;
+    if (widget.compact &&
+        defaultTargetPlatform == TargetPlatform.android &&
+        _owed < _compactPace) {
+      return;
+    }
+    _advance(_owed);
+    _owed = 0;
   }
 
   void _tick(Duration _) {
@@ -164,26 +188,26 @@ class _MusicTimelineState extends ConsumerState<MusicTimeline>
     final dt = last == null
         ? 0.0
         : math.min((now - last).inMicroseconds / 1e6, 0.1);
+    final settled = _advance(dt);
+    if (last == null) return;
+    if (_calm) {
+      _wake();
+    } else if (settled && !_playing && _held == null) {
+      _ticker.stop();
+    }
+  }
+
+  bool _advance(double dt) {
     if (_held != null) _heldFor += dt;
     if (_playing) _since += dt * _rate;
     _flow.hear(dt, _heard + _since);
-    final settled = _flow.advance(
+    return _flow.advance(
       dt,
       fraction: _target,
       follow: widget.dragging ? 34 : 9,
       energy: _playing ? 1 : 0,
-      grip: widget.dragging || widget.hovered ? 1 : 0,
+      grip: _grip,
     );
-    if (!settled || _held != null || last == null) return;
-    if (!_playing) {
-      _ticker.stop();
-    } else if (widget.compact &&
-        defaultTargetPlatform == TargetPlatform.android) {
-      _ticker.stop();
-      _pace = Timer(_compactPace, () {
-        if (mounted) _ticker.start();
-      });
-    }
   }
 
   @override
@@ -314,6 +338,13 @@ class _Flow extends ChangeNotifier {
         this.grip == grip &&
         ripple == 1;
   }
+
+  /// Vrai en pleine lecture, toutes les transitions finies.
+  bool steady(double grip) =>
+      energy == 1 &&
+      this.grip == grip &&
+      ripple == 1 &&
+      listEquals(colors, wanted);
 
   /// Tout à sa place, sans mouvement (animations réduites).
   void snap({required double fraction, required double grip}) {

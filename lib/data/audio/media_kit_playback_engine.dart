@@ -110,6 +110,10 @@ class MediaKitPlaybackEngine implements PlaybackEngine {
 
   MediaKitPlaybackEngine._(this._player) {
     _positionSub = _player.stream.position.listen((value) {
+      // mpv annonce la position à chaque bloc de son, et chaque annonce
+      // redessine le lecteur. L'affichage avance seul entre deux annonces.
+      if ((value - _told).abs() < positionStep) return;
+      _told = value;
       _position.add(value);
     });
     _durationSub = _player.stream.duration.listen((value) {
@@ -162,6 +166,10 @@ class MediaKitPlaybackEngine implements PlaybackEngine {
   final Player _player;
 
   final _position = StreamController<Duration>.broadcast();
+
+  /// Écart minimal entre deux positions annoncées.
+  static const positionStep = Duration(milliseconds: 200);
+  Duration _told = -positionStep;
   final _duration = StreamController<Duration>.broadcast();
   final _playing = StreamController<bool>.broadcast();
   final _processingState =
@@ -291,6 +299,7 @@ class MediaKitPlaybackEngine implements PlaybackEngine {
     _publishProcessing(PlaybackProcessingState.loading);
     // `play: false` : la lecture est l'appel explicite `play()` du contrat —
     // une seule politique de séquence, portée par le contrôleur.
+    _told = -positionStep;
     await _player.open(Media(stream.url), play: false);
   }
 
@@ -314,7 +323,11 @@ class MediaKitPlaybackEngine implements PlaybackEngine {
   }
 
   @override
-  Future<void> seek(Duration position) => _player.seek(position);
+  Future<void> seek(Duration position) {
+    // La position d'arrivée est toujours annoncée, même toute proche.
+    _told = -positionStep;
+    return _player.seek(position);
+  }
 
   @override
   Future<void> setMuted(bool muted) {

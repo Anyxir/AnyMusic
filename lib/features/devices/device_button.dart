@@ -6,10 +6,12 @@ import 'dart:async';
 import 'package:anymusic/core/dialog/am_dialog.dart';
 import 'package:anymusic/core/errors/failures.dart';
 import 'package:anymusic/core/theme/design_tokens.dart';
+import 'package:anymusic/core/theme/typography.dart';
 import 'package:anymusic/core/toast/am_toast.dart';
 import 'package:anymusic/domain/models/player_state.dart';
 import 'package:anymusic/features/devices/device_link.dart';
 import 'package:anymusic/features/player/player_controller.dart';
+import 'package:anymusic/features/player/presentation/volume_control.dart';
 import 'package:anymusic/shared/icons/app_icon.dart';
 import 'package:anymusic/sync/sync_feature.dart';
 import 'package:flutter/foundation.dart';
@@ -36,34 +38,80 @@ String deviceErrorMessage(String code) => switch (code.replaceFirst(
   _ => 'Introuvable. Ouvre AnyMusic sur l’autre appareil, sur le même Wi-Fi.',
 };
 
-class DeviceButton extends StatelessWidget {
-  const DeviceButton({super.key});
+void _showDevices(BuildContext context) => unawaited(
+  showAmDialog<void>(
+    context: context,
+    title: 'Écouter sur',
+    content: const DeviceList(),
+    actions: [
+      GlassDialogAction(
+        label: 'Fermer',
+        onPressed: () =>
+            unawaited(Navigator.of(context, rootNavigator: true).maybePop()),
+      ),
+    ],
+  ),
+);
+
+/// Coloré quand la musique sort d'un autre appareil. [showName] : le nomme.
+class DeviceButton extends ConsumerWidget {
+  const DeviceButton({this.showName = false, super.key});
+
+  final bool showName;
 
   @override
-  Widget build(BuildContext context) => IconButton(
-    key: const Key('device-button'),
-    tooltip: 'Écouter sur un autre appareil',
-    onPressed: () => unawaited(
-      showAmDialog<void>(
-        context: context,
-        title: 'Écouter sur',
-        content: const DeviceList(),
-        actions: [
-          GlassDialogAction(
-            label: 'Fermer',
-            onPressed: () => unawaited(
-              Navigator.of(context, rootNavigator: true).maybePop(),
-            ),
-          ),
-        ],
+  Widget build(BuildContext context, WidgetRef ref) {
+    final remote = ref.watch(playerControllerProvider.select((s) => s.remote));
+    if (remote != null && showName) {
+      return TextButton(
+        key: const Key('device-button'),
+        onPressed: () => _showDevices(context),
+        child: RemoteLabel(name: remote),
+      );
+    }
+    return IconButton(
+      key: const Key('device-button'),
+      tooltip: remote == null
+          ? 'Écouter sur un autre appareil'
+          : 'Écoute sur $remote',
+      onPressed: () => _showDevices(context),
+      icon: AppIcon(
+        MingCuteIcons.deviceLine,
+        fontSize: 20,
+        color: remote == null
+            ? AppPalette.textSecondary
+            : Theme.of(context).colorScheme.primary,
       ),
-    ),
-    icon: const AppIcon(
-      MingCuteIcons.deviceLine,
-      fontSize: 20,
-      color: AppPalette.textSecondary,
-    ),
-  );
+    );
+  }
+}
+
+/// « Écoute sur PC » : la musique sort de l'appareil [name].
+class RemoteLabel extends StatelessWidget {
+  const RemoteLabel({required this.name, super.key});
+
+  final String name;
+
+  @override
+  Widget build(BuildContext context) {
+    final accent = Theme.of(context).colorScheme.primary;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        AppIcon(MingCuteIcons.deviceLine, fontSize: 14, color: accent),
+        const SizedBox(width: AppSpacing.xs),
+        Flexible(
+          child: Text(
+            'Écoute sur $name',
+            key: const Key('remote-label'),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: AppText.meta.copyWith(color: accent),
+          ),
+        ),
+      ],
+    );
+  }
 }
 
 /// Cet appareil et l'appareil associé, chacun avec ce qu'il joue.
@@ -102,11 +150,14 @@ class _DeviceListState extends ConsumerState<DeviceList> {
   @override
   Widget build(BuildContext context) {
     final link = ref.read(deviceLinkProvider);
-    final (song, playing) = ref.watch(
+    final (song, sounding, remote) = ref.watch(
       playerControllerProvider.select(
-        (s) => (s.song, s.status == PlayerStatus.playing),
+        (s) => (s.song, s.status == PlayerStatus.playing, s.remote),
       ),
     );
+    // Commandé d'ici, l'autre appareil joue ; rien ne sort de celui-ci.
+    final controlling = remote != null;
+    final playing = sounding && !controlling;
     final peer = ref.watch(peerDeviceProvider);
     // Une réponse passée ne vaut plus rien si l'appareil ne répond plus.
     final device = peer.hasError ? null : peer.value;
@@ -121,15 +172,19 @@ class _DeviceListState extends ConsumerState<DeviceList> {
       children: [
         _DeviceRow(
           key: const Key('device-here'),
-          icon: phone ? MingCuteIcons.cellphoneLine : MingCuteIcons.computerLine,
+          icon: phone
+              ? MingCuteIcons.cellphoneLine
+              : MingCuteIcons.computerLine,
           name: phone ? 'Ce téléphone' : 'Ce PC',
-          detail: peerSong != null
+          detail: controlling
+              ? 'Reprendre la lecture ici'
+              : peerSong != null
               ? 'Reprendre ici « ${peerSong.title} »'
               : song == null
               ? 'Rien en cours'
               : '${playing ? 'En lecture' : 'En pause'} : ${song.title}',
           active: playing,
-          onTap: _busy || peerSong == null
+          onTap: _busy || (peerSong == null && !controlling)
               ? null
               : () => _move(link.takeFromPeer, 'Lecture reprise ici.'),
         ),
@@ -139,22 +194,26 @@ class _DeviceListState extends ConsumerState<DeviceList> {
           icon: device?.isPhone ?? !phone
               ? MingCuteIcons.cellphoneLine
               : MingCuteIcons.computerLine,
-          name: device?.name ?? (phone ? 'PC' : 'Téléphone'),
+          name: remote ?? device?.name ?? (phone ? 'PC' : 'Téléphone'),
           detail: _busy
               ? 'Un instant…'
+              : controlling
+              ? '${sounding ? 'En lecture' : 'En pause'}'
+                    '${song == null ? '' : ' : ${song.title}'}'
               : pairIp != null
               ? 'Trouvé sur le Wi-Fi. Touche ici pour l’associer.'
               : device != null
               ? song != null && (playing || peerSong == null)
                     ? 'Écouter là-bas « ${song.title} »'
                     : peerSong != null
-                    ? 'En lecture : ${peerSong.title}'
+                    ? 'En lecture : ${peerSong.title}. Touche ici pour le '
+                          'commander.'
                     : 'Disponible'
               : error != null
               ? deviceErrorMessage(errorCode)
               : 'Recherche…',
-          active: peerSong != null,
-          onTap: _busy
+          active: controlling || peerSong != null,
+          onTap: _busy || controlling
               ? null
               : errorCode == 'sync_disabled'
               ? () => unawaited(sync.setEnabled(true))
@@ -164,6 +223,8 @@ class _DeviceListState extends ConsumerState<DeviceList> {
                   '${device!.name} associé.',
                   close: false,
                 )
+              : device != null && peerSong != null && !playing
+              ? () => _move(link.controlPeer, 'Tu commandes ${device.name}.')
               : device == null || song == null
               ? null
               : () => _move(
@@ -171,6 +232,20 @@ class _DeviceListState extends ConsumerState<DeviceList> {
                   'Lecture en cours sur ${device.name}.',
                 ),
         ),
+        if (controlling) ...[
+          const SizedBox(height: AppSpacing.sm),
+          const VolumeControl(enabled: true, slider: true, width: 200),
+          TextButton(
+            key: const Key('device-release'),
+            onPressed: _busy
+                ? null
+                : () => _move(() async {
+                    await link.release();
+                    return null;
+                  }, '$remote continue seul.'),
+            child: const Text('Ne plus le commander'),
+          ),
+        ],
       ],
     );
   }
