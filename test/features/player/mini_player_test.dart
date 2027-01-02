@@ -136,7 +136,9 @@ void main() {
     expect(find.byKey(const Key('mini-player-play-toggle')), findsOneWidget);
     expect(
       find.byWidgetPredicate((w) => w is PlayGlyph && w.playing == true),
-      findsOneWidget, reason: 'en lecture');
+      findsOneWidget,
+      reason: 'en lecture',
+    );
     expect(
       find.byKey(const Key('mini-player-progress')),
       findsOneWidget,
@@ -159,7 +161,9 @@ void main() {
     await t.pump();
     expect(
       find.byWidgetPredicate((w) => w is PlayGlyph && w.playing == false),
-      findsOneWidget, reason: 'en pause');
+      findsOneWidget,
+      reason: 'en pause',
+    );
 
     await t.tap(find.byKey(const Key('mini-player-play-toggle')));
     await t.pump();
@@ -305,7 +309,6 @@ void main() {
       'mini-player-play-toggle',
       'mini-player-next',
       'mini-player-repeat',
-      'mini-player-mute',
     ]) {
       expect(
         find.byKey(Key(key)),
@@ -377,37 +380,12 @@ void main() {
     expect(t.takeException(), isNull);
   });
 
-  uiTest('transport : le bouton muet coupe puis rétablit le son (moteur)', (
-    t,
-  ) async {
-    final engine = FakePlaybackEngine();
-    final resolver = FakeStreamResolver.resolving(kFakeStream);
-    await t.pumpWidget(_harness(engine, resolver));
+  uiTest('aucun bouton de volume : le téléphone a ses touches', (t) async {
+    await t.pumpWidget(
+      _harness(FakePlaybackEngine(), FakeStreamResolver.resolving(kFakeStream)),
+    );
     await _startPlaying(t);
-
-    expect(engine.mutedCalls, isEmpty, reason: 'son actif par défaut');
-    expect(
-      t.getSemantics(find.byKey(const Key('mini-player-mute'))).label,
-      'Couper le son',
-    );
-    expect(findIcon(ControlIcons.volumeOn), findsOneWidget);
-
-    await t.tap(find.byKey(const Key('mini-player-mute')));
-    await t.pump();
-    expect(engine.mutedCalls, [true], reason: 'le moteur reçoit la coupure');
-    expect(
-      t.getSemantics(find.byKey(const Key('mini-player-mute'))).label,
-      'Rétablir le son',
-    );
-    expect(
-      findIcon(ControlIcons.volumeOff),
-      findsOneWidget,
-      reason: 'icône de coupure affichée',
-    );
-
-    await t.tap(find.byKey(const Key('mini-player-mute')));
-    await t.pump();
-    expect(engine.mutedCalls, [true, false]);
+    expect(findIcon(ControlIcons.volumeOn), findsNothing);
     expect(t.takeException(), isNull);
   });
 
@@ -593,7 +571,6 @@ void main() {
       'mini-player-previous',
       'mini-player-next',
       'mini-player-repeat',
-      'mini-player-mute',
     ]) {
       expect(
         t.getSize(find.byKey(Key(key))).shortestSide,
@@ -675,7 +652,6 @@ void main() {
       'mini-player-play-toggle',
       'mini-player-next',
       'mini-player-repeat',
-      'mini-player-mute',
     ]) {
       expect(
         find.byKey(Key(key)),
@@ -710,7 +686,6 @@ void main() {
       'mini-player-play-toggle',
       'mini-player-next',
       'mini-player-repeat',
-      'mini-player-mute',
     ]) {
       expect(
         find.byKey(Key(key)),
@@ -740,7 +715,6 @@ void main() {
     final play = t.getRect(find.byKey(const Key('mini-player-play-toggle')));
     final shuffle = t.getRect(find.byKey(const Key('mini-player-shuffle')));
     final repeat = t.getRect(find.byKey(const Key('mini-player-repeat')));
-    final mute = t.getRect(find.byKey(const Key('mini-player-mute')));
     expect(
       (play.center.dx - bar.center.dx).abs(),
       lessThan(1),
@@ -752,18 +726,10 @@ void main() {
       greaterThan(play.right),
       reason: 'repetition a droite',
     );
-    expect(
-      mute.center.dx,
-      greaterThan(play.center.dx),
-      reason: 'muet a droite',
-    );
     expect(t.takeException(), isNull);
   });
 
-  uiTest('layout etroit : cluster transport+muet centre', (t) async {
-    // Retour utilisateur (P2) : en 3 lignes le muet, hors du groupe centré,
-    // décalait visuellement les contrôles — le cluster complet [transport,
-    // muet] doit être centré ensemble.
+  uiTest('layout etroit : transport centre', (t) async {
     t.view.physicalSize = const Size(360, 800);
     t.view.devicePixelRatio = 1;
     addTearDown(t.view.reset);
@@ -774,11 +740,11 @@ void main() {
 
     final bar = t.getRect(find.byKey(const Key('mini-player')));
     final shuffle = t.getRect(find.byKey(const Key('mini-player-shuffle')));
-    final mute = t.getRect(find.byKey(const Key('mini-player-mute')));
+    final repeat = t.getRect(find.byKey(const Key('mini-player-repeat')));
     expect(
-      (((shuffle.left + mute.right) / 2) - bar.center.dx).abs(),
+      (((shuffle.left + repeat.right) / 2) - bar.center.dx).abs(),
       lessThan(1),
-      reason: 'centre du cluster [transport + muet] = centre de la barre',
+      reason: 'centre du transport = centre de la barre',
     );
     expect(t.takeException(), isNull);
   });
@@ -876,10 +842,6 @@ void main() {
     await t.pump();
     expect(await dotOf('mini-player-repeat'), findsOneWidget);
 
-    expect(await dotOf('mini-player-mute'), findsNothing);
-    await t.tap(find.byKey(const Key('mini-player-mute')));
-    await t.pump();
-    expect(await dotOf('mini-player-mute'), findsOneWidget);
     expect(t.takeException(), isNull);
   });
 
@@ -909,11 +871,7 @@ void main() {
       tokens.textSecondary,
       reason: 'lecture/pause desactivee = secondaire lisible',
     );
-    for (final key in const [
-      'mini-player-shuffle',
-      'mini-player-repeat',
-      'mini-player-mute',
-    ]) {
+    for (final key in const ['mini-player-shuffle', 'mini-player-repeat']) {
       final iconButton = t.widget<IconButton>(
         find.descendant(
           of: find.byKey(Key(key)),
@@ -929,9 +887,7 @@ void main() {
     expect(t.takeException(), isNull);
   });
 
-  uiTest('lecture et etats actifs a la couleur du morceau', (
-    t,
-  ) async {
+  uiTest('lecture et etats actifs a la couleur du morceau', (t) async {
     final engine = FakePlaybackEngine();
     final resolver = FakeStreamResolver.resolving(kFakeStream);
     await t.pumpWidget(_harness(engine, resolver));
@@ -958,11 +914,7 @@ void main() {
     );
 
     // Etats actifs (mélange, répétition, muet) : même accent.
-    for (final key in const [
-      'mini-player-shuffle',
-      'mini-player-repeat',
-      'mini-player-mute',
-    ]) {
+    for (final key in const ['mini-player-shuffle', 'mini-player-repeat']) {
       final control = t.widget<IconControlButton>(find.byKey(Key(key)));
       expect(
         control.activeColor,
@@ -1040,7 +992,6 @@ void main() {
         'mini-player-previous',
         'mini-player-next',
         'mini-player-repeat',
-        'mini-player-mute',
       ]) {
         expect(
           t.getSize(find.byKey(Key(key))).shortestSide,

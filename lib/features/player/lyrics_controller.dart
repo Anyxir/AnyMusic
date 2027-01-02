@@ -90,9 +90,14 @@ final currentSongLyricsProvider = FutureProvider<SongLyrics?>((ref) async {
   final downloaded =
       downloads.tracks.any((t) => t.id == song.id) ||
       downloads.songStates[song.id]?.status == SongDownloadStatus.downloaded;
-  final lyrics = await ref
-      .watch(lyricsRepositoryProvider)
-      .load(song, persist: downloaded);
+  final repository = ref.watch(lyricsRepositoryProvider);
+  final lyrics = await repository.load(song, persist: downloaded);
+  if (ref.mounted) {
+    // Les paroles du morceau suivant seront prêtes dès qu'il commence.
+    final player = ref.read(playerControllerProvider);
+    final next = player.upcoming.firstOrNull;
+    if (next != null) repository.preload(player.queue[next]).ignore();
+  }
   return lyrics == null ? null : _toSongLyrics(lyrics);
 });
 

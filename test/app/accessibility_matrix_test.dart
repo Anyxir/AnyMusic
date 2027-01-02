@@ -21,12 +21,14 @@ import 'package:anymusic/core/errors/result.dart';
 import 'package:anymusic/domain/models/song.dart';
 import 'package:anymusic/domain/repositories/download_repository.dart';
 import 'package:anymusic/features/downloads/downloads_controller.dart';
+import 'package:anymusic/features/playlists/playlists_controller.dart';
 import 'package:anymusic/shared/widgets/song_tile.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../helpers/app.dart';
+import '../shared/widgets/song_tile_test.dart' show NoPlaylists;
 import 'responsive_test.dart' show setLogicalSize;
 
 /// Dépôt factice : le transfert démarre puis RESTE en attente (compléteur
@@ -111,7 +113,10 @@ String? accessibleLabel(Element node) {
 /// le contrôleur réel (chemin de production), le dépôt reste factice pour
 /// tenir l'état en attente.
 Widget _tileHarness(DownloadRepository repository) => ProviderScope(
-  overrides: [downloadsRepositoryProvider.overrideWithValue(repository)],
+  overrides: [
+    downloadsRepositoryProvider.overrideWithValue(repository),
+    playlistRepositoryProvider.overrideWithValue(NoPlaylists()),
+  ],
   child: app(
     const SongTile(song: kTileSong, onPlay: _noop, showDownload: true),
   ),
@@ -163,7 +168,9 @@ void main() {
   });
 
   group('tuile en téléchargement (fix 19, SongTile downloading à 360)', () {
-    shellTest('barre + annulation tiennent à 360 px, cible ≥ 44 px', (t) async {
+    shellTest('progression et annulation tiennent à 360 px, cible ≥ 44 px', (
+      t,
+    ) async {
       setLogicalSize(const Size(360, 740));
       final repository = _PendingDownloadRepository();
       await t.pumpWidget(_tileHarness(repository));
@@ -173,10 +180,9 @@ void main() {
         t.element(find.byType(SongTile)),
       );
       // État idle : la tuile commence par « Télécharger ».
-      expect(find.text('Télécharger'), findsOneWidget);
+      expect(find.byTooltip('Télécharger ${kTileSong.title}'), findsOneWidget);
 
-      // Transfert en cours : la zone d'actions bascule sur la barre de
-      // progression + annulation, sans jamais déborder.
+      // Transfert en cours : le même bouton montre la progression et annule.
       unawaited(
         container
             .read(downloadsControllerProvider.notifier)
@@ -185,10 +191,16 @@ void main() {
       await t.pump();
       await t.pump();
 
-      expect(find.byKey(const Key('download-progress-bar')), findsOneWidget);
-      expect(find.byKey(const Key('download-cancel')), findsOneWidget);
+      final cancel = find.byTooltip(
+        'Annuler le téléchargement de ${kTileSong.title}',
+      );
+      expect(cancel, findsOneWidget);
       expect(
-        t.getSize(find.byKey(const Key('download-cancel'))).shortestSide,
+        t
+            .getSize(
+              find.ancestor(of: cancel, matching: find.byType(IconButton)),
+            )
+            .shortestSide,
         greaterThanOrEqualTo(44),
         reason: 'annulation pendant un transfert : cible ≥ 44 px',
       );

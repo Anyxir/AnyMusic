@@ -14,6 +14,7 @@
 /// lecteur — une seule politique, un seul pilote (spec §8.2).
 library;
 
+import 'package:anymusic/domain/models/sound_settings.dart';
 import 'package:anymusic/core/errors/failures.dart';
 import 'package:anymusic/domain/models/player_state.dart';
 import 'package:anymusic/domain/models/song.dart';
@@ -70,6 +71,11 @@ abstract interface class PlaybackEngine {
   /// Vitesse de lecture (1 = normale), hauteur du son conservée. Conservée
   /// d'une piste à l'autre.
   Future<void> setRate(double rate);
+
+  /// Tonalité, réverbération et égaliseur, avec la vitesse qui les
+  /// accompagne. Conservés d'une piste à l'autre. Faux si la réverbération
+  /// demandée n'existe pas ici.
+  Future<bool> setSound(SoundSettings sound);
 
   /// Libère les ressources natives. Idempotent.
   Future<void> dispose();

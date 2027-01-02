@@ -4,9 +4,9 @@
 library;
 
 import 'package:anymusic/core/theme/design_tokens.dart';
-import 'package:anymusic/core/theme/glass.dart';
 import 'package:anymusic/core/theme/lucid_appearance.dart';
 import 'package:anymusic/core/theme/typography.dart';
+import 'package:anymusic/features/settings/presentation/setting_widgets.dart';
 import 'package:anymusic/shared/icons/app_icon.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_mingcute/flutter_mingcute.dart';
@@ -26,7 +26,7 @@ class LucidAppearancePanel extends ConsumerWidget {
       key: const Key('appearance-panel'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _Section(
+        SettingsCard(
           title: 'Fond',
           children: [
             _Choice<LucidBackground>(
@@ -53,8 +53,8 @@ class LucidAppearancePanel extends ConsumerWidget {
             ),
             _Reveal(
               visible: moving,
-              child: _Toggle(
-                key: const Key('appearance-pause-inactive'),
+              child: SettingToggle(
+                switchKey: const Key('appearance-pause-inactive'),
                 title: 'Mettre en pause hors de la fenêtre',
                 subtitle:
                     "Fige le fond quand une autre app est au premier plan.",
@@ -78,7 +78,7 @@ class LucidAppearancePanel extends ConsumerWidget {
         ),
         _Reveal(
           visible: living,
-          child: _Section(
+          child: SettingsCard(
             title: 'Couleurs du fond',
             children: [
               _Range(
@@ -125,16 +125,18 @@ class LucidAppearancePanel extends ConsumerWidget {
             ],
           ),
         ),
-        _Section(
+        SettingsCard(
           title: 'Panneaux',
           children: [
-            _Toggle(
+            SettingToggle(
+              switchKey: const Key('appearance-now-playing'),
               title: "Panneau À l'écoute",
               subtitle: 'Pochette, paroles et suite de la file, à droite.',
               value: look.nowPlayingPanel,
               onChanged: (v) => change((a) => a.copyWith(nowPlayingPanel: v)),
             ),
-            _Toggle(
+            SettingToggle(
+              switchKey: const Key('appearance-banner'),
               title: 'Bannière de pochette',
               subtitle: "En haut des pages playlist et artiste.",
               value: look.pageBanner,
@@ -193,36 +195,6 @@ class LucidAppearancePanel extends ConsumerWidget {
 String _percent(double v) => '${v.round()} %';
 String _pixels(double v) => '${v.round()} px';
 
-class _Section extends StatelessWidget {
-  const _Section({required this.title, required this.children});
-
-  final String title;
-  final List<Widget> children;
-
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(bottom: AppSpacing.lg),
-    child: Material(
-      color: const Color(0x12F5F2EC),
-      shape: const RoundedRectangleBorder(
-        borderRadius: AppRadius.brMd,
-        side: BorderSide(color: AppGlass.rim),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(AppSpacing.lg),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(title, style: AppText.section),
-            const SizedBox(height: AppSpacing.sm),
-            ...children,
-          ],
-        ),
-      ),
-    ),
-  );
-}
-
 /// Déplie ou replie un réglage sans objet dans le style de fond choisi.
 class _Reveal extends StatelessWidget {
   const _Reveal({required this.visible, required this.child});
@@ -273,30 +245,6 @@ class _Choice<T extends Object> extends StatelessWidget {
         ),
       ],
     ),
-  );
-}
-
-class _Toggle extends StatelessWidget {
-  const _Toggle({
-    required this.title,
-    required this.subtitle,
-    required this.value,
-    required this.onChanged,
-    super.key,
-  });
-
-  final String title;
-  final String subtitle;
-  final bool value;
-  final ValueChanged<bool> onChanged;
-
-  @override
-  Widget build(BuildContext context) => SwitchListTile(
-    contentPadding: EdgeInsets.zero,
-    title: Text(title, style: AppText.bodyStrong),
-    subtitle: Text(subtitle, style: AppText.secondary),
-    value: value,
-    onChanged: onChanged,
   );
 }
 

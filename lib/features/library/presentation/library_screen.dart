@@ -33,6 +33,7 @@ library;
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:anymusic/core/utils/search_text.dart';
 import 'package:anymusic/shared/widgets/am_motion.dart';
 import 'package:anymusic/app/shell/desktop/am_desktop_mode.dart';
 import 'package:anymusic/core/theme/am_tokens.dart';
@@ -40,11 +41,9 @@ import 'package:anymusic/core/theme/design_tokens.dart';
 import 'package:anymusic/domain/models/player_state.dart';
 import 'package:anymusic/domain/models/song.dart';
 import 'package:anymusic/features/downloads/downloads_controller.dart';
-import 'package:anymusic/features/downloads/presentation/song_download_action.dart';
 import 'package:anymusic/features/library/library_controller.dart';
 import 'package:anymusic/features/library/presentation/library_messages.dart';
 import 'package:anymusic/features/player/player_controller.dart';
-import 'package:anymusic/features/player/presentation/song_like_button.dart';
 import 'package:anymusic/shared/icons/app_icon.dart';
 import 'package:anymusic/shared/widgets/app_logo.dart';
 import 'package:anymusic/shared/widgets/failure_banner.dart';
@@ -133,17 +132,13 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
   }
 
   /// Filtre les morceaux d'une section : titre, artiste ou album, sans
-  /// distinction de casse ni d'accents.
+  /// distinction de casse ni d'accents, mots dans n'importe quel ordre.
   List<Song> _filter(List<Song> songs) {
-    final query = _query.trim().toLowerCase();
+    final query = _query.trim();
     if (query.isEmpty) return songs;
     return [
       for (final song in songs)
-        if (song.title.toLowerCase().contains(query) ||
-            song.artists.any(
-              (artist) => artist.toLowerCase().contains(query),
-            ) ||
-            (song.albumName?.toLowerCase().contains(query) ?? false))
+        if (matchesSearch(query, [song.title, ...song.artists, song.albumName]))
           song,
     ];
   }
@@ -366,15 +361,8 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                   onPlay: () => _playSection(songs, index),
                   onOpenMenu: (anchor) =>
                       openSongRowMenu(context, song: song, anchor: anchor),
-                  trailing: likedSection
-                      ? Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            SongDownloadAction(song: song),
-                            SongLikeButton(song: song),
-                          ],
-                        )
-                      : _RemoveDownload(song: song),
+                  showDownload: likedSection,
+                  trailing: likedSection ? null : _RemoveDownload(song: song),
                 ),
               );
             },

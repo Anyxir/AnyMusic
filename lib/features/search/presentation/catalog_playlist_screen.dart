@@ -266,11 +266,8 @@ class _ContentState extends ConsumerState<_Content> {
                   unawaited(player.setQueue(songs, startIndex: i));
                   unawaited(context.pushNamed('player'));
                 },
-                onOpenMenu: (anchor) => openSongRowMenu(
-                  context,
-                  song: songs[i],
-                  anchor: anchor,
-                ),
+                onOpenMenu: (anchor) =>
+                    openSongRowMenu(context, song: songs[i], anchor: anchor),
               ),
             ),
           ),

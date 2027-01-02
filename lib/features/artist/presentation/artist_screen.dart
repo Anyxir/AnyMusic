@@ -500,11 +500,8 @@ class _ArtistSongTile extends StatelessWidget {
             }
           },
           // E-24 : clic droit + bouton ⋮, 4 actions reelles.
-          onOpenMenu: (anchor) => openSongRowMenu(
-            context,
-            song: song,
-            anchor: anchor,
-          ),
+          onOpenMenu: (anchor) =>
+              openSongRowMenu(context, song: song, anchor: anchor),
         );
       },
     );

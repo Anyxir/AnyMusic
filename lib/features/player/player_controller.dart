@@ -521,7 +521,9 @@ class PlayerNotifier extends Notifier<PlayerState> {
     if (_remote case final send?) {
       send({
         'do': 'setQueue',
-        'songs': [for (final song in songs) PlaybackCheckpoint.songToJson(song)],
+        'songs': [
+          for (final song in songs) PlaybackCheckpoint.songToJson(song),
+        ],
         'start': startIndex,
       });
       return;
@@ -1275,10 +1277,7 @@ class PlayerNotifier extends Notifier<PlayerState> {
     final target = volume.clamp(0.0, 1.0).toDouble();
     if (_remote case final send?) {
       send({'do': 'volume', 'value': target});
-      state = state.copyWith(
-        volume: target,
-        muted: state.muted && target == 0,
-      );
+      state = state.copyWith(volume: target, muted: state.muted && target == 0);
       return;
     }
     if (state.muted && target > 0) await toggleMute();
@@ -1298,13 +1297,14 @@ class PlayerNotifier extends Notifier<PlayerState> {
       send({'do': 'rate', 'value': target});
       return;
     }
+    // Annoncée avant d'être appliquée : deux changements rapprochés
+    // finiraient sinon sur le premier.
+    state = state.copyWith(rate: target);
     try {
       await _engine.setRate(target);
     } catch (error) {
       _fail(error);
-      return;
     }
-    if (ref.mounted) state = state.copyWith(rate: target);
   }
 
   static const double minRate = 0.5;

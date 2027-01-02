@@ -905,7 +905,16 @@ class _Block {
         );
       }
       if (pieces.length > first) {
-        words.add(_Word(word, first, pieces.length, (lo + hi) / 2, hi - lo, pieces[first].baseline));
+        words.add(
+          _Word(
+            word,
+            first,
+            pieces.length,
+            (lo + hi) / 2,
+            hi - lo,
+            pieces[first].baseline,
+          ),
+        );
       }
       offset++; // l'espace
     }

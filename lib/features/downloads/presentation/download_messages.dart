@@ -50,6 +50,9 @@ const String downloadPrivateStorageNote =
 String formatDownloadBytes(int bytes) {
   if (bytes < 1024) return '$bytes o';
   if (bytes < 1024 * 1024) return '${_trimDecimal(bytes / 1024)} ko';
+  if (bytes >= 1024 * 1024 * 1024) {
+    return '${_trimDecimal(bytes / (1024 * 1024 * 1024))} Go';
+  }
   return '${_trimDecimal(bytes / (1024 * 1024))} Mo';
 }
 

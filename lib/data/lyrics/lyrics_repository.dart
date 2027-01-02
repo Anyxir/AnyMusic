@@ -3,7 +3,8 @@
 ///
 /// - Un téléchargement réussi enregistre aussi les paroles du morceau
 ///   ([LyricsRepository.saveForDownload]) : elles s'affichent hors ligne.
-/// - La lecture lit d'abord la copie locale, puis LRCLIB.
+/// - La lecture lit d'abord la copie locale, puis le cache des morceaux déjà
+///   écoutés, puis LRCLIB.
 /// - Supprimer le téléchargement supprime ses paroles.
 ///
 /// Fichiers : `<dossier téléchargements>/lyrics/<id>.json`
@@ -14,6 +15,7 @@ library;
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:anymusic/core/errors/failures.dart';
 import 'package:anymusic/core/errors/result.dart';
 import 'package:anymusic/data/remote/lrclib_client.dart';
 import 'package:anymusic/domain/models/song.dart';
@@ -25,21 +27,31 @@ final lrclibClientProvider = Provider<LrclibClient>((ref) => LrclibClient());
 /// Stockage local des paroles ; null = pas de stockage (tests, web).
 final offlineLyricsStoreProvider = Provider<OfflineLyricsStore?>((ref) => null);
 
+/// Cache des morceaux non téléchargés ; null = pas de cache (tests, web).
+final lyricsCacheProvider = Provider<OfflineLyricsStore?>((ref) => null);
+
 final lyricsRepositoryProvider = Provider<LyricsRepository>(
   (ref) => LyricsRepository(
     ref.watch(lrclibClientProvider),
     ref.watch(offlineLyricsStoreProvider),
+    cache: ref.watch(lyricsCacheProvider),
   ),
 );
 
 /// Fichiers de paroles à côté des téléchargements.
 class OfflineLyricsStore {
-  OfflineLyricsStore(Directory downloadsDirectory)
-    : directory = Directory(
-        '${downloadsDirectory.path}${Platform.pathSeparator}lyrics',
-      );
+  OfflineLyricsStore(
+    Directory downloadsDirectory, {
+    String folder = 'lyrics',
+    this.maxFiles,
+  }) : directory = Directory(
+         '${downloadsDirectory.path}${Platform.pathSeparator}$folder',
+       );
 
   final Directory directory;
+
+  /// Au-delà, les fichiers les plus anciens sont supprimés ; null = illimité.
+  final int? maxFiles;
 
   File _file(String id) {
     final safe = id.replaceAll(RegExp(r'[^A-Za-z0-9._-]'), '_');
@@ -74,8 +86,56 @@ class OfflineLyricsStore {
         flush: true,
       );
       await part.rename(file.path);
+      await _prune();
     } on Object {
       // Paroles facultatives : un échec d'écriture n'affecte pas le morceau.
+    }
+  }
+
+  Future<void> _prune() async {
+    final max = maxFiles;
+    if (max == null) return;
+    final files = await directory
+        .list()
+        .where((e) => e is File && e.path.endsWith('.json'))
+        .cast<File>()
+        .toList();
+    if (files.length <= max) return;
+    final dated = [for (final f in files) (f, await f.lastModified())]
+      ..sort((a, b) => a.$2.compareTo(b.$2));
+    for (final (file, _) in dated.take(files.length - max)) {
+      await file.delete();
+    }
+  }
+
+  /// Âge de la copie de [id] ; null si elle n'existe pas.
+  Future<Duration?> age(String id) async {
+    try {
+      return DateTime.now().difference(await _file(id).lastModified());
+    } on FileSystemException {
+      return null;
+    }
+  }
+
+  /// Place occupée, en octets.
+  Future<int> bytesUsed() async {
+    try {
+      var total = 0;
+      await for (final entry in directory.list()) {
+        if (entry is File) total += await entry.length();
+      }
+      return total;
+    } on FileSystemException {
+      return 0;
+    }
+  }
+
+  /// Supprime toutes les copies.
+  Future<void> clear() async {
+    try {
+      await directory.delete(recursive: true);
+    } on FileSystemException {
+      // Dossier absent, ou fichier en cours de lecture : rien à faire.
     }
   }
 
@@ -91,11 +151,15 @@ class OfflineLyricsStore {
   }
 }
 
+/// Délai avant de rechercher mieux que des paroles sans minutage.
+const Duration kPlainLyricsRetry = Duration(hours: 6);
+
 class LyricsRepository {
-  LyricsRepository(this._client, this._store);
+  LyricsRepository(this._client, this._store, {this._cache});
 
   final LrclibClient _client;
   final OfflineLyricsStore? _store;
+  final OfflineLyricsStore? _cache;
 
   /// Paroles de [song] : copie locale d'abord, puis LRCLIB. [persist] :
   /// enregistre la réponse réseau (morceau téléchargé sans paroles locales).
@@ -105,6 +169,11 @@ class LyricsRepository {
     final remote = await _fetch(song);
     if (remote != null && persist) await _store?.write(song.id, remote);
     return remote;
+  }
+
+  /// Met en cache les paroles de [song] avant sa lecture.
+  Future<void> preload(Song song) async {
+    if (_cache != null) await load(song);
   }
 
   /// Appelé à la fin d'un téléchargement : enregistre les paroles.
@@ -119,11 +188,44 @@ class LyricsRepository {
   Future<void> removeForDownload(String id) async => _store?.delete(id);
 
   Future<LrclibLyrics?> _fetch(Song song) async {
-    final result = await _client.fetchLyrics(
-      trackName: song.title,
-      artistName: song.artists.join(', '),
-      durationSeconds: song.durationSeconds,
-    );
-    return result.when(ok: (l) => l, err: (_) => null);
+    final cached = await _cache?.read(song.id);
+    if (cached != null) {
+      final age = await _cache?.age(song.id);
+      if (_filled(cached.syncedLyrics) ||
+          (age != null && age < kPlainLyricsRetry)) {
+        return cached;
+      }
+    }
+    final found = await _search(song);
+    if (found == null) return cached;
+    await _cache?.write(song.id, found);
+    return found;
   }
+
+  /// Cherche avec tous les artistes, puis avec le premier seul : les duos
+  /// sont souvent classés sous l'artiste principal. Des paroles minutées
+  /// passent avant un texte simple.
+  Future<LrclibLyrics?> _search(Song song) async {
+    LrclibLyrics? plain;
+    for (final artist in {song.artists.join(', '), ...song.artists.take(1)}) {
+      final result = await _client.fetchLyrics(
+        trackName: song.title,
+        artistName: artist,
+        durationSeconds: song.durationSeconds,
+      );
+      switch (result) {
+        case Ok(:final value):
+          if (_filled(value.syncedLyrics)) return value;
+          if (_filled(value.plainLyrics)) plain ??= value;
+        case Err(failure: NotFoundFailure()):
+          break;
+        case Err():
+          // Réseau ou serveur en panne : un second appel échouerait aussi.
+          return plain;
+      }
+    }
+    return plain;
+  }
+
+  static bool _filled(String? text) => text != null && text.trim().isNotEmpty;
 }

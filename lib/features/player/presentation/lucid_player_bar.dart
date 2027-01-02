@@ -12,6 +12,8 @@ import 'package:anymusic/core/theme/typography.dart';
 import 'package:anymusic/domain/models/player_state.dart';
 import 'package:anymusic/domain/models/song.dart';
 import 'package:anymusic/features/devices/device_button.dart';
+import 'package:anymusic/app/shell/desktop/am_desktop_mode.dart';
+import 'package:anymusic/features/mini_player/mini_player_controller.dart';
 import 'package:anymusic/features/player/player_controller.dart';
 import 'package:anymusic/features/player/presentation/lyrics_screen.dart';
 import 'package:anymusic/features/player/presentation/mini_player.dart';
@@ -169,6 +171,18 @@ class _Bar extends ConsumerWidget {
                     ),
                   ),
                   VolumeControl(enabled: enabled, slider: roomy),
+                  if (ref.watch(amDesktopModeProvider))
+                    IconButton(
+                      key: const Key('lucid-bar-mini'),
+                      tooltip: 'Mini-lecteur (Ctrl + M)',
+                      onPressed: () =>
+                          ref.read(miniPlayerProvider.notifier).open(),
+                      icon: const AppIcon(
+                        MingCuteIcons.miniplayerLine,
+                        fontSize: 20,
+                        color: AppPalette.textSecondary,
+                      ),
+                    ),
                   const WindowFullscreenButton(),
                 ],
               ),

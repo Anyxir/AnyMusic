@@ -1238,7 +1238,7 @@ void main() {
             'compteur réels : fait / demandés — jamais de pourcentage inventé',
       );
       expect(
-        find.text('En attente'),
+        find.byTooltip('En attente de téléchargement'),
         findsWidgets,
         reason: 'morceaux suivants explicitement en queue',
       );
@@ -1259,7 +1259,7 @@ void main() {
         reason: 'annulation → plus d indicateur',
       );
       expect(
-        find.text('En attente'),
+        find.byTooltip('En attente de téléchargement'),
         findsNothing,
         reason: 'les restants repassent à idle, jamais figés en queue',
       );
@@ -1316,7 +1316,7 @@ void main() {
       expect(
         find.descendant(
           of: find.byKey(const Key('playlist-detail-screen')),
-          matching: find.byKey(const Key('downloaded-badge')),
+          matching: find.byTooltip('Disponible hors ligne'),
         ),
         findsNWidgets(2),
         reason: 'deux morceaux marqués téléchargés, jamais un tiers inventé',

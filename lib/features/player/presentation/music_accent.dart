@@ -43,10 +43,8 @@ class _MusicAccentState extends ConsumerState<MusicAccent> {
       tween: ColorTween(end: _accent),
       duration: AppMotion.of(context, const Duration(milliseconds: 900)),
       curve: Curves.easeInOut,
-      builder: (context, color, child) => Theme(
-        data: _themed(theme, color ?? _accent),
-        child: child!,
-      ),
+      builder: (context, color, child) =>
+          Theme(data: _themed(theme, color ?? _accent), child: child!),
       child: widget.child,
     );
   }

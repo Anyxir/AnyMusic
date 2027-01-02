@@ -147,9 +147,8 @@ class _EditablePlaylistNameState extends State<_EditablePlaylistName> {
   Widget build(BuildContext context) {
     final style =
         widget.style ??
-        Theme.of(
-          context,
-        ).textTheme.titleLarge?.copyWith(color: context.amTokens.textPrimary);
+        Theme.of(context).textTheme.titleLarge
+            ?.copyWith(color: context.amTokens.textPrimary);
     if (!_editing) {
       return GestureDetector(
         onDoubleTap: () => setState(() => _editing = true),
@@ -758,11 +757,8 @@ class PlaylistSongTile extends ConsumerWidget {
       showDownload: true,
       onPlay: () => notifier.playPlaylist(playlistId, startIndex: position),
       // E-24 : clic droit + bouton ⋮, 4 actions reelles.
-      onOpenMenu: (anchor) => openSongRowMenu(
-        context,
-        song: song,
-        anchor: anchor,
-      ),
+      onOpenMenu: (anchor) =>
+          openSongRowMenu(context, song: song, anchor: anchor),
     );
     final remove = Semantics(
       key: const Key('song-remove'),

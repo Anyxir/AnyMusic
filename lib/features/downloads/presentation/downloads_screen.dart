@@ -215,7 +215,10 @@ class _DownloadsScreenState extends ConsumerState<DownloadsScreen> {
             itemBuilder: (context, i) => AmEntrance(
               index: i,
               id: 'download-${tracks[i].id}',
-              child: _TrackTile(track: tracks[i], onPlay: () => _play(songs, i)),
+              child: _TrackTile(
+                track: tracks[i],
+                onPlay: () => _play(songs, i),
+              ),
             ),
           ),
         ),
@@ -234,10 +237,9 @@ class _DownloadsScreenState extends ConsumerState<DownloadsScreen> {
   }
 
   void _play(List<Song> songs, int index) => unawaited(
-    ref.read(playerControllerProvider.notifier).setQueue(
-      songs,
-      startIndex: index,
-    ),
+    ref
+        .read(playerControllerProvider.notifier)
+        .setQueue(songs, startIndex: index),
   );
 }
 
@@ -259,11 +261,7 @@ class _Emblem extends StatelessWidget {
       gradient: LinearGradient(
         begin: Alignment.topLeft,
         end: Alignment.bottomRight,
-        colors: [
-          AppPalette.goldBright,
-          AppPalette.goldDeep,
-          Color(0xFF3A2A0C),
-        ],
+        colors: [AppPalette.goldBright, AppPalette.goldDeep, Color(0xFF3A2A0C)],
       ),
     ),
     child: Center(

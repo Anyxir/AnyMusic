@@ -12,10 +12,12 @@ import 'package:anymusic/core/errors/failures.dart';
 import 'package:anymusic/core/theme/design_tokens.dart';
 import 'package:anymusic/core/theme/glass.dart';
 import 'package:anymusic/core/theme/typography.dart';
+import 'package:anymusic/core/utils/search_text.dart';
 import 'package:anymusic/domain/models/song.dart';
 import 'package:anymusic/features/player/player_controller.dart';
 import 'package:anymusic/features/playlists/playlists_controller.dart';
 import 'package:anymusic/features/search/search_controller.dart';
+import 'package:anymusic/features/search/search_history.dart';
 import 'package:anymusic/shared/widgets/am_motion.dart';
 import 'package:anymusic/shared/widgets/app_logo.dart';
 import 'package:anymusic/shared/widgets/artist_links.dart';
@@ -75,6 +77,17 @@ class _SearchViewState extends ConsumerState<SearchView> {
     _query('');
   }
 
+  void _searchAgain(String value) {
+    _field.text = value;
+    _query(value);
+    _remember();
+  }
+
+  /// Retient la recherche une fois validée ou suivie d'un choix, pas à
+  /// chaque lettre tapée.
+  void _remember() =>
+      ref.read(searchHistoryProvider.notifier).add(_field.text).ignore();
+
   void _show(_Filter filter) => setState(() => _filter = filter);
 
   @override
@@ -94,6 +107,7 @@ class _SearchViewState extends ConsumerState<SearchView> {
                   key: const Key('search-field'),
                   controller: _field,
                   onChanged: _query,
+                  onSubmitted: (_) => _remember(),
                   textInputAction: TextInputAction.search,
                   style: AppText.body,
                   decoration: InputDecoration(
@@ -159,6 +173,10 @@ class _SearchViewState extends ConsumerState<SearchView> {
 
   Widget _results(SearchResults results) {
     if (results.query.isEmpty) {
+      final history = ref.watch(searchHistoryProvider).value ?? const [];
+      if (history.isNotEmpty) {
+        return _History(history, onSearch: _searchAgain);
+      }
       return const StateView.empty(
         title: 'Que voulez-vous écouter ?',
         message: 'Cherchez un titre, un artiste ou une playlist.',
@@ -170,7 +188,6 @@ class _SearchViewState extends ConsumerState<SearchView> {
     final showArtists = all || _filter == _Filter.artists;
     final showPlaylists = all || _filter == _Filter.playlists;
 
-    final needle = results.query.toLowerCase();
     final songs = showSongs ? results.page.songs : const <Song>[];
     final artists = showArtists
         ? results.artists.value ?? const <ArtistSummary>[]
@@ -178,7 +195,7 @@ class _SearchViewState extends ConsumerState<SearchView> {
     final own = showPlaylists
         ? ref
               .watch(playlistsControllerProvider.select((s) => s.playlists))
-              .where((p) => p.name.toLowerCase().contains(needle))
+              .where((p) => matchesSearch(results.query, [p.name]))
               .toList()
         : const <Playlist>[];
     final playlists = showPlaylists
@@ -292,19 +309,19 @@ class _SearchViewState extends ConsumerState<SearchView> {
         ),
       );
     }
-    return SliverList.builder(
-      itemCount: songs.length,
-      itemBuilder: (context, i) => AmEntrance(
-        index: i,
-        id: 'search-${songs[i].id}',
-        child: SongTile(
-          song: songs[i],
-          onPlay: () => _playSong(songs[i], openPlayer: true),
-          showDownload: true,
-          onOpenMenu: (anchor) => openSongRowMenu(
-            context,
+    return SliverPadding(
+      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
+      sliver: SliverList.builder(
+        itemCount: songs.length,
+        itemBuilder: (context, i) => AmEntrance(
+          index: i,
+          id: 'search-${songs[i].id}',
+          child: SongTile(
             song: songs[i],
-            anchor: anchor,
+            onPlay: () => _playSong(songs[i], openPlayer: true),
+            showDownload: true,
+            onOpenMenu: (anchor) =>
+                openSongRowMenu(context, song: songs[i], anchor: anchor),
           ),
         ),
       ),
@@ -321,7 +338,10 @@ class _SearchViewState extends ConsumerState<SearchView> {
       ),
       title: artist.name,
       subtitle: 'Artiste',
-      onTap: () => openArtistPage(context, artist.id),
+      onTap: () {
+        _remember();
+        openArtistPage(context, artist.id);
+      },
     ),
   );
 
@@ -333,8 +353,10 @@ class _SearchViewState extends ConsumerState<SearchView> {
       artwork: (side) => PlaylistMosaic(playlist: playlist, size: side),
       title: playlist.name,
       subtitle: 'Votre playlist',
-      onTap: () =>
-          context.pushNamed('playlist', pathParameters: {'id': playlist.id}),
+      onTap: () {
+        _remember();
+        context.pushNamed('playlist', pathParameters: {'id': playlist.id});
+      },
     ),
   );
 
@@ -346,10 +368,13 @@ class _SearchViewState extends ConsumerState<SearchView> {
       artwork: (side) => SongCover(url: playlist.coverUrl, size: side),
       title: playlist.name,
       subtitle: 'Playlist',
-      onTap: () => context.pushNamed(
-        'catalog-playlist',
-        pathParameters: {'id': playlist.id},
-      ),
+      onTap: () {
+        _remember();
+        context.pushNamed(
+          'catalog-playlist',
+          pathParameters: {'id': playlist.id},
+        );
+      },
     ),
   );
 
@@ -357,10 +382,56 @@ class _SearchViewState extends ConsumerState<SearchView> {
   /// chargement est visible tout de suite. En bureau, la barre du lecteur
   /// suffit.
   void _playSong(Song song, {required bool openPlayer}) {
+    _remember();
     unawaited(ref.read(playerControllerProvider.notifier).playSong(song));
     if (openPlayer && GoRouter.maybeOf(context) != null) {
       unawaited(context.pushNamed('player'));
     }
+  }
+}
+
+/// Recherches récentes, à la place de l'invite quand le champ est vide.
+class _History extends ConsumerWidget {
+  const _History(this.queries, {required this.onSearch});
+
+  final List<String> queries;
+  final ValueChanged<String> onSearch;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final history = ref.read(searchHistoryProvider.notifier);
+    return CustomScrollView(
+      key: const Key('search-history'),
+      slivers: [
+        _Heading(
+          'Recherches récentes',
+          actionLabel: 'Tout effacer',
+          onShowAll: () => history.clear().ignore(),
+        ),
+        SliverList.builder(
+          itemCount: queries.length,
+          itemBuilder: (context, i) => ListTile(
+            key: ValueKey('search-history-${queries[i]}'),
+            contentPadding: const EdgeInsets.symmetric(
+              horizontal: AppSpacing.lg,
+            ),
+            leading: const Icon(MingCuteIcons.search2Line, size: 20),
+            title: Text(
+              queries[i],
+              style: AppText.body,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+            trailing: IconButton(
+              tooltip: 'Retirer « ${queries[i]} »',
+              onPressed: () => history.remove(queries[i]).ignore(),
+              icon: const Icon(MingCuteIcons.closeLine, size: 18),
+            ),
+            onTap: () => onSearch(queries[i]),
+          ),
+        ),
+      ],
+    );
   }
 }
 
@@ -429,9 +500,14 @@ class _FilterChip extends StatelessWidget {
 }
 
 class _Heading extends StatelessWidget {
-  const _Heading(this.title, {this.onShowAll});
+  const _Heading(
+    this.title, {
+    this.onShowAll,
+    this.actionLabel = 'Tout afficher',
+  });
 
   final String title;
+  final String actionLabel;
   final VoidCallback? onShowAll;
 
   @override
@@ -452,10 +528,7 @@ class _Heading extends StatelessWidget {
             ),
           ),
           if (onShowAll != null)
-            TextButton(
-              onPressed: onShowAll,
-              child: const Text('Tout afficher'),
-            ),
+            TextButton(onPressed: onShowAll, child: Text(actionLabel)),
         ],
       ),
     ),

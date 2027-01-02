@@ -10,11 +10,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 /// Artiste aimé — valeur immuable.
 class LikedArtist {
-  const LikedArtist({
-    required this.id,
-    required this.name,
-    this.imageUrl,
-  });
+  const LikedArtist({required this.id, required this.name, this.imageUrl});
 
   final String id;
   final String name;
@@ -55,5 +51,8 @@ abstract class LikedArtistsRepository {
 }
 
 /// Provider du dépôt (surchargé en test).
-final likedArtistsRepositoryProvider = Provider<LikedArtistsRepository>((ref) =>
-    throw UnimplementedError('likedArtistsRepositoryProvider must be overridden'));
+final likedArtistsRepositoryProvider = Provider<LikedArtistsRepository>(
+  (ref) => throw UnimplementedError(
+    'likedArtistsRepositoryProvider must be overridden',
+  ),
+);

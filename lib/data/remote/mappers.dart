@@ -12,6 +12,7 @@
 /// simplement écartées — jamais de crash (review focus 3).
 library;
 
+import 'package:anymusic/core/utils/search_text.dart';
 import 'package:anymusic/data/remote/dto/album_dtos.dart';
 import 'package:anymusic/data/remote/dto/artist_dtos.dart';
 import 'package:anymusic/data/remote/dto/song_dtos.dart';
@@ -20,7 +21,10 @@ import 'package:anymusic/domain/models/song.dart';
 /// Taille de page attendue par la couche repository : `start` de la réponse
 /// vaut `page × limit`, et la reconnexion page ← `start ~/ kSearchPageSize`
 /// n'est exacte que si la requête demande elle aussi `limit=kSearchPageSize`.
-const int kSearchPageSize = 10;
+///
+/// La source ne classe pas par écoutes et répète un titre pour chacun de ses
+/// albums : il en faut assez pour que le plus connu soit dans le lot.
+const int kSearchPageSize = 40;
 
 /// Page de `GET /search/songs` (`{success,data:{total,start,results}}`) →
 /// [SearchPage].
@@ -28,16 +32,51 @@ const int kSearchPageSize = 10;
 /// Accepte la réponse entière ou le seul bloc `data`. `start` négatif
 /// (constaté `-1` sur les artistes) → page 0 ; `total` absent → longueur de
 /// la page. Lève [FormatException] sur une structure corrompue.
-SearchPage mapSearchSongsPage(Map<String, dynamic> json) {
+SearchPage mapSearchSongsPage(Map<String, dynamic> json, {String query = ''}) {
   final dto = SearchResultsDto.fromJson(_bodyData(json));
   final start = dto.start;
   final page = (start == null || start < 0) ? 0 : start ~/ kSearchPageSize;
   return SearchPage(
-    songs: [for (final song in dto.results) _songFromDto(song)],
+    songs: [
+      for (final song in _bestKnown(dto.results, query)) _songFromDto(song),
+    ],
     total: dto.total ?? dto.results.length,
     page: page,
   );
 }
+
+/// [songs] du plus au moins écouté, chaque enregistrement une seule fois. Ceux
+/// où [query] ne se lit ni dans le titre ni chez les artistes passent après,
+/// si connus soient-ils.
+List<SongDto> _bestKnown(List<SongDto> songs, String query) {
+  final ranked =
+      [
+        for (final (at, song) in songs.indexed)
+          (
+            song: song,
+            at: at,
+            off: matchesSearch(query, [song.name, ...song.artistNames]) ? 0 : 1,
+          ),
+      ]..sort((a, b) {
+        if (a.off != b.off) return a.off - b.off;
+        final plays = b.song.playCount.compareTo(a.song.playCount);
+        // À égalité, l'ordre de la source : le tri de Dart ne le garde pas.
+        return plays != 0 ? plays : a.at - b.at;
+      });
+  final kept = <SongDto>[];
+  for (final (:song, at: _, off: _) in ranked) {
+    if (!kept.any((other) => _sameRecording(other, song))) kept.add(song);
+  }
+  return kept;
+}
+
+/// Même titre, mêmes artistes, même durée à 3 s près : le même enregistrement,
+/// publié sur plusieurs albums.
+bool _sameRecording(SongDto a, SongDto b) =>
+    a.artistNames.isNotEmpty &&
+    foldText(a.name) == foldText(b.name) &&
+    foldText(a.artistNames.join()) == foldText(b.artistNames.join()) &&
+    ((a.duration ?? 0) - (b.duration ?? 0)).abs() <= 3;
 
 /// Une entrée de morceau → [Song].
 ///

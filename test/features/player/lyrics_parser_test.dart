@@ -37,7 +37,10 @@ void main() {
     test('format mm:ss.d (un seul chiffre de centieme) supporte', () {
       final lines = parseLrc('[01:02.5] Hello');
 
-      expect(lines.single.start, const Duration(seconds: 62, milliseconds: 500));
+      expect(
+        lines.single.start,
+        const Duration(seconds: 62, milliseconds: 500),
+      );
       expect(lines.single.text, 'Hello');
     });
 
@@ -47,27 +50,16 @@ void main() {
   });
 
   group('currentLyricLine', () {
-    final lines = parseLrc(
-      '[00:00.00] A\n[00:10.00] B\n[00:20.00] C',
-    );
+    final lines = parseLrc('[00:00.00] A\n[00:10.00] B\n[00:20.00] C');
 
     test('avant la deuxieme ligne → 0', () {
       expect(currentLyricLine(lines, Duration.zero), 0);
-      expect(
-        currentLyricLine(lines, const Duration(seconds: 9)),
-        0,
-      );
+      expect(currentLyricLine(lines, const Duration(seconds: 9)), 0);
     });
 
     test('a l horodatage exact → cette ligne', () {
-      expect(
-        currentLyricLine(lines, const Duration(seconds: 10)),
-        1,
-      );
-      expect(
-        currentLyricLine(lines, const Duration(seconds: 25)),
-        2,
-      );
+      expect(currentLyricLine(lines, const Duration(seconds: 10)), 1);
+      expect(currentLyricLine(lines, const Duration(seconds: 25)), 2);
     });
 
     test('liste vide → -1 (aucune ligne a surligner)', () {

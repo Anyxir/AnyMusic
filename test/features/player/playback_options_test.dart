@@ -160,6 +160,8 @@ void main() {
     await t.tap(find.byKey(const Key('playback-options')));
     await t.pumpAndSettle();
     await t.tap(find.byKey(const Key('rate-1.25')));
+    await t.tap(find.byKey(const Key('playback-tab-2')));
+    await t.pumpAndSettle();
     await t.tap(find.byKey(const Key('sleep-30')));
     await t.pump();
     expect(state().rate, 1.25);
@@ -246,6 +248,13 @@ void main() {
     await t.tap(find.byKey(const Key('mini-player-mute')));
     await t.pump();
     expect(state().volume, 0.5);
+
+    await t.tap(find.byKey(const Key('mini-player-mute')));
+    await t.pump();
+    expect(engine.mutedCalls.last, isTrue);
+    await t.tap(find.byKey(const Key('mini-player-mute')));
+    await t.pump();
+    expect(engine.mutedCalls.last, isFalse);
   });
 
   test('paroles et Discord suivent la vitesse', () {

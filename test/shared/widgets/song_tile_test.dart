@@ -4,15 +4,17 @@
 // Couverture : ligne opaque (jamais de verre dans le kit), pochette 56 jeton,
 // titre sur une ligne (ellipsis AUTORISÉ uniquement sur le titre), métadonnées,
 // durée à droite, tap → onPlay (InkWell, cible ≥ 44 px, sous Windows aussi),
-// sémantique « Lire X de Y », showDownload → un DownloadButton, clé
+// sémantique « Lire X de Y », showDownload → téléchargement et cœur, clé
 // passthrough, trailing optionnel. Aucun débordement à 360 / 800 / 1440 px.
 import 'package:anymusic/core/theme/anymusic_theme.dart';
 import 'package:anymusic/core/theme/app_tokens.dart';
 import 'package:anymusic/core/theme/am_tokens.dart';
 import 'package:anymusic/domain/models/song.dart';
+import 'package:anymusic/domain/repositories/playlist_repository.dart';
 import 'package:anymusic/features/downloads/downloads_controller.dart';
-import 'package:anymusic/features/downloads/presentation/download_button.dart';
-import 'package:anymusic/shared/widgets/artist_links.dart';
+import 'package:anymusic/features/downloads/presentation/song_download_action.dart';
+import 'package:anymusic/features/player/presentation/song_like_button.dart';
+import 'package:anymusic/features/playlists/playlists_controller.dart';
 import 'package:anymusic/shared/widgets/song_cover.dart';
 import 'package:anymusic/shared/widgets/song_tile.dart';
 import 'package:flutter/foundation.dart';
@@ -36,11 +38,19 @@ const Song kSong = Song(
   durationSeconds: 286,
 );
 
+/// Le cœur de la tuile lit les playlists.
+class NoPlaylists extends Fake implements PlaylistRepository {
+  @override
+  Stream<List<Playlist>> watchAll() => Stream.value(const []);
+}
+
 Widget harness(Widget child, {FakeDownloadRepository? repository}) =>
     ProviderScope(
       overrides: [
-        if (repository != null)
+        if (repository != null) ...[
           downloadsRepositoryProvider.overrideWithValue(repository),
+          playlistRepositoryProvider.overrideWithValue(NoPlaylists()),
+        ],
       ],
       child: app(child),
     );
@@ -123,24 +133,25 @@ void main() {
   });
 
   group('composition', () {
-    testWidgets('pochette 40 jeton (densité AnyMusic), titre 1 ligne ellipsis', (
-      t,
-    ) async {
-      await t.pumpWidget(harness(SongTile(song: kSong)));
+    testWidgets(
+      'pochette 40 jeton (densité AnyMusic), titre 1 ligne ellipsis',
+      (t) async {
+        await t.pumpWidget(harness(SongTile(song: kSong)));
 
-      expect(find.byType(SongCover), findsOneWidget);
-      expect(
-        t.getSize(find.byType(SongCover)).shortestSide,
-        tokensOfStandardTheme().size40,
-        reason: 'rangée dense AnyMusic : vignette 40 px (E-16)',
-      );
-      final title = t.widget<Text>(find.text('Skyfall'));
-      expect(title.maxLines, 1);
-      // ellipsis AUTORISÉ uniquement sur le titre :
-      expect(title.overflow, TextOverflow.ellipsis);
-      // métadonnées : une seule ligne d'artistes (rangée AnyMusic) :
-      expect(find.byType(ArtistLinks), findsOneWidget);
-    });
+        expect(find.byType(SongCover), findsOneWidget);
+        expect(
+          t.getSize(find.byType(SongCover)).shortestSide,
+          tokensOfStandardTheme().size40,
+          reason: 'rangée dense AnyMusic : vignette 40 px (E-16)',
+        );
+        final title = t.widget<Text>(find.text('Skyfall'));
+        expect(title.maxLines, 1);
+        // ellipsis AUTORISÉ uniquement sur le titre :
+        expect(title.overflow, TextOverflow.ellipsis);
+        // métadonnées : une seule ligne d'artistes (rangée AnyMusic) :
+        expect(t.widget<Text>(find.text('Adele')).maxLines, 1);
+      },
+    );
 
     testWidgets('deux lignes ordonnées : titre, artiste — pas de ligne album', (
       t,
@@ -148,7 +159,7 @@ void main() {
       await t.pumpWidget(harness(SongTile(song: kSong)));
 
       final title = t.getTopLeft(find.text('Skyfall')).dy;
-      final artists = find.byType(ArtistLinks);
+      final artists = find.text('Adele');
       expect(
         title,
         lessThan(t.getTopLeft(artists).dy),
@@ -171,7 +182,8 @@ void main() {
       expect(
         artist.style?.color,
         tokensOfStandardTheme().textSecondary,
-        reason: 'artiste = texte secondaire (AnyMusic), accent = actions seules',
+        reason:
+            'artiste = texte secondaire (AnyMusic), accent = actions seules',
       );
     });
 
@@ -224,7 +236,7 @@ void main() {
   });
 
   group('téléchargement intégré', () {
-    testWidgets('showDownload : un DownloadButton, et un seul', (t) async {
+    testWidgets('showDownload : un téléchargement et cœur', (t) async {
       await t.pumpWidget(
         harness(
           SongTile(song: kSong, showDownload: true),
@@ -232,7 +244,8 @@ void main() {
         ),
       );
 
-      expect(find.byType(DownloadButton), findsOneWidget);
+      expect(find.byType(SongDownloadAction), findsOneWidget);
+      expect(find.byType(SongLikeButton), findsOneWidget);
     });
 
     testWidgets('sans showDownload : aucun bouton', (t) async {
@@ -240,7 +253,7 @@ void main() {
         harness(SongTile(song: kSong), repository: FakeDownloadRepository()),
       );
 
-      expect(find.byType(DownloadButton), findsNothing);
+      expect(find.byType(SongDownloadAction), findsNothing);
     });
   });
 
@@ -273,9 +286,7 @@ void main() {
       expect(opened, t.getRect(button), reason: 'menu ancré au bouton ⋮');
     });
 
-    testWidgets('clic droit sur la ligne ouvre le menu au pointeur', (
-      t,
-    ) async {
+    testWidgets('clic droit sur la ligne ouvre le menu au pointeur', (t) async {
       var opens = 0;
       Rect? opened;
       await t.pumpWidget(

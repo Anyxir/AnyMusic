@@ -28,6 +28,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../helpers/app.dart';
 import '../downloads/downloads_controller_test.dart'
@@ -233,6 +234,34 @@ void main() {
     expect(t.takeException(), isNull);
   });
 
+  uiTest('recherche validée : proposée champ vide, puis relancée', (t) async {
+    SharedPreferences.setMockInitialValues({});
+    final fake = _FakeCatalogRepository();
+    await t.pumpWidget(_harness(fake));
+    await t.enterText(find.byKey(const Key('search-field')), 'adele');
+    await t.testTextInput.receiveAction(TextInputAction.search);
+    await t.pump(_debounce);
+    fake.completeLast(Ok(_page([_skyfall])));
+    await t.pumpAndSettle();
+
+    await t.tap(find.byKey(const Key('search-clear')));
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const ValueKey('search-history-adele')));
+    await t.pump(_debounce);
+    expect(fake.queries, ['adele', 'adele']);
+    fake.completeLast(Ok(_page([_skyfall])));
+    await t.pumpAndSettle();
+    expect(find.text('Skyfall'), findsOneWidget);
+
+    await t.tap(find.byKey(const Key('search-clear')));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Tout effacer'));
+    await t.pumpAndSettle();
+    expect(find.byKey(const Key('search-history')), findsNothing);
+    expect(find.text('Que voulez-vous écouter ?'), findsOneWidget);
+    expect(t.takeException(), isNull);
+  });
+
   uiTest('error state shows message and retry invokes repository once', (
     t,
   ) async {
@@ -367,11 +396,11 @@ void main() {
       reason: 'une seule durée : celle du morceau complet',
     );
 
-    final download = find.byKey(const Key('download-button'));
+    final download = find.byKey(const Key('song-download'));
     expect(
       download,
       findsNWidgets(2),
-      reason: 'tâche 7 : chaque rangée de recherche porte le bouton compact',
+      reason: 'tâche 7 : chaque rangée de recherche porte le bouton de téléchargement',
     );
     expect(t.takeException(), isNull);
   });
@@ -447,7 +476,7 @@ void main() {
     expect(t.takeException(), isNull);
   });
 
-  uiTest('artistes cliquables : route /artist/:id naviguée', (t) async {
+  uiTest('les artistes d’une rangée ne sont pas cliquables', (t) async {
     final fake = _FakeCatalogRepository();
     await t.pumpWidget(_routerHarness(const SearchView(), fake));
 
@@ -456,15 +485,13 @@ void main() {
     fake.completeLast(Ok(_page([_skyfall])));
     await t.pumpAndSettle();
 
-    final link = find.byKey(const Key('artist-link-Adele'));
-    expect(link, findsOneWidget);
-    expect(find.byKey(const Key('artist-screen')), findsNothing);
-    await t.tap(link);
+    await t.tap(find.text('Adele'));
     await t.pumpAndSettle();
+    expect(find.byKey(const Key('artist-screen')), findsNothing);
     expect(
-      find.byKey(const Key('artist-screen')),
+      find.byKey(const Key('player-screen')),
       findsOneWidget,
-      reason: 'le lien artiste navigue vers /artist/a1 (route de test)',
+      reason: 'toute la rangée lance le titre',
     );
     expect(t.takeException(), isNull);
   });

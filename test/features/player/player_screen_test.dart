@@ -35,7 +35,6 @@ import '../../helpers/app.dart';
 import 'fake_playback_engine.dart';
 import '../../shared/find_icon.dart';
 
-
 import 'package:flutter_mingcute/flutter_mingcute.dart';
 
 /// Assure que le widget est visible (scroll si nécessaire) avant l'action.
@@ -227,10 +226,7 @@ void main() {
     // (les mots sont rendus un à un pour le remplissage).
     expect(find.byType(LyricsScreen), findsOneWidget);
     expect(find.byType(LyricsView), findsOneWidget);
-    expect(
-      find.semantics.byLabel('Is this the real life?'),
-      findsOne,
-    );
+    expect(find.semantics.byLabel('Is this the real life?'), findsOne);
     expect(t.takeException(), isNull);
   });
 

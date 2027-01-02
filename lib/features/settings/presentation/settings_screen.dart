@@ -1,34 +1,22 @@
-/// Réglages — téléchargements (refonte 2026-10-20, tâche 8) + synchronisation
-/// LAN (Phase F).
+/// Réglages — route `/settings`.
 ///
-/// Trois sections honnêtes, sans bouton factice :
-/// 1. **Téléchargements** : auto-téléchargement des favoris (désactivé par
-///    défaut — jamais par surprise, décision 2026-10-20) et note de stockage
-///    privé de l'application en toutes lettres ;
-/// 2. **Synchronisation locale** : activation (port 28899), nom et
-///    identifiant local, appairage par IP et désappairage, envoi manuel,
-///    synchronisation en arrière-plan, état du serveur, dernier compte rendu
-///    et erreurs par code stable ;
-/// 3. **À propos** : logo et un horizon lisible de l'app — aucun télémètre,
-///    aucune promesse fantôme.
-///
-/// Ce qui n'est **pas** promis : les fichiers audio ne traversent pas le
-/// réseau (payloads ≤ 256 Ko). La bibliothèque ne propage que les
-/// suppressions ; les ajouts de fichiers restent locaux. Le texte de l'écran
-/// le dit explicitement plutôt que de laisser croire à un transfert.
+/// Ordinateur : navigation groupée avec recherche à gauche, page choisie à
+/// droite. Téléphone : une seule liste. Les pages de l'app sont dans
+/// `app_panels.dart` ; celles de la synchronisation locale, ici.
 library;
 
 import 'dart:async';
 
 import 'package:anymusic/app/shell/desktop/am_desktop_mode.dart';
 import 'package:anymusic/core/theme/am_tokens.dart';
-import 'package:anymusic/features/downloads/download_preferences.dart';
-import 'package:anymusic/features/downloads/presentation/download_messages.dart';
+import 'package:anymusic/core/theme/design_tokens.dart';
+import 'package:anymusic/core/theme/typography.dart';
+import 'package:anymusic/core/utils/search_text.dart';
+import 'package:anymusic/features/devices/device_link.dart';
 import 'package:anymusic/features/player/discord_presence.dart';
-import 'package:anymusic/features/player/player_shortcuts.dart';
+import 'package:anymusic/features/settings/presentation/app_panels.dart';
 import 'package:anymusic/features/settings/presentation/lucid_appearance_panel.dart';
-import 'package:anymusic/shared/widgets/app_logo.dart';
-import 'package:anymusic/shared/widgets/glass_surface.dart';
+import 'package:anymusic/features/settings/presentation/setting_widgets.dart';
 import 'package:anymusic/shared/widgets/state_view.dart';
 import 'package:anymusic/sync/config/sync_config.dart';
 import 'package:anymusic/sync/lifecycle/sync_scheduler.dart';
@@ -69,251 +57,295 @@ class SettingsScreen extends ConsumerWidget {
                 'Réglages indisponibles : impossible de lire les préférences.',
             onRetry: () => ref.invalidate(syncConfigProvider),
           ),
-          data: (config) => desktop
-              ? _AmSettingsBody(config: config)
-              : _SettingsBody(config: config),
+          data: (_) =>
+              desktop ? const _AmSettingsBody() : const _SettingsBody(),
         ),
       ),
     );
   }
 }
 
-/// Largeur de l'aside de groupes (rapport §7.4 : 240 px).
+/// Largeur de la navigation.
 const double amSettingsAsideWidth = 240;
 
-/// Réglages AnyMusic (mode bureau) : un aside de 240 px liste les groupes,
-/// le panneau de droite affiche le groupe choisi.
-///
-/// Les groupes sont **réels** : chacun correspond à un panneau existant de
-/// l'écran — aucun onglet vide, aucun contrôle factice.
-class _AmSettingsBody extends ConsumerStatefulWidget {
-  const _AmSettingsBody({required this.config});
+typedef _Page = ({
+  String title,
+  String description,
+  IconData icon,
 
-  final SyncConfig config;
+  /// Mots cherchés en plus du titre.
+  String keywords,
+  List<Widget> panels,
+});
+
+final List<(String, List<_Page>)> _sections = [
+  (
+    'Lecteur',
+    [
+      (
+        title: 'Lecture',
+        description: 'Minuteur de veille et affichage du morceau.',
+        icon: MingCuteIcons.playCircleLine,
+        keywords: 'minuteur veille sommeil vidéo recherches historique',
+        panels: const [PlaybackPanel()],
+      ),
+      (
+        title: 'Son',
+        description: 'Vitesse, tonalité, réverbération et égaliseur.',
+        icon: MingCuteIcons.settings6Line,
+        keywords:
+            'pitch voix aigu grave basses écho reverb effet équaliseur '
+            'préréglage ralenti accéléré vinyle',
+        panels: const [SoundPanel()],
+      ),
+      (
+        title: 'Mini-lecteur',
+        description: 'Une pastille toujours visible, avec les paroles.',
+        icon: MingCuteIcons.miniplayerLine,
+        keywords: 'flottant réduire fenêtre pastille paroles position',
+        panels: const [MiniPlayerPanel()],
+      ),
+      (
+        title: 'Raccourcis clavier',
+        description: 'Actifs partout dans l’app, sauf pendant une saisie.',
+        icon: MingCuteIcons.keyboardLine,
+        keywords: 'touches pause volume muet plein écran',
+        panels: const [ShortcutsPanel()],
+      ),
+    ],
+  ),
+  (
+    'Interface',
+    [
+      (
+        title: 'Apparence',
+        description: 'Fond, couleurs et panneaux.',
+        icon: MingCuteIcons.paletteLine,
+        keywords:
+            'thème animé flou luminosité saturation contraste opacité arrondi '
+            'contour écart bannière lueur',
+        panels: const [LucidAppearancePanel()],
+      ),
+    ],
+  ),
+  (
+    'Connexions',
+    [
+      (
+        title: 'Synchronisation',
+        description:
+            'Playlists et musiques ajoutées, entre vos appareils, sans '
+            'serveur externe.',
+        icon: MingCuteIcons.wifiLine,
+        keywords:
+            'wifi appareil appairage associer téléphone adresse ip activation '
+            'nom identifiant',
+        panels: const [
+          _EnablePanel(),
+          _DevicePanel(),
+          _PairPanel(),
+          _SyncPanel(),
+        ],
+      ),
+      if (discordAvailable)
+        (
+          title: 'Discord',
+          description: 'Montrez à vos amis ce que vous écoutez.',
+          icon: MingCuteIcons.discordLine,
+          keywords: 'statut profil présence',
+          panels: const [DiscordPanel()],
+        ),
+    ],
+  ),
+  (
+    'Application',
+    [
+      (
+        title: 'Téléchargements',
+        description: 'Musique hors ligne et place occupée.',
+        icon: MingCuteIcons.storageLine,
+        keywords: 'stockage espace disque hors ligne cache auto favoris aimés',
+        panels: const [DownloadsPanel()],
+      ),
+      (
+        title: 'À propos',
+        description: 'Version installée.',
+        icon: MingCuteIcons.informationLine,
+        keywords: 'version anyxir logo',
+        panels: const [AboutPanel()],
+      ),
+    ],
+  ),
+];
+
+class _AmSettingsBody extends StatefulWidget {
+  const _AmSettingsBody();
 
   @override
-  ConsumerState<_AmSettingsBody> createState() => _AmSettingsBodyState();
+  State<_AmSettingsBody> createState() => _AmSettingsBodyState();
 }
 
-class _AmSettingsBodyState extends ConsumerState<_AmSettingsBody> {
-  int _selected = 0;
+class _AmSettingsBodyState extends State<_AmSettingsBody> {
+  static const double _headerHeight = 34;
+  static const double _itemHeight = 40;
 
-  static final List<({String title, String description, Widget panel})>
-  _groups = [
-    (
-      title: 'Téléchargements',
-      description:
-          'Vos fichiers hors-ligne restent dans l’app : lecture sans réseau.',
-      panel: const _DownloadsPanel(),
-    ),
-    (
-      title: 'Apparence',
-      description: 'Fond animé, couleurs et panneaux, d’après le thème Lucid.',
-      panel: const LucidAppearancePanel(),
-    ),
-    if (discordAvailable)
-      (
-        title: 'Discord',
-        description: 'Montrez à vos amis ce que vous écoutez.',
-        panel: const _DiscordPanel(),
-      ),
-    (
-      title: 'Raccourcis clavier',
-      description: 'Actifs partout dans l’app, sauf pendant une saisie.',
-      panel: const _ShortcutsPanel(),
-    ),
-    (
-      title: 'Activation',
-      description:
-          'La synchronisation locale separe vos favoris et vos playlists.',
-      panel: const _EnablePanel(),
-    ),
-    (
-      title: 'Cet appareil',
-      description: 'Nom et identifiant local de cet appareil.',
-      panel: const _DevicePanel(),
-    ),
-    (
-      title: 'Appairage',
-      description: 'Associez un autre appareil de votre réseau local.',
-      panel: const _PairPanel(),
-    ),
-    (
-      title: 'Synchronisation',
-      description:
-          'Envoyez maintenant ou en arrière-plan ; aucun serveur externe.',
-      panel: const _SyncPanel(),
-    ),
-    (
-      title: 'À propos',
-      description: 'Aucun télémètre, aucune promesse fantôme.',
-      panel: const _AboutPanel(),
-    ),
+  String _query = '';
+  String _selected = _sections.first.$2.first.title;
+
+  List<(String, List<_Page>)> get _visible => [
+    for (final (name, pages) in _sections)
+      if ([
+            for (final p in pages)
+              if (matchesSearch(_query, [p.title, p.keywords])) p,
+          ]
+          case final found when found.isNotEmpty)
+        (name, found),
   ];
+
+  void _search(String query) => setState(() {
+    _query = query;
+    final found = [for (final (_, pages) in _visible) ...pages];
+    if (found.isNotEmpty && !found.any((p) => p.title == _selected)) {
+      _selected = found.first.title;
+    }
+  });
 
   @override
   Widget build(BuildContext context) {
-    final tokens = context.amTokens;
-    final group = _groups[_selected];
-
+    final page = [for (final (_, pages) in _sections) ...pages]
+        .firstWhere((p) => p.title == _selected);
     return Row(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         SizedBox(
+          key: const Key('am-settings-aside'),
           width: amSettingsAsideWidth,
-          child: Semantics(
-            container: true,
-            explicitChildNodes: true,
-            label: 'Groupes de réglages',
-            child: ListView.builder(
-              key: const Key('am-settings-aside'),
-              padding: EdgeInsets.symmetric(
-                horizontal: tokens.spaceSm,
-                vertical: tokens.spaceSm,
-              ),
-              itemCount: _groups.length,
-              itemBuilder: (context, index) {
-                final entry = _groups[index];
-                final selected = index == _selected;
-                return Semantics(
-                  button: true,
-                  selected: selected,
-                  label: entry.title,
-                  child: InkWell(
-                    key: Key('am-settings-group-${entry.title}'),
-                    onTap: () => setState(() => _selected = index),
-                    // Survoll E-16 : `hover:bg-border-alpha-14`.
-                    hoverColor: tokens.borderWhiteAlpha14,
-                    borderRadius: BorderRadius.circular(tokens.radiusSm),
-                    child: Container(
-                      padding: EdgeInsets.symmetric(
-                        horizontal: tokens.spaceSm,
-                        vertical: tokens.spaceSm,
-                      ),
-                      decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(tokens.radiusSm),
-                        color: selected ? tokens.borderWhiteAlpha14 : null,
-                      ),
-                      child: Text(
-                        entry.title,
-                        style: TextStyle(
-                          fontSize: tokens.textSizeMd,
-                          fontWeight: tokens.weightMedium,
-                          color: selected
-                              ? tokens.textPrimary
-                              : tokens.textSecondary,
-                          fontFamily: tokens.fontDefault,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(12, 12, 12, 4),
+                child: TextField(
+                  key: const Key('am-settings-search'),
+                  onChanged: _search,
+                  style: AppText.label,
+                  decoration: const InputDecoration(
+                    isDense: true,
+                    hintText: 'Rechercher un réglage',
+                    contentPadding: EdgeInsets.symmetric(vertical: 10),
+                    prefixIcon: Padding(
+                      padding: EdgeInsets.symmetric(horizontal: 10),
+                      child: Center(
+                        widthFactor: 1,
+                        heightFactor: 1,
+                        child: AppIcon(
+                          MingCuteIcons.searchLine,
+                          fontSize: 16,
+                          color: AppPalette.textMuted,
                         ),
                       ),
                     ),
+                    prefixIconConstraints: BoxConstraints(minHeight: 36),
                   ),
-                );
-              },
-            ),
+                ),
+              ),
+              Expanded(child: _navigation(context)),
+            ],
           ),
         ),
-        SizedBox(width: tokens.spaceSm),
+        const VerticalDivider(width: 1, color: AppPalette.divider),
         Expanded(
-          child: ListView(
-            key: const Key('am-settings-panel'),
-            padding: EdgeInsets.all(tokens.spaceMd),
-            children: [
-              Text(
-                group.title,
-                style: TextStyle(
-                  fontSize: tokens.textSize2xl,
-                  fontWeight: tokens.weightSemiBold,
-                  color: tokens.textPrimary,
-                  fontFamily: tokens.fontHeading,
+          child: AnimatedSwitcher(
+            duration: AppMotion.of(context, const Duration(milliseconds: 180)),
+            reverseDuration: Duration.zero,
+            transitionBuilder: (child, animation) => FadeTransition(
+              opacity: animation,
+              child: AnimatedBuilder(
+                animation: animation,
+                builder: (context, child) => Transform.translate(
+                  offset: Offset(0, 6 * (1 - animation.value)),
+                  child: child,
                 ),
+                child: child,
               ),
-              SizedBox(height: tokens.spaceXs),
-              Text(
-                group.description,
-                style: TextStyle(
-                  fontSize: tokens.textSizeSm,
-                  color: tokens.textSecondary,
-                  fontFamily: tokens.fontDefault,
-                ),
-              ),
-              SizedBox(height: tokens.spaceMd),
-              group.panel,
-              SizedBox(height: tokens.spaceLg),
-              const _Signature(),
-            ],
+            ),
+            child: _PageView(key: ValueKey(page.title), page: page),
           ),
         ),
       ],
     );
   }
-}
 
-class _SettingsBody extends ConsumerWidget {
-  const _SettingsBody({required this.config});
-
-  final SyncConfig config;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final tokens = context.amTokens;
-    final textTheme = Theme.of(context).textTheme;
-    return Center(
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 760),
-        child: ListView(
-          padding: EdgeInsets.all(tokens.spaceMd),
+  Widget _navigation(BuildContext context) {
+    final visible = _visible;
+    if (visible.isEmpty) {
+      return Padding(
+        padding: const EdgeInsets.all(AppSpacing.lg),
+        child: Text('Aucun réglage trouvé.', style: AppText.secondary),
+      );
+    }
+    // Hauteurs fixes : la surbrillance glisse jusqu'à la page choisie.
+    final children = <Widget>[];
+    double? mark;
+    var top = 0.0;
+    for (final (name, pages) in visible) {
+      children.add(
+        Container(
+          height: _headerHeight,
+          alignment: Alignment.bottomLeft,
+          padding: const EdgeInsets.fromLTRB(12, 0, 12, 6),
+          child: Text(
+            name,
+            style: AppText.label.copyWith(
+              fontSize: 12,
+              color: AppPalette.textMuted,
+            ),
+          ),
+        ),
+      );
+      top += _headerHeight;
+      for (final page in pages) {
+        if (page.title == _selected) mark = top;
+        children.add(
+          SizedBox(
+            height: _itemHeight,
+            child: _NavItem(
+              page: page,
+              selected: page.title == _selected,
+              onTap: () => setState(() => _selected = page.title),
+            ),
+          ),
+        );
+        top += _itemHeight;
+      }
+    }
+    return Semantics(
+      container: true,
+      explicitChildNodes: true,
+      label: 'Pages de réglages',
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+        child: Stack(
           children: [
-            Text(
-              'Téléchargements',
-              style: textTheme.headlineSmall?.copyWith(
-                color: tokens.textPrimary,
+            if (mark case final top?)
+              AnimatedPositioned(
+                duration: AppMotion.of(context, AppMotion.normal),
+                curve: AppMotion.emphasized,
+                top: top + 2,
+                left: 0,
+                right: 0,
+                height: _itemHeight - 4,
+                child: const DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: AppPalette.goldSubtle,
+                    borderRadius: AppRadius.brSm,
+                  ),
+                ),
               ),
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: children,
             ),
-            SizedBox(height: tokens.spaceXs),
-            Text(
-              'Vos fichiers hors-ligne restent dans l’app : lecture sans '
-              'réseau, aucune fuite de stockage partagé.',
-              style: textTheme.bodyMedium?.copyWith(
-                color: tokens.textSecondary,
-              ),
-            ),
-            SizedBox(height: tokens.spaceMd),
-            const _DownloadsPanel(),
-            SizedBox(height: tokens.spaceLg),
-            Text(
-              'Synchronisation locale',
-              style: textTheme.headlineSmall?.copyWith(
-                color: tokens.textPrimary,
-              ),
-            ),
-            SizedBox(height: tokens.spaceXs),
-            Text(
-              'Vos favoris et playlists restent chez vous : aucun serveur '
-              'externe, tout passe par votre réseau local.',
-              style: textTheme.bodyMedium?.copyWith(
-                color: tokens.textSecondary,
-              ),
-            ),
-            SizedBox(height: tokens.spaceMd),
-            const _EnablePanel(),
-            SizedBox(height: tokens.spaceMd),
-            const _DevicePanel(),
-            SizedBox(height: tokens.spaceMd),
-            const _PairPanel(),
-            SizedBox(height: tokens.spaceMd),
-            const _SyncPanel(),
-            SizedBox(height: tokens.spaceLg),
-            Text(
-              'À propos',
-              style: textTheme.headlineSmall?.copyWith(
-                color: tokens.textPrimary,
-              ),
-            ),
-            SizedBox(height: tokens.spaceMd),
-            const _AboutPanel(),
-            SizedBox(height: tokens.spaceLg),
-            const _Signature(),
-            SizedBox(height: tokens.spaceLg),
           ],
         ),
       ),
@@ -321,106 +353,149 @@ class _SettingsBody extends ConsumerWidget {
   }
 }
 
-// ---------------------------------------------------------------------------
-// Téléchargements (refonte T8, étape E)
-// ---------------------------------------------------------------------------
+class _NavItem extends StatelessWidget {
+  const _NavItem({
+    required this.page,
+    required this.selected,
+    required this.onTap,
+  });
 
-/// Interrupteur d'auto-téléchargement des favoris : la valeur affichée est
-/// celle **persistée** (jamais un état local divergent), et le défaut est
-/// désactivé — nul téléchargement par surprise. Désactiver ne supprime
-/// jamais les fichiers déjà téléchargés (le disque reste intouché).
-class _DownloadsPanel extends ConsumerWidget {
-  const _DownloadsPanel();
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final tokens = context.amTokens;
-    final textTheme = Theme.of(context).textTheme;
-    final prefs = ref.watch(downloadPreferencesProvider);
-    final value = prefs.value?.autoDownloadLikes ?? false;
-
-    return _Panel(
-      title: 'Auto-téléchargement',
-      children: [
-        _ToggleRow(
-          switchKey: const Key('downloads-auto-switch'),
-          value: value,
-          onChanged: (next) => unawaited(
-            ref
-                .read(downloadPreferencesProvider.notifier)
-                .setAutoDownloadLikes(next),
-          ),
-          title: 'Télécharger automatiquement les titres aimés',
-          subtitle:
-              'Désactiver ne supprime rien : les fichiers déjà '
-              'téléchargés restent en place.',
-        ),
-        SizedBox(height: tokens.spaceSm),
-        Text(
-          downloadPrivateStorageNote,
-          key: const Key('downloads-private-note'),
-          style: textTheme.bodySmall?.copyWith(color: tokens.textSecondary),
-        ),
-      ],
-    );
-  }
-}
-
-class _DiscordPanel extends ConsumerWidget {
-  const _DiscordPanel();
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) => _Panel(
-    title: 'Discord',
-    children: [
-      _ToggleRow(
-        switchKey: const Key('discord-presence-switch'),
-        value: ref.watch(discordPresenceProvider),
-        onChanged: (value) => unawaited(
-          ref.read(discordPresenceProvider.notifier).setEnabled(value),
-        ),
-        title: 'Afficher la musique en cours sur Discord',
-        subtitle:
-            'Titre, artiste et pochette apparaissent sur votre profil tant '
-            'que la musique joue.',
-      ),
-    ],
-  );
-}
-
-class _ShortcutsPanel extends StatelessWidget {
-  const _ShortcutsPanel();
+  final _Page page;
+  final bool selected;
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    final tokens = context.amTokens;
-    final text = Theme.of(context).textTheme.bodyMedium;
-    return _Panel(
-      title: 'Lecteur',
-      children: [
-        for (final (keys, action) in playerShortcutHelp)
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 6),
+    final color = selected ? AppPalette.textPrimary : AppPalette.textSecondary;
+    return Semantics(
+      button: true,
+      selected: selected,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 2),
+        child: InkWell(
+          key: Key('am-settings-group-${page.title}'),
+          onTap: onTap,
+          hoverColor: AppPalette.divider,
+          borderRadius: AppRadius.brSm,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12),
             child: Row(
               children: [
-                Expanded(child: Text(action, style: text)),
-                DecoratedBox(
-                  decoration: BoxDecoration(
-                    color: tokens.borderWhiteAlpha14,
-                    borderRadius: BorderRadius.circular(tokens.radiusSm),
+                ExcludeSemantics(
+                  child: AppIcon(
+                    page.icon,
+                    fontSize: 17,
+                    color: selected ? AppPalette.goldBright : color,
                   ),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 4,
-                    ),
-                    child: Text(keys, style: text),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    page.title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppText.label.copyWith(color: color),
                   ),
                 ),
               ],
             ),
           ),
+        ),
+      ),
+    );
+  }
+}
+
+class _PageView extends StatelessWidget {
+  const _PageView({required this.page, super.key});
+
+  final _Page page;
+
+  @override
+  Widget build(BuildContext context) => ListView(
+    key: const Key('am-settings-panel'),
+    padding: const EdgeInsets.fromLTRB(32, 20, 32, 24),
+    children: [
+      Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 720),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              _Heading(title: page.title, description: page.description),
+              ...page.panels,
+              const _Signature(),
+            ],
+          ),
+        ),
+      ),
+    ],
+  );
+}
+
+class _Heading extends StatelessWidget {
+  const _Heading({required this.title, required this.description});
+
+  final String title;
+  final String description;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(bottom: AppSpacing.xl),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Semantics(header: true, child: Text(title, style: AppText.h2)),
+        const SizedBox(height: AppSpacing.xs),
+        Text(description, style: AppText.secondary),
       ],
+    ),
+  );
+}
+
+class _SettingsBody extends StatelessWidget {
+  const _SettingsBody();
+
+  @override
+  Widget build(BuildContext context) {
+    return Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 760),
+        child: ListView(
+          padding: const EdgeInsets.all(AppSpacing.lg),
+          children: const [
+            _Heading(
+              title: 'Téléchargements',
+              description: 'Musique hors ligne et place occupée.',
+            ),
+            DownloadsPanel(),
+            _Heading(
+              title: 'Synchronisation locale',
+              description:
+                  'Vos favoris et playlists restent chez vous : aucun serveur '
+                  'externe, tout passe par votre réseau local.',
+            ),
+            _EnablePanel(),
+            _DevicePanel(),
+            _PairPanel(),
+            _SyncPanel(),
+            _Heading(
+              title: 'Lecture',
+              description: 'Minuteur de veille et affichage du morceau.',
+            ),
+            PlaybackPanel(),
+            _Heading(
+              title: 'Son',
+              description: 'Vitesse, tonalité, réverbération et égaliseur.',
+            ),
+            SoundShortcut(),
+            _Heading(title: 'À propos', description: 'Version installée.'),
+            AboutPanel(),
+            _Signature(),
+            SizedBox(height: AppSpacing.xl),
+          ],
+        ),
+      ),
     );
   }
 }
@@ -437,10 +512,10 @@ class _EnablePanel extends ConsumerWidget {
     final config = ref.watch(syncConfigProvider).value;
     if (config == null) return const SizedBox.shrink();
     final notifier = ref.read(syncStatusProvider.notifier);
-    return _Panel(
+    return SettingsCard(
       title: 'Activation',
       children: [
-        _ToggleRow(
+        SettingToggle(
           switchKey: const Key('sync-enabled-switch'),
           value: config.enabled,
           onChanged: (value) => unawaited(notifier.setEnabled(value)),
@@ -503,7 +578,7 @@ class _ServerStatus extends ConsumerWidget {
               : Padding(
                   padding: const EdgeInsets.only(top: 6),
                   child: Text(
-                    'Adresse à saisir sur l’autre appareil : '
+                    'Adresse de cet appareil : '
                     '${values.join(' ou ')}',
                     key: const Key('sync-local-addresses'),
                     style: textTheme.bodySmall?.copyWith(
@@ -529,7 +604,7 @@ class _DevicePanel extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final config = ref.watch(syncConfigProvider).value;
     if (config == null) return const SizedBox.shrink();
-    return _Panel(
+    return SettingsCard(
       title: 'Cet appareil',
       children: [
         _DeviceNameForm(config: config),
@@ -622,13 +697,13 @@ class _PairPanel extends ConsumerWidget {
     final textTheme = Theme.of(context).textTheme;
 
     if (!config.hasPairedDevice) {
-      return _Panel(
+      return SettingsCard(
         title: 'Appareil associé',
         children: [
           Text(
-            'Saisissez l’adresse IPv4 de l’autre appareil (visible dans ses '
-            'Réglages) puis associez-le. Aucun compte, aucune découverte '
-            'automatique : l’appairage est explicite.',
+            'Ouvrez AnyMusic sur l’autre appareil, synchronisation activée et '
+            'sur le même Wi-Fi : il apparaît ici. Aucun compte ; rien n’est '
+            'associé sans votre accord.',
             style: textTheme.bodySmall?.copyWith(color: tokens.textSecondary),
           ),
           const SizedBox(height: 12),
@@ -637,7 +712,7 @@ class _PairPanel extends ConsumerWidget {
       );
     }
 
-    return _Panel(
+    return SettingsCard(
       title: 'Appareil associé',
       children: [
         Text(
@@ -680,10 +755,8 @@ class _PairFormState extends ConsumerState<_PairForm> {
     super.dispose();
   }
 
-  Future<void> _pair() async {
-    final error = await ref
-        .read(syncStatusProvider.notifier)
-        .pair(_controller.text);
+  Future<void> _pair(String ip) async {
+    final error = await ref.read(syncStatusProvider.notifier).pair(ip);
     if (!mounted) return;
     setState(() => _errorCode = error);
   }
@@ -692,9 +765,41 @@ class _PairFormState extends ConsumerState<_PairForm> {
   Widget build(BuildContext context) {
     final tokens = context.amTokens;
     final status = ref.watch(syncStatusProvider);
+    final enabled = ref.watch(syncConfigProvider).value?.enabled ?? false;
+    final peer = ref.watch(peerDeviceProvider);
+    final found = peer.hasError ? null : peer.value;
+    final ip = found?.pairIp;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
+        if (found != null && ip != null)
+          ListTile(
+            key: const Key('sync-found-device'),
+            contentPadding: EdgeInsets.zero,
+            leading: AppIcon(
+              found.isPhone
+                  ? MingCuteIcons.cellphoneLine
+                  : MingCuteIcons.computerLine,
+              fontSize: 24,
+            ),
+            title: Text(found.name),
+            subtitle: Text('Trouvé sur le Wi-Fi ($ip)'),
+            trailing: FilledButton(
+              key: const Key('sync-found-pair'),
+              onPressed: status.busy ? null : () => unawaited(_pair(ip)),
+              child: const Text('Associer'),
+            ),
+          )
+        else
+          Text(
+            enabled
+                ? 'Recherche sur le Wi-Fi…'
+                : 'Activez la synchronisation pour lancer la recherche.',
+            key: const Key('sync-search-status'),
+            style: Theme.of(context).textTheme.bodyMedium
+                ?.copyWith(color: tokens.textPrimary),
+          ),
+        const SizedBox(height: 16),
         Row(
           crossAxisAlignment: CrossAxisAlignment.end,
           children: [
@@ -704,19 +809,21 @@ class _PairFormState extends ConsumerState<_PairForm> {
                 controller: _controller,
                 enabled: !status.busy,
                 decoration: const InputDecoration(
-                  labelText: 'Adresse IPv4 du pair',
+                  labelText: 'Il n’apparaît pas ? Son adresse',
                   hintText: '192.168.1.42',
                   border: OutlineInputBorder(),
                 ),
                 keyboardType: TextInputType.url,
                 textInputAction: TextInputAction.done,
-                onSubmitted: (_) => unawaited(_pair()),
+                onSubmitted: (ip) => unawaited(_pair(ip)),
               ),
             ),
             const SizedBox(width: 8),
             FilledButton.icon(
               key: const Key('sync-pair-button'),
-              onPressed: status.busy ? null : () => unawaited(_pair()),
+              onPressed: status.busy
+                  ? null
+                  : () => unawaited(_pair(_controller.text)),
               icon: const AppIcon(MingCuteIcons.linkLine),
               label: const Text('Associer'),
             ),
@@ -751,10 +858,10 @@ class _SyncPanel extends ConsumerWidget {
     final tokens = context.amTokens;
     final textTheme = Theme.of(context).textTheme;
 
-    return _Panel(
+    return SettingsCard(
       title: 'Synchronisation',
       children: [
-        _ToggleRow(
+        SettingToggle(
           switchKey: const Key('sync-on-background-switch'),
           value: config.syncOnShutdown,
           onChanged: (value) => unawaited(
@@ -802,7 +909,7 @@ class _SyncPanel extends ConsumerWidget {
         if (!config.enabled) ...[
           const SizedBox(height: 8),
           Text(
-            'Activez la synchronisation dans le panneau « Activation ».',
+            'Activez d’abord la synchronisation.',
             key: const Key('sync-disabled-hint'),
             style: textTheme.bodySmall?.copyWith(color: tokens.textSecondary),
           ),
@@ -827,9 +934,9 @@ class _SyncPanel extends ConsumerWidget {
         ],
         const SizedBox(height: 12),
         Text(
-          'Les fichiers audio ne sont jamais copiés entre appareils (échange '
-          'limité à 256 Ko) et chaque appareil garde sa propre bibliothèque '
-          'de téléchargements.',
+          'Les musiques ajoutées depuis vos fichiers passent en Wi-Fi d’un '
+          'appareil à l’autre ; pour le reste, chaque appareil garde sa propre '
+          'bibliothèque de téléchargements.',
           key: const Key('sync-library-note'),
           style: textTheme.bodySmall?.copyWith(color: tokens.textSecondary),
         ),
@@ -881,41 +988,6 @@ class _SummaryView extends StatelessWidget {
   }
 }
 
-// ---------------------------------------------------------------------------
-// À propos (refonte T8, étape E)
-// ---------------------------------------------------------------------------
-
-/// Panneau « À propos » : logo et un horizon lisible de ce que l'application
-/// promet réellement — jamais une icône factice, jamais un réglage
-/// fantôme. Aucun titre dans la surface (le titre de section « À propos »
-/// est affiché au-dessus par [_SettingsBody]) ; le logo et la phrase du
-/// panel constituent l'identité visuelle légale de l'app.
-class _AboutPanel extends StatelessWidget {
-  const _AboutPanel();
-
-  @override
-  Widget build(BuildContext context) {
-    final tokens = context.amTokens;
-    final textTheme = Theme.of(context).textTheme;
-    return GlassSurface(
-      blur: true,
-      padding: EdgeInsets.all(tokens.spaceMd),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const AppLogo(size: AppLogo.sizeTile),
-          SizedBox(height: tokens.spaceSm),
-          Text(
-            'AnyMusic : bibliothèque et lecteur hors-ligne. Vos fichiers, vos '
-            'playlists, votre stockage privé.',
-            style: textTheme.bodyMedium?.copyWith(color: tokens.textPrimary),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
 /// Signature en bas des réglages.
 class _Signature extends StatelessWidget {
   const _Signature();
@@ -938,87 +1010,6 @@ class _Signature extends StatelessWidget {
 // ---------------------------------------------------------------------------
 // Matière et messages
 // ---------------------------------------------------------------------------
-
-/// Interrupteur avec titre et sous-titre.
-///
-/// Pas de `SwitchListTile` : son encre se peint sur le `Material` ancêtre,
-/// alors que les panneaux sont des `DecoratedBox` (verre) — Flutter lève une
-/// assertion de debug dans ce cas. Une ligne explicite garde la même
-/// sémantique (le `Switch` porte son rôle et son état) sans cette dépendance.
-class _ToggleRow extends StatelessWidget {
-  const _ToggleRow({
-    required this.switchKey,
-    required this.value,
-    required this.onChanged,
-    required this.title,
-    required this.subtitle,
-  });
-
-  final Key switchKey;
-  final bool value;
-  final ValueChanged<bool> onChanged;
-  final String title;
-  final String subtitle;
-
-  @override
-  Widget build(BuildContext context) {
-    final tokens = context.amTokens;
-    final textTheme = Theme.of(context).textTheme;
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.center,
-      children: [
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                title,
-                style: textTheme.bodyLarge?.copyWith(color: tokens.textPrimary),
-              ),
-              const SizedBox(height: 2),
-              Text(
-                subtitle,
-                style: textTheme.bodySmall?.copyWith(
-                  color: tokens.textSecondary,
-                ),
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(width: 12),
-        Switch(key: switchKey, value: value, onChanged: onChanged),
-      ],
-    );
-  }
-}
-
-class _Panel extends StatelessWidget {
-  const _Panel({required this.title, required this.children});
-
-  final String title;
-  final List<Widget> children;
-
-  @override
-  Widget build(BuildContext context) {
-    final tokens = context.amTokens;
-    return GlassSurface(
-      blur: true,
-      padding: EdgeInsets.all(tokens.spaceMd),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            title,
-            style: Theme.of(context).textTheme.titleMedium
-                ?.copyWith(color: tokens.accentPrimary),
-          ),
-          SizedBox(height: tokens.spaceSm),
-          ...children,
-        ],
-      ),
-    );
-  }
-}
 
 /// Traduit un code d'échec stable en message utilisateur.
 String syncErrorMessage(String code) => switch (code) {

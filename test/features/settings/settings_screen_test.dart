@@ -4,6 +4,8 @@ import 'package:anymusic/sync/config/sync_config.dart';
 import 'package:anymusic/sync/engine/sync_engine.dart';
 import 'package:anymusic/sync/lifecycle/sync_scheduler.dart';
 import 'package:anymusic/sync/sync_feature.dart';
+import 'package:anymusic/sync/protocol/sync_protocol.dart';
+import 'package:anymusic/sync/transport/peer_finder.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -24,17 +26,21 @@ class _FixedStatus extends SyncStatusController {
 
 void main() {
   late SyncConfig config;
+  late List<FoundPeer> nearby;
 
   setUp(() async {
     SharedPreferences.setMockInitialValues({});
     config = await SyncConfig.load();
+    nearby = [];
   });
 
   Widget screen() => ProviderScope(
     overrides: [
       syncConfigProvider.overrideWith((ref) async => config),
       syncServerProvider.overrideWith((ref) async => null),
+      ...idlePlayerOverrides(),
       syncSchedulerProvider.overrideWithValue(null),
+      peerFinderProvider.overrideWithValue((_) async => nearby),
     ],
     child: app(const SettingsScreen()),
   );
@@ -121,6 +127,40 @@ void main() {
     expect(button.onPressed, isNull);
   });
 
+  testWidgets('un appareil trouvé sur le Wi-Fi est proposé à l’association', (
+    tester,
+  ) async {
+    await tester.pumpWidget(screen());
+    await tester.pumpAndSettle();
+    await scrollTo(tester, find.byKey(const Key('sync-search-status')));
+    expect(find.textContaining('Activez la synchronisation'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox());
+    await config.setEnabled(true);
+    nearby = [
+      (
+        ip: '192.168.1.42',
+        info: const DeviceInfo(
+          deviceId: 'dev-b',
+          deviceName: 'Salon',
+          platform: 'android',
+          appVersion: '1.0.29',
+          protocolVersion: kSyncProtocolVersion,
+        ),
+      ),
+    ];
+    await tester.pumpWidget(screen());
+    await tester.pumpAndSettle();
+    await scrollTo(tester, find.byKey(const Key('sync-found-device')));
+    expect(find.text('Salon'), findsOneWidget);
+    expect(find.byKey(const Key('sync-search-status')), findsNothing);
+    final pair = tester.widget<FilledButton>(
+      find.byKey(const Key('sync-found-pair')),
+    );
+    expect(pair.onPressed, isNotNull);
+    expect(config.hasPairedDevice, isFalse, reason: 'jamais sans accord');
+  });
+
   testWidgets('une adresse invalide est refusée sans appel réseau', (
     tester,
   ) async {
@@ -153,6 +193,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(config.enabled, isFalse);
+    await scrollTo(tester, find.byKey(const Key('sync-enabled-switch')));
     await tester.tap(find.byKey(const Key('sync-enabled-switch')));
     await tester.pumpAndSettle();
 
@@ -179,7 +220,12 @@ void main() {
     );
     expect(button.onPressed, isNotNull);
 
-    await scrollTo(tester, find.byKey(const Key('sync-unpair-button')));
+    // Au-dessus du bouton précédent : on remonte.
+    await tester.scrollUntilVisible(
+      find.byKey(const Key('sync-unpair-button')),
+      -250,
+      scrollable: find.byType(Scrollable).first,
+    );
     await tester.ensureVisible(find.byKey(const Key('sync-unpair-button')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('sync-unpair-button')));
@@ -284,6 +330,7 @@ void main() {
     Widget realConfigScreen() => ProviderScope(
       overrides: [
         syncServerProvider.overrideWith((ref) async => null),
+        ...idlePlayerOverrides(),
         syncSchedulerProvider.overrideWithValue(null),
       ],
       child: app(const SettingsScreen()),
@@ -339,6 +386,7 @@ void main() {
         overrides: [
           syncConfigProvider.overrideWith((ref) async => config),
           syncServerProvider.overrideWith((ref) async => null),
+          ...idlePlayerOverrides(),
           syncSchedulerProvider.overrideWithValue(null),
           syncStatusProvider.overrideWith(() => _FixedStatus(status)),
         ],
@@ -376,6 +424,7 @@ void main() {
         overrides: [
           syncConfigProvider.overrideWith((ref) async => config),
           syncServerProvider.overrideWith((ref) async => null),
+          ...idlePlayerOverrides(),
           syncSchedulerProvider.overrideWithValue(null),
           syncStatusProvider.overrideWith(
             () => _FixedStatus(SyncStatusState(errorCode: code)),

@@ -13,7 +13,7 @@
 ///   [onPlay] `null` → cible inerte, et la sémantique **ne ment pas** :
 ///   ni rôle `button`, ni libellé « Lire » — l'opération promise n'existe
 ///   pas (revue T5, correction T7), le texte reste lu tel quel ;
-/// - [showDownload] → un [DownloadButton] compact dans la zone d'actions ;
+/// - [showDownload] → téléchargement et cœur dans la zone d'actions ;
 ///   [trailing] reprend la tuile telle quelle (cœur, menu, …).
 ///
 /// Aucun Scaffold, aucune couleur ou taille en dur : uniquement les
@@ -24,8 +24,8 @@ import 'package:anymusic/core/theme/app_tokens.dart';
 import 'package:anymusic/core/theme/design_tokens.dart';
 import 'package:anymusic/core/theme/typography.dart';
 import 'package:anymusic/domain/models/song.dart';
-import 'package:anymusic/features/downloads/presentation/download_button.dart';
-import 'package:anymusic/shared/widgets/artist_links.dart';
+import 'package:anymusic/features/downloads/presentation/song_download_action.dart';
+import 'package:anymusic/features/player/presentation/song_like_button.dart';
 import 'package:anymusic/shared/widgets/song_cover.dart';
 import 'package:anymusic/shared/widgets/song_metadata_line.dart';
 import 'package:anymusic/shared/widgets/song_row_menu.dart' show globalRectOf;
@@ -58,7 +58,7 @@ class SongTile extends StatelessWidget {
   /// Zone d'actions optionnelle, rendue après le bouton de téléchargement.
   final Widget? trailing;
 
-  /// Intègre le [DownloadButton] compact dans la zone d'actions.
+  /// Ajoute le téléchargement et le cœur à la zone d'actions.
   final bool showDownload;
 
   @override
@@ -120,9 +120,16 @@ class SongTile extends StatelessWidget {
                             // lui seul, au moins une ligne au complet.
                             style: AppText.bodyStrong,
                           ),
-                          // Rangée dense AnyMusic : les artistes seuls, jamais
-                          // l'accent — une seule ligne sous le titre.
-                          ArtistLinks(song: song),
+                          // Simple texte : au doigt, un nom cliquable se
+                          // touche en voulant lancer le titre. La fiche
+                          // artiste s'ouvre depuis le lecteur.
+                          if (song.artists.isNotEmpty)
+                            Text(
+                              song.artists.join(', '),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: AppText.secondary,
+                            ),
                         ],
                       ),
                     ),
@@ -141,7 +148,8 @@ class SongTile extends StatelessWidget {
                     ],
                     if (showDownload) ...[
                       SizedBox(width: tokens.spaceXs),
-                      DownloadButton(song: song, compact: true),
+                      SongDownloadAction(song: song),
+                      SongLikeButton(song: song),
                     ],
                     // Bouton ⋮ (E-24) : menu ancré au bouton.
                     if (onOpenMenu != null) ...[

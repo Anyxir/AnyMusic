@@ -438,7 +438,8 @@ void main() {
       await t.tap(find.byKey(const Key('search-clear')));
       await t.pumpAndSettle();
       expect(find.byKey(const Key('search-filter-all')), findsNothing);
-      expect(find.text('Que voulez-vous écouter ?'), findsOneWidget);
+      // La recherche qui a mené à un choix est retenue.
+      expect(find.byKey(const Key('search-history')), findsOneWidget);
       expect(t.takeException(), isNull);
     });
   }

@@ -27,6 +27,7 @@ import 'package:anymusic/features/search/presentation/search_screen.dart';
 import 'package:anymusic/features/search/search_controller.dart';
 import 'package:anymusic/features/settings/presentation/settings_screen.dart';
 import 'package:anymusic/main.dart';
+import 'package:anymusic/shared/widgets/artist_links.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -239,31 +240,26 @@ void main() {
       },
     );
 
-    shellTest(
-      'lien artiste depuis une tuile de recherche : la route réelle est '
-      'poussée, aucun stub',
-      (t) async {
-        final repo = _FakeCatalogForRouter()
-          ..searchResult = const Ok<SearchPage, Failure>(
-            SearchPage(songs: [_kRouterSong], total: 1, page: 0),
-          )
-          ..artistResults['a1'] = const Ok<ArtistDetail, Failure>(
-            _kRouterDetail,
-          );
-        await t.pumpWidget(_routedRouterApp(t, '/search', repo));
-        await t.pumpAndSettle();
+    shellTest('fiche artiste ouverte depuis la recherche : la route réelle est '
+        'poussée, aucun stub', (t) async {
+      final repo = _FakeCatalogForRouter()
+        ..searchResult = const Ok<SearchPage, Failure>(
+          SearchPage(songs: [_kRouterSong], total: 1, page: 0),
+        )
+        ..artistResults['a1'] = const Ok<ArtistDetail, Failure>(_kRouterDetail);
+      await t.pumpWidget(_routedRouterApp(t, '/search', repo));
+      await t.pumpAndSettle();
 
-        await t.enterText(find.byKey(const Key('search-field')), 'adele');
-        await t.pump(_kRouterDebounce);
-        await t.pumpAndSettle();
-        expect(find.text('Skyfall'), findsOneWidget);
+      await t.enterText(find.byKey(const Key('search-field')), 'adele');
+      await t.pump(_kRouterDebounce);
+      await t.pumpAndSettle();
+      expect(find.text('Skyfall'), findsOneWidget);
 
-        await t.tap(find.byKey(const Key('artist-link-Adele')));
-        await t.pumpAndSettle();
-        expect(find.byType(ArtistScreen), findsOneWidget);
-        expect(t.takeException(), isNull);
-      },
-    );
+      openArtistPage(t.element(find.text('Skyfall')), 'a1');
+      await t.pumpAndSettle();
+      expect(find.byType(ArtistScreen), findsOneWidget);
+      expect(t.takeException(), isNull);
+    });
 
     shellTest(
       'retour contextuel : pop si une page est poussée (branche intacte), '
@@ -282,7 +278,7 @@ void main() {
         await t.pump(_kRouterDebounce);
         await t.pumpAndSettle();
 
-        await t.tap(find.byKey(const Key('artist-link-Adele')));
+        openArtistPage(t.element(find.text('Skyfall')), 'a1');
         await t.pumpAndSettle();
         expect(find.byType(ArtistScreen), findsOneWidget);
         // Une page au-dessus : le retour fait pop — la recherche est intacte.

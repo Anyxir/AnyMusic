@@ -27,6 +27,7 @@ void main() {
     overrides: [
       syncConfigProvider.overrideWith((ref) async => config),
       syncServerProvider.overrideWith((ref) async => null),
+      ...idlePlayerOverrides(),
       syncSchedulerProvider.overrideWithValue(null),
       if (desktop) ...amDesktopOverrides(),
     ],
@@ -44,11 +45,13 @@ void main() {
       reason: 'aside AnyMusic = 240 px',
     );
     for (final title in const [
-      'Téléchargements',
-      'Activation',
-      'Cet appareil',
-      'Appairage',
+      'Lecture',
+      'Son',
+      'Mini-lecteur',
+      'Raccourcis clavier',
+      'Apparence',
       'Synchronisation',
+      'Téléchargements',
       'À propos',
     ]) {
       expect(
@@ -66,14 +69,20 @@ void main() {
     await t.pumpWidget(screen());
     await t.pumpAndSettle();
 
-    // Premier groupe : les téléchargements.
-    expect(find.byKey(const Key('downloads-auto-switch')), findsOneWidget);
+    // Première page : la lecture.
+    expect(find.byKey(const Key('sleep-30')), findsOneWidget);
 
-    await t.tap(find.byKey(const Key('am-settings-group-Appairage')));
-    await t.pumpAndSettle();
-
-    expect(find.byKey(const Key('downloads-auto-switch')), findsNothing);
-    expect(find.text('Appareil associé'), findsOneWidget);
+    for (final (page, key) in const [
+      ('Mini-lecteur', 'mini-auto-switch'),
+      ('Apparence', 'appearance-panel'),
+      ('Synchronisation', 'sync-enabled-switch'),
+      ('Téléchargements', 'downloads-auto-switch'),
+    ]) {
+      await t.tap(find.byKey(Key('am-settings-group-$page')));
+      await t.pumpAndSettle();
+      expect(find.byKey(Key(key)), findsOneWidget, reason: page);
+      expect(find.byKey(const Key('sleep-30')), findsNothing);
+    }
     expect(t.takeException(), isNull);
   });
 
@@ -82,16 +91,34 @@ void main() {
     await t.pumpAndSettle();
 
     final selected = t.getSemantics(
-      find.byKey(const Key('am-settings-group-Téléchargements')),
+      find.byKey(const Key('am-settings-group-Lecture')),
     );
     expect(selected.flagsCollection.isSelected, Tristate.isTrue);
     expect(
       t
-          .getSemantics(find.byKey(const Key('am-settings-group-Activation')))
+          .getSemantics(
+            find.byKey(const Key('am-settings-group-Synchronisation')),
+          )
           .flagsCollection
           .isSelected,
       Tristate.isFalse,
     );
+    expect(t.takeException(), isNull);
+  });
+
+  shellTest('chercher un réglage ouvre la page qui le contient', (t) async {
+    await t.pumpWidget(screen());
+    await t.pumpAndSettle();
+    final field = find.byKey(const Key('am-settings-search'));
+
+    await t.enterText(field, 'luminosite');
+    await t.pumpAndSettle();
+    expect(find.byKey(const Key('appearance-panel')), findsOneWidget);
+    expect(find.byKey(const Key('am-settings-group-Lecture')), findsNothing);
+
+    await t.enterText(field, 'zzz');
+    await t.pumpAndSettle();
+    expect(find.text('Aucun réglage trouvé.'), findsOneWidget);
     expect(t.takeException(), isNull);
   });
 

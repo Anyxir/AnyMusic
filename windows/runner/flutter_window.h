@@ -73,6 +73,28 @@ class FlutterWindow : public Win32Window {
   flutter::EncodableValue GetPlacement();
   void SetPlacement(const flutter::EncodableList& saved);
 
+  // Mini-lecteur flottant : même fenêtre, sans bordure, toujours au premier
+  // plan. Placement et styles d'avant sont rendus à la sortie.
+  std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>>
+      mini_channel_;
+  std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>>
+      audio_channel_;
+  bool mini_ = false;
+  LONG_PTR style_before_mini_ = 0;
+  LONG_PTR ex_style_before_mini_ = 0;
+  WINDOWPLACEMENT placement_before_mini_ = {sizeof(WINDOWPLACEMENT)};
+  POINT mini_origin_ = {0, 0};
+  POINT mini_grab_ = {0, 0};
+  bool ShowMini(const flutter::EncodableList& rect);
+  void PlaceMini(LONG width, LONG height);
+  flutter::EncodableValue DragMini(bool start);
+  void CloseMini(bool minimized);
+  void SetRoundCorners(bool round);
+  void NotifyMini(const char* event);
+
+  // Ni barre de titre ni bord de redimensionnement.
+  bool bare() const { return fullscreen_ || mini_; }
+
   static LRESULT CALLBACK ChildSubclassProc(HWND window, UINT message,
                                              WPARAM wparam, LPARAM lparam,
                                              UINT_PTR subclass_id,

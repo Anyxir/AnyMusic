@@ -47,6 +47,7 @@ import 'package:anymusic/features/player/canvas/canvas_controller.dart';
 import 'package:anymusic/features/player/media_session_listener.dart';
 import 'package:anymusic/features/downloads/downloads_controller.dart';
 import 'package:anymusic/features/player/playback_memory.dart';
+import 'package:anymusic/features/mini_player/floating_mini_player.dart';
 import 'package:anymusic/features/player/player_controller.dart';
 import 'package:anymusic/features/player/player_shortcuts.dart';
 import 'package:anymusic/features/player/presentation/music_timeline.dart';
@@ -579,25 +580,29 @@ class _AnymusicAppState extends State<AnymusicApp> {
               bus: ref.watch(amToastBusProvider),
               // Molette fluide pour toutes les listes de l'app.
               child: SmoothWheelScroll(
-                child: Stack(
-                  children: [
-                    Positioned.fill(child: _RootAmBackground(router: _router)),
-                    Positioned.fill(
-                      child: WindowFullscreenKeys(
-                        child: PlayerShortcuts(child: routedTree),
+                child: MiniPlayerHost(
+                  child: Stack(
+                    children: [
+                      Positioned.fill(
+                        child: _RootAmBackground(router: _router),
                       ),
-                    ),
-                    // Chrome de fenêtre AnyMusic en superposition : les contrôles
-                    // (réduire / agrandir ↔ restaurer / fermer) font partie de la
-                    // fenêtre, pas de la coquille — ils doivent survivre aux routes
-                    // de haut niveau qui démontent `AmDesktopShell` (la barre
-                    // disparaissait en ouvrant un détail, bug 2026-11-18).
-                    const Positioned(
-                      top: amWindowPillTop,
-                      right: amWindowPillRight,
-                      child: AmFloatingWindowControls(),
-                    ),
-                  ],
+                      Positioned.fill(
+                        child: WindowFullscreenKeys(
+                          child: PlayerShortcuts(child: routedTree),
+                        ),
+                      ),
+                      // Chrome de fenêtre AnyMusic en superposition : les contrôles
+                      // (réduire / agrandir ↔ restaurer / fermer) font partie de la
+                      // fenêtre, pas de la coquille — ils doivent survivre aux routes
+                      // de haut niveau qui démontent `AmDesktopShell` (la barre
+                      // disparaissait en ouvrant un détail, bug 2026-11-18).
+                      const Positioned(
+                        top: amWindowPillTop,
+                        right: amWindowPillRight,
+                        child: AmFloatingWindowControls(),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),

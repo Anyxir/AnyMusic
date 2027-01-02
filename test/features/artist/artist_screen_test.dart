@@ -22,7 +22,7 @@ import 'package:anymusic/domain/repositories/liked_artists_repository.dart';
 import 'package:anymusic/domain/repositories/music_catalog_repository.dart';
 import 'package:anymusic/features/artist/presentation/artist_screen.dart';
 import 'package:anymusic/features/downloads/downloads_controller.dart';
-import 'package:anymusic/features/downloads/presentation/download_button.dart';
+import 'package:anymusic/features/downloads/presentation/song_download_action.dart';
 import 'package:anymusic/features/player/presentation/player_screen.dart';
 import 'package:anymusic/features/player/player_controller.dart';
 import 'package:anymusic/features/playlists/presentation/playlists_screen.dart'
@@ -33,6 +33,7 @@ import 'package:anymusic/features/search/search_controller.dart';
 import 'package:anymusic/main.dart';
 import 'package:anymusic/shared/widgets/app_logo.dart';
 import 'package:anymusic/shared/widgets/song_tile.dart';
+import 'package:anymusic/shared/widgets/artist_links.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -264,7 +265,7 @@ void main() {
       // Les morceaux portent la tuile du kit : pochette, métadonnées,
       // téléchargement individuel.
       expect(find.byType(SongTile), findsNWidgets(2));
-      expect(find.byType(DownloadButton), findsNWidgets(2));
+      expect(find.byType(SongDownloadAction), findsNWidgets(2));
       // « Skyfall » est porté une seule fois par la tuile du kit : le titre
       // seul (rangée AnyMusic, sans ligne album) ; « Rolling in the Deep »
       // (sans album) une seule fois aussi.
@@ -568,7 +569,7 @@ void main() {
 
   group('routée bout en bout (route /artist/:id réelle, pas de stub)', () {
     artistUiTest(
-      'depuis une tuile de recherche : la route réelle est poussée, le lecteur '
+      'depuis la recherche : la route réelle est poussée, le lecteur '
       'l est depuis la fiche',
       (t) async {
         final engine = FakePlaybackEngine();
@@ -590,18 +591,12 @@ void main() {
         // titre seul (rangée AnyMusic, sans ligne album).
         expect(find.text('Skyfall'), findsOneWidget);
 
-        // Le lien artiste pousse la VRAIE route (aucun stub).
-        final link = find.byKey(const Key('artist-link-Adele'));
-        expect(link, findsOneWidget);
-        await t.tap(link);
+        // La VRAIE route est poussée (aucun stub).
+        openArtistPage(t.element(find.text('Skyfall')), 'a1');
         await t.pumpAndSettle();
         expect(find.byType(ArtistScreen), findsOneWidget);
 
-        // Tap sur la première tuile → file + écran lecteur poussé. Le tap
-        // passe par le titre (premier Text du morceau dans la fiche) : la
-        // ligne d'artistes de la tuile est cliquable de son côté (elle
-        // pousserait /artist, et son propre « Skyfall » texte ferait
-        // ambiguity).
+        // Tap sur la première tuile → file + écran lecteur poussé.
         final firstTitle = find
             .descendant(
               of: find.byType(ArtistScreen),

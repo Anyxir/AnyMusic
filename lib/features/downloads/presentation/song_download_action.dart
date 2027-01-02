@@ -49,7 +49,10 @@ class SongDownloadAction extends ConsumerWidget {
       SongDownloadStatus.downloaded => (
         'Disponible hors ligne',
         null,
-        icon(MingCuteIcons.checkCircleFill, Theme.of(context).colorScheme.primary),
+        icon(
+          MingCuteIcons.checkCircleFill,
+          Theme.of(context).colorScheme.primary,
+        ),
       ),
       SongDownloadStatus.failed => (
         'Échec : réessayer le téléchargement de ${song.title}',
@@ -61,7 +64,6 @@ class SongDownloadAction extends ConsumerWidget {
     return IconButton(
       key: const Key('song-download'),
       tooltip: tooltip,
-      visualDensity: VisualDensity.compact,
       onPressed: onPressed,
       icon: AmIconSwap(switchKey: status, child: child),
     );

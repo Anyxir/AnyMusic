@@ -17,6 +17,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'package:anymusic/core/app_version.dart';
 import 'package:anymusic/core/errors/result.dart';
 import 'package:anymusic/sync/config/sync_config.dart';
 import 'package:anymusic/sync/engine/sync_engine.dart';
@@ -311,6 +312,6 @@ DeviceInfo _deviceInfoOf(SyncConfig config) => DeviceInfo(
   deviceId: config.deviceId,
   deviceName: config.deviceName,
   platform: defaultTargetPlatform.name,
-  appVersion: '1.0.24',
+  appVersion: kAppVersion,
   protocolVersion: kSyncProtocolVersion,
 );

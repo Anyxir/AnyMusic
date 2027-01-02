@@ -5,6 +5,7 @@ library;
 import 'dart:async';
 
 import 'package:anymusic/app/shell/desktop/am_desktop_mode.dart';
+import 'package:anymusic/features/mini_player/mini_player_controller.dart';
 import 'package:anymusic/features/player/player_controller.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -19,6 +20,7 @@ const List<(String, String)> playerShortcutHelp = [
   ('M', 'Couper ou rétablir le son'),
   ('Ctrl + S', 'Changer de mode aléatoire'),
   ('Ctrl + R', 'Changer de mode de répétition'),
+  ('Ctrl + M', 'Ouvrir le mini-lecteur'),
   ('F11', 'Plein écran'),
 ];
 
@@ -67,6 +69,8 @@ class PlayerShortcuts extends ConsumerWidget {
         player.previous,
       (LogicalKeyboardKey.arrowRight, ctrl: true, shift: false) => player.next,
       (LogicalKeyboardKey.keyM, ctrl: false, shift: false) => player.toggleMute,
+      (LogicalKeyboardKey.keyM, ctrl: true, shift: false) =>
+        ref.read(miniPlayerProvider.notifier).open,
       (LogicalKeyboardKey.keyS, ctrl: true, shift: false) =>
         () async => player.cycleShuffle(),
       (LogicalKeyboardKey.keyR, ctrl: true, shift: false) =>

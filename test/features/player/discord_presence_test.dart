@@ -24,7 +24,12 @@ class _Player extends PlayerNotifier {
 }
 
 PlayerState _playing(String title, {int at = 0, String? cover}) => PlayerState(
-  song: Song(id: title, title: title, artists: const ['A', 'B'], coverUrl: cover),
+  song: Song(
+    id: title,
+    title: title,
+    artists: const ['A', 'B'],
+    coverUrl: cover,
+  ),
   status: PlayerStatus.playing,
   position: Duration(seconds: at),
   duration: const Duration(minutes: 3),
@@ -59,8 +64,7 @@ void main() {
     );
     await t.pumpWidget(const SizedBox());
     container.listen(discordPresenceProvider, (_, _) {});
-    final player =
-        container.read(playerControllerProvider.notifier) as _Player;
+    final player = container.read(playerControllerProvider.notifier) as _Player;
     await t.pump();
 
     player.emit(_playing('un'));

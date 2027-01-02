@@ -32,7 +32,6 @@ class DownloadButton extends ConsumerWidget {
     super.key,
     required this.song,
     this.showRemove = false,
-    this.compact = false,
   });
 
   /// Morceau ciblé — identifié par son [Song.id], jamais par le titre.
@@ -40,12 +39,6 @@ class DownloadButton extends ConsumerWidget {
 
   /// Affiche le bouton de suppression dans l'état téléchargé.
   final bool showRemove;
-
-  /// Rendu compact : libellés et cible inchangés (texte + icône à chaque
-  /// état, plancher ≥ 44 px), remplissage interne réduit seulement — la
-  /// tuile [SongTile] héberge des actions plus denses que l'écran de
-  /// gestion.
-  final bool compact;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -72,7 +65,6 @@ class DownloadButton extends ConsumerWidget {
         onPressed: () =>
             ref.read(downloadsControllerProvider.notifier).downloadSong(song),
         tokens: tokens,
-        compact: compact,
       ),
       SongDownloadStatus.downloading => _DownloadingArea(song: song),
       SongDownloadStatus.queued => _DownloadAction(
@@ -85,7 +77,6 @@ class DownloadButton extends ConsumerWidget {
         // séquentielle déclenchera seule le transfert.
         onPressed: null,
         tokens: tokens,
-        compact: compact,
       ),
       SongDownloadStatus.downloaded => Row(
         mainAxisSize: MainAxisSize.min,
@@ -128,7 +119,6 @@ class DownloadButton extends ConsumerWidget {
         onPressed: () =>
             ref.read(downloadsControllerProvider.notifier).downloadSong(song),
         tokens: tokens,
-        compact: compact,
         // Le message lisible accompagne toujours l'état « échec » : la
         // couleur n'est jamais le seul porteur de la défaillance.
         trailing: failure == null
@@ -233,7 +223,6 @@ class _DownloadAction extends StatelessWidget {
     required this.icon,
     required this.onPressed,
     required this.tokens,
-    this.compact = false,
     this.trailing,
   });
 
@@ -245,7 +234,6 @@ class _DownloadAction extends StatelessWidget {
   final IconData icon;
   final VoidCallback? onPressed;
   final AnymusicTokens tokens;
-  final bool compact;
   final Widget? trailing;
 
   @override
@@ -270,12 +258,7 @@ class _DownloadAction extends StatelessWidget {
                 // accompagne donc le plancher, comme en playlists.
                 visualDensity: VisualDensity.standard,
                 foregroundColor: tokens.goldAccent,
-                // Compact : même libellé et même plancher de cible, moins
-                // de remplissage — la tuile morceau héberge des actions
-                // plus denses que l'écran de gestion.
-                padding: compact
-                    ? EdgeInsets.symmetric(horizontal: tokens.spaceXs)
-                    : EdgeInsets.all(tokens.spaceSm),
+                padding: EdgeInsets.all(tokens.spaceSm),
               ),
               child: Row(
                 mainAxisSize: MainAxisSize.min,

@@ -38,4 +38,5 @@ class LikedArtistsNotifier extends Notifier<List<LikedArtist>> {
 /// Provider du contrôleur (NotifierProvider autoDispose).
 final likedArtistsControllerProvider =
     NotifierProvider<LikedArtistsNotifier, List<LikedArtist>>(
-        LikedArtistsNotifier.new);
+      LikedArtistsNotifier.new,
+    );

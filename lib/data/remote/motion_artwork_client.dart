@@ -8,6 +8,7 @@ library;
 
 import 'dart:convert';
 
+import 'package:anymusic/core/utils/search_text.dart';
 import 'package:anymusic/domain/models/song.dart';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
@@ -170,19 +171,8 @@ Iterable<Object?> _items(Object? page) sync* {
 
 /// Minuscules sans accents, ponctuation ni parenthèses (« feat. »…).
 String _words(String text) {
-  const accents = {
-    'à': 'a', 'á': 'a', 'â': 'a', 'ã': 'a', 'ä': 'a', 'å': 'a', //
-    'ç': 'c', 'è': 'e', 'é': 'e', 'ê': 'e', 'ë': 'e', //
-    'ì': 'i', 'í': 'i', 'î': 'i', 'ï': 'i', 'ñ': 'n', //
-    'ò': 'o', 'ó': 'o', 'ô': 'o', 'õ': 'o', 'ö': 'o', 'œ': 'oe', //
-    'ù': 'u', 'ú': 'u', 'û': 'u', 'ü': 'u', 'ÿ': 'y',
-  };
   final bare = text.replaceAll(RegExp(r'(?<=\S)\s*[(\[].*'), '');
-  return bare
-      .toLowerCase()
-      .split('')
-      .map((c) => accents[c] ?? c)
-      .join()
+  return foldText(bare)
       .replaceAll(RegExp(r"['’]"), '')
       .replaceAll(RegExp(r'[^\p{L}\p{N}]+', unicode: true), ' ')
       .trim();

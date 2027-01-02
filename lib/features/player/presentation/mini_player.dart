@@ -178,12 +178,6 @@ class _MiniPlayerBar extends ConsumerWidget {
           onShuffleToggle: notifier.cycleShuffle,
           tokens: tokens,
         );
-        final mute = PlayerMuteButton(
-          muted: state.muted,
-          enabled: _controlsEnabled,
-          onPressed: notifier.toggleMute,
-          tokens: tokens,
-        );
 
         // Barre flottante « Lucid » : verre sombre flouté, liseré 1 px,
         // écart de panneau tout autour — le contenu défile derrière.
@@ -271,17 +265,9 @@ class _MiniPlayerBar extends ConsumerWidget {
                         ),
                         // Layout 2 lignes : transport au centre geometrique de
                         // la barre (retour 2026-10-25) — les deux colonnes flex
-                        // encadrent le groupe [transport] de part égale ; le
-                        // muet s'aligne en bout de colonne droite.
-                        if (wide) ...[
-                          controls,
-                          Expanded(
-                            child: Align(
-                              alignment: Alignment.centerRight,
-                              child: mute,
-                            ),
-                          ),
-                        ],
+                        // encadrent le groupe [transport] de part égale. Pas de
+                        // bouton de volume : le téléphone a ses touches.
+                        if (wide) ...[controls, const Spacer()],
                       ],
                     ),
                   ),
@@ -293,28 +279,11 @@ class _MiniPlayerBar extends ConsumerWidget {
                     tokens: tokens,
                   ),
                   // Layout 3 lignes (téléphone) : le transport a sa propre
-                  // ligne sous la progression — le muet rejoint le cluster
-                  // centré (retour 2026-10-25 : le muet hors du `Center`
-                  // décalait visuellement le groupe).
+                  // ligne sous la progression.
                   if (!wide)
                     SizedBox(
                       height: _transportRowHeight,
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: Center(
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  controls,
-                                  SizedBox(width: tokens.spaceSm),
-                                  mute,
-                                ],
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
+                      child: Center(child: controls),
                     ),
                 ],
               ),

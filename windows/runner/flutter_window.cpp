@@ -1,6 +1,7 @@
 #include "flutter_window.h"
 
 #include <commctrl.h>
+#include <dwmapi.h>
 #include <objbase.h>
 #include <windowsx.h>
 
@@ -11,6 +12,7 @@
 #include <optional>
 #include <string>
 
+#include "audio_reverb.h"
 #include "audio_import.h"
 #include "flutter/generated_plugin_registrant.h"
 
@@ -351,6 +353,55 @@ bool FlutterWindow::OnCreate() {
         }
       });
 
+  // Réverbération de la musique : niveau de 0 à 1, vrai si appliquée.
+  audio_channel_ =
+      std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
+          flutter_controller_->engine()->messenger(), "anymusic/audio",
+          &flutter::StandardMethodCodec::GetInstance());
+  audio_channel_->SetMethodCallHandler(
+      [](const flutter::MethodCall<flutter::EncodableValue>& call,
+         std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>>
+             result) {
+        const auto* level = std::get_if<double>(call.arguments());
+        if (call.method_name() != "setReverb" || !level) {
+          result->NotImplemented();
+          return;
+        }
+        result->Success(flutter::EncodableValue(
+            SetAudioReverb(static_cast<float>(*level))));
+      });
+
+  // Mini-lecteur flottant : la même fenêtre, réduite à une pastille toujours
+  // visible. « minimized » et « activated » partent vers Dart, qui change
+  // l'interface puis demande la forme voulue.
+  mini_channel_ =
+      std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
+          flutter_controller_->engine()->messenger(), "anymusic/mini",
+          &flutter::StandardMethodCodec::GetInstance());
+  mini_channel_->SetMethodCallHandler(
+      [this](const flutter::MethodCall<flutter::EncodableValue>& call,
+             std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>>
+                 result) {
+        if (call.method_name() == "show") {
+          const auto* rect =
+              std::get_if<flutter::EncodableList>(call.arguments());
+          result->Success(
+              flutter::EncodableValue(rect != nullptr && ShowMini(*rect)));
+        } else if (call.method_name() == "drag") {
+          const auto* start = std::get_if<bool>(call.arguments());
+          result->Success(DragMini(start != nullptr && *start));
+        } else if (call.method_name() == "hide") {
+          if (mini_) ::ShowWindow(GetHandle(), SW_HIDE);
+          result->Success();
+        } else if (call.method_name() == "close") {
+          const auto* minimized = std::get_if<bool>(call.arguments());
+          CloseMini(minimized != nullptr && *minimized);
+          result->Success();
+        } else {
+          result->NotImplemented();
+        }
+      });
+
   flutter_controller_->engine()->SetNextFrameCallback([&]() {
     if (show_maximized_) {
       ::ShowWindow(GetHandle(), SW_SHOWMAXIMIZED);
@@ -595,11 +646,132 @@ void FlutterWindow::SetFullscreen(bool fullscreen) {
   }
 }
 
+// Passe la fenêtre réduite en mini-lecteur, ou change sa taille si elle l'est
+// déjà. [rect] : gauche, haut, largeur, hauteur, en pixels de l'écran.
+bool FlutterWindow::ShowMini(const flutter::EncodableList& rect) {
+  HWND hwnd = GetHandle();
+  if (!hwnd || rect.size() != 4) return false;
+  LONG values[4];
+  for (int i = 0; i < 4; ++i) {
+    const auto* value = std::get_if<int32_t>(&rect[i]);
+    if (!value) return false;
+    values[i] = *value;
+  }
+  if (!mini_) {
+    // Rouverte entre-temps : l'utilisateur veut la grande fenêtre.
+    if (!::IsIconic(hwnd) ||
+        !::GetWindowPlacement(hwnd, &placement_before_mini_)) {
+      return false;
+    }
+    style_before_mini_ = ::GetWindowLongPtr(hwnd, GWL_STYLE);
+    ex_style_before_mini_ = ::GetWindowLongPtr(hwnd, GWL_EXSTYLE);
+    mini_ = true;
+    ::SetWindowLongPtr(hwnd, GWL_STYLE,
+                       style_before_mini_ &
+                           ~(WS_CAPTION | WS_THICKFRAME | WS_MAXIMIZEBOX));
+    // Un clic sur la pastille ne prend pas le clavier à l'app utilisée ; le
+    // bouton de la barre des tâches reste.
+    ::SetWindowLongPtr(
+        hwnd, GWL_EXSTYLE,
+        ex_style_before_mini_ | WS_EX_NOACTIVATE | WS_EX_APPWINDOW);
+    SetRoundCorners(true);
+    WINDOWPLACEMENT placement = {sizeof(WINDOWPLACEMENT)};
+    placement.showCmd = SW_SHOWNOACTIVATE;
+    placement.rcNormalPosition = {values[0], values[1], values[0] + values[2],
+                                  values[1] + values[3]};
+    ::SetWindowPlacement(hwnd, &placement);
+  }
+  mini_origin_ = {values[0], values[1]};
+  PlaceMini(values[2], values[3]);
+  return true;
+}
+
+// Pose la pastille à son point d'ancrage, ramenée dans l'écran.
+void FlutterWindow::PlaceMini(LONG width, LONG height) {
+  LONG x = mini_origin_.x;
+  LONG y = mini_origin_.y;
+  const RECT wanted = {x, y, x + width, y + height};
+  MONITORINFO info = {};
+  info.cbSize = sizeof(info);
+  if (::GetMonitorInfo(::MonitorFromRect(&wanted, MONITOR_DEFAULTTONEAREST),
+                       &info)) {
+    const RECT& area = info.rcWork;
+    if (x + width > area.right) x = area.right - width;
+    if (y + height > area.bottom) y = area.bottom - height;
+    if (x < area.left) x = area.left;
+    if (y < area.top) y = area.top;
+  }
+  ::SetWindowPos(GetHandle(), HWND_TOPMOST, x, y, width, height,
+                 SWP_NOACTIVATE | SWP_NOOWNERZORDER | SWP_FRAMECHANGED);
+}
+
+// Déplacement à la souris, sans la boucle modale de Windows : elle activerait
+// la fenêtre. Renvoie le coin haut gauche.
+flutter::EncodableValue FlutterWindow::DragMini(bool start) {
+  POINT cursor;
+  RECT rect;
+  if (!mini_ || !::GetCursorPos(&cursor) ||
+      !::GetWindowRect(GetHandle(), &rect)) {
+    return flutter::EncodableValue();
+  }
+  if (start) {
+    mini_grab_ = {cursor.x - rect.left, cursor.y - rect.top};
+  } else {
+    mini_origin_ = {cursor.x - mini_grab_.x, cursor.y - mini_grab_.y};
+    PlaceMini(rect.right - rect.left, rect.bottom - rect.top);
+    ::GetWindowRect(GetHandle(), &rect);
+    mini_origin_ = {rect.left, rect.top};
+  }
+  return flutter::EncodableValue(flutter::EncodableList{
+      flutter::EncodableValue(static_cast<int32_t>(rect.left)),
+      flutter::EncodableValue(static_cast<int32_t>(rect.top))});
+}
+
+// Rend la grande fenêtre telle qu'elle était, ouverte ou réduite.
+void FlutterWindow::CloseMini(bool minimized) {
+  HWND hwnd = GetHandle();
+  if (!hwnd || !mini_) return;
+  ::ShowWindow(hwnd, SW_HIDE);
+  ::SetWindowLongPtr(hwnd, GWL_STYLE,
+                     style_before_mini_ &
+                         ~(WS_MINIMIZE | WS_MAXIMIZE | WS_VISIBLE));
+  ::SetWindowLongPtr(hwnd, GWL_EXSTYLE, ex_style_before_mini_);
+  SetRoundCorners(false);
+  ::SetWindowPos(hwnd, HWND_NOTOPMOST, 0, 0, 0, 0,
+                 SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_FRAMECHANGED);
+  WINDOWPLACEMENT placement = placement_before_mini_;
+  const bool maximized = (placement.flags & WPF_RESTORETOMAXIMIZED) != 0;
+  placement.showCmd = minimized   ? SW_SHOWMINNOACTIVE
+                      : maximized ? SW_SHOWMAXIMIZED
+                                  : SW_SHOWNORMAL;
+  // Encore en mode mini : cette réduction-là ne doit pas le rouvrir.
+  ::SetWindowPlacement(hwnd, &placement);
+  mini_ = false;
+  if (!minimized) {
+    ::SetForegroundWindow(hwnd);
+    // Déjà active (barre des tâches) : Windows ne rend pas le clavier seul.
+    ::SetFocus(::GetWindow(hwnd, GW_CHILD));
+  }
+}
+
+void FlutterWindow::SetRoundCorners(bool round) {
+  // DWMWA_WINDOW_CORNER_PREFERENCE : 2 = arrondis, 0 = choix de Windows.
+  // Sans effet sous Windows 10.
+  const DWORD preference = round ? 2 : 0;
+  ::DwmSetWindowAttribute(GetHandle(), 33, &preference, sizeof(preference));
+}
+
+void FlutterWindow::NotifyMini(const char* event) {
+  if (mini_channel_) mini_channel_->InvokeMethod(event, nullptr);
+}
+
 flutter::EncodableValue FlutterWindow::GetPlacement() {
   HWND hwnd = GetHandle();
   WINDOWPLACEMENT placement = {sizeof(WINDOWPLACEMENT)};
   if (fullscreen_) {
     placement = placement_before_fullscreen_;
+  } else if (mini_) {
+    placement = placement_before_mini_;
   } else if (!::GetWindowPlacement(hwnd, &placement)) {
     return flutter::EncodableValue();
   }
@@ -669,8 +841,29 @@ LRESULT CALLBACK FlutterWindow::ChildSubclassProc(HWND window, UINT message,
   if (message == WM_MOUSELEAVE && self && self->max_button_hovered_) {
     return 0;
   }
-  // Plein écran : ni titre ni bouton natif, tout revient à Flutter.
-  if (message == WM_NCHITTEST && !(self && self->fullscreen_)) {
+  // Mini-lecteur : au clic, Flutter prend le clavier, ce qui activerait la
+  // fenêtre et la rouvrirait. Refusé le temps de l'appui.
+  if (self && self->mini_) {
+    if (message == WM_MOUSEACTIVATE) return MA_NOACTIVATE;
+    if (message == WM_LBUTTONDOWN || message == WM_RBUTTONDOWN ||
+        message == WM_MBUTTONDOWN) {
+      HHOOK hook = ::SetWindowsHookEx(
+          WH_CBT,
+          [](int code, WPARAM w, LPARAM l) -> LRESULT {
+            return code == HCBT_ACTIVATE || code == HCBT_SETFOCUS
+                       ? 1
+                       : ::CallNextHookEx(nullptr, code, w, l);
+          },
+          nullptr, ::GetCurrentThreadId());
+      const LRESULT result =
+          ::DefSubclassProc(window, message, wparam, lparam);
+      if (hook) ::UnhookWindowsHookEx(hook);
+      return result;
+    }
+  }
+  // Plein écran ou mini-lecteur : ni titre ni bouton natif, tout revient à
+  // Flutter.
+  if (message == WM_NCHITTEST && !(self && self->bare())) {
     POINT pt = {GET_X_LPARAM(lparam), GET_Y_LPARAM(lparam)};
     ::ScreenToClient(window, &pt);
     RECT rc;
@@ -772,7 +965,7 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
   // - bords et coins (8px) -> ResizeEdge : redimensionnement natif ;
   // - ailleurs : on laisse la chaine habituelle (HandleTopLevelWindowProc
   //   puis DefWindowProc) — HTCLIENT pour le contenu Flutter.
-  if (message == WM_NCHITTEST && !fullscreen_) {
+  if (message == WM_NCHITTEST && !bare()) {
     POINT pt = {GET_X_LPARAM(lparam), GET_Y_LPARAM(lparam)};
     ::ScreenToClient(hwnd, &pt);
     RECT rc;
@@ -822,7 +1015,7 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
   // Windows place le menu d'ancrage sous le bouton agrandir qu'on lui décrit.
   // Sa réponse par défaut (barre native, moins haute) mettait le menu sur la
   // moitié basse du nôtre, où il avalait le clic.
-  if (message == WM_GETTITLEBARINFOEX && !fullscreen_) {
+  if (message == WM_GETTITLEBARINFOEX && !bare()) {
     const LRESULT result = ::DefWindowProc(hwnd, message, wparam, lparam);
     RECT rc;
     ::GetClientRect(hwnd, &rc);
@@ -892,6 +1085,15 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
     max_button_pressed_ = false;
   }
 
+  // Mini-lecteur : barre des tâches ou Alt+Tab, l'utilisateur veut l'app.
+  if (mini_ &&
+      ((message == WM_ACTIVATE && LOWORD(wparam) != WA_INACTIVE) ||
+       (message == WM_SYSCOMMAND && ((wparam & 0xFFF0) == SC_MINIMIZE ||
+                                     (wparam & 0xFFF0) == SC_RESTORE)))) {
+    NotifyMini("activated");
+    return 0;
+  }
+
   // --- Maximisation bornée à la zone de travail ------------------------
   // La fenêtre maximisée s'arrête au-dessus de la barre des tâches, qui
   // reste visible. Sans ce traitement, DefWindowProc maximise une
@@ -934,6 +1136,7 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
     // revient à la demande.
     ::SetProcessWorkingSetSize(::GetCurrentProcess(), static_cast<SIZE_T>(-1),
                                static_cast<SIZE_T>(-1));
+    if (!mini_) NotifyMini("minimized");
   }
 
   // Aucune zone non-cliente : le contenu occupe toute la fenêtre, le

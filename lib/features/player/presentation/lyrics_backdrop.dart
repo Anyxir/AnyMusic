@@ -91,12 +91,66 @@ class _Flow extends ChangeNotifier {
 
   /// La première nappe reçoit la couleur la plus présente, et ainsi de suite.
   static const List<_Pool> _pools = [
-    (x: .25, y: .30, dx: .22, dy: .20, speed: .21, phase: 0, size: .50, weight: 1),
-    (x: .80, y: .25, dx: .20, dy: .24, speed: .17, phase: 1.9, size: .42, weight: 1),
-    (x: .70, y: .85, dx: .26, dy: .18, speed: .24, phase: 4.1, size: .40, weight: 1),
-    (x: .10, y: .90, dx: .18, dy: .22, speed: .19, phase: 2.7, size: .36, weight: .9),
-    (x: .50, y: .55, dx: .34, dy: .28, speed: .28, phase: 5.3, size: .28, weight: .8),
-    (x: .95, y: .60, dx: .16, dy: .30, speed: .23, phase: .8, size: .30, weight: .8),
+    (
+      x: .25,
+      y: .30,
+      dx: .22,
+      dy: .20,
+      speed: .21,
+      phase: 0,
+      size: .50,
+      weight: 1,
+    ),
+    (
+      x: .80,
+      y: .25,
+      dx: .20,
+      dy: .24,
+      speed: .17,
+      phase: 1.9,
+      size: .42,
+      weight: 1,
+    ),
+    (
+      x: .70,
+      y: .85,
+      dx: .26,
+      dy: .18,
+      speed: .24,
+      phase: 4.1,
+      size: .40,
+      weight: 1,
+    ),
+    (
+      x: .10,
+      y: .90,
+      dx: .18,
+      dy: .22,
+      speed: .19,
+      phase: 2.7,
+      size: .36,
+      weight: .9,
+    ),
+    (
+      x: .50,
+      y: .55,
+      dx: .34,
+      dy: .28,
+      speed: .28,
+      phase: 5.3,
+      size: .28,
+      weight: .8,
+    ),
+    (
+      x: .95,
+      y: .60,
+      dx: .16,
+      dy: .30,
+      speed: .23,
+      phase: .8,
+      size: .30,
+      weight: .8,
+    ),
   ];
 
   static final Uint16List _indices = () {
@@ -205,7 +259,8 @@ class _Flow extends ChangeNotifier {
         for (var i = 0; i < n; i++) {
           final dx = u - px[i], dy = w - py[i];
           final k =
-              _pools[i].weight * math.exp(-(dx * dx + dy * dy) * sharp[i] * 2.4);
+              _pools[i].weight *
+              math.exp(-(dx * dx + dy * dy) * sharp[i] * 2.4);
           // Moyenne des carrés : un mélange reste vif au lieu de griser.
           r += k * _now[i * 3] * _now[i * 3];
           g += k * _now[i * 3 + 1] * _now[i * 3 + 1];

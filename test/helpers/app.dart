@@ -14,6 +14,7 @@ import 'package:anymusic/data/import/import_wiring.dart';
 import 'package:anymusic/core/errors/failures.dart';
 import 'package:anymusic/core/errors/result.dart';
 import 'package:anymusic/domain/repositories/liked_artists_repository.dart';
+import 'package:anymusic/features/downloads/downloads_controller.dart';
 import 'package:anymusic/features/player/player_controller.dart';
 import 'package:anymusic/main.dart';
 import 'package:flutter/material.dart';
@@ -120,7 +121,9 @@ Widget _withPlayerComposition(
     ProviderScope(
       overrides: [
         playbackEngineProvider.overrideWithValue(FakePlaybackEngine()),
-        coverPaletteExtractorProvider.overrideWithValue(_NeutralPaletteExtractor()),
+        coverPaletteExtractorProvider.overrideWithValue(
+          _NeutralPaletteExtractor(),
+        ),
         likedArtistsRepositoryProvider.overrideWithValue(
           FakeLikedArtistsRepository(),
         ),
@@ -317,4 +320,18 @@ class FakeWindowOps implements WindowOps {
 List<Override> amDesktopOverrides() => [
   amDesktopModeProvider.overrideWithValue(true),
   windowOpsProvider.overrideWithValue(FakeWindowOps()),
+];
+
+class _NoDownloads extends DownloadsNotifier {
+  @override
+  DownloadsState build() => const DownloadsState();
+}
+
+/// Lecteur et téléchargements vides, pour un écran monté seul.
+List<Override> idlePlayerOverrides() => [
+  playbackEngineProvider.overrideWithValue(FakePlaybackEngine()),
+  streamResolverProvider.overrideWithValue(
+    FakeStreamResolver.resolving(kFakeStream),
+  ),
+  downloadsControllerProvider.overrideWith(_NoDownloads.new),
 ];

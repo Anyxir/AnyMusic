@@ -36,9 +36,7 @@ final lyricsTonesProvider = FutureProvider.autoDispose
 final timelineColorsProvider = FutureProvider.autoDispose
     .family<List<Color>, String>((ref, url) async {
       final cover = await _pixels(url);
-      return cover == null
-          ? const []
-          : timelineColors(coverColors(cover.rgba));
+      return cover == null ? const [] : timelineColors(coverColors(cover.rgba));
     });
 
 /// Trois teintes vives tirées des couleurs [cover]. Le gris ne sert que si la
@@ -58,9 +56,9 @@ List<Color> timelineColors(List<Color> cover) {
       if (colorful.isEmpty)
         HSLColor.fromAHSL(1, 0, 0, lightness[i] + 0.1).toColor()
       else
-        HSLColor.fromColor(
-          glowFromCover(colorful[i % colorful.length]),
-        ).withLightness(lightness[i]).toColor(),
+        HSLColor.fromColor(glowFromCover(colorful[i % colorful.length]))
+            .withLightness(lightness[i])
+            .toColor(),
   ];
 }
 
@@ -158,9 +156,10 @@ Future<_Pixels?> _pixels(String url) async {
 
 Future<ui.Image?> _load(String url) {
   final done = Completer<ui.Image?>();
-  final stream = coverImage(url, cacheWidth: 64).resolve(
-    ImageConfiguration.empty,
-  );
+  final stream = coverImage(
+    url,
+    cacheWidth: 64,
+  ).resolve(ImageConfiguration.empty);
   late final ImageStreamListener listener;
   void finish(ui.Image? image) {
     stream.removeListener(listener);

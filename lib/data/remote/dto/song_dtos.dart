@@ -112,6 +112,7 @@ final class SongDto {
     this.artistIds = const [],
     this.imageUrl,
     this.downloadUrl,
+    this.playCount = 0,
   });
 
   /// Lecture depuis une entrée de `results` / `songs` / `data`.
@@ -133,6 +134,7 @@ final class SongDto {
       artistIds: artistIds,
       imageUrl: dtoImageUrl(json['image']),
       downloadUrl: _downloadUrls(json['downloadUrl']),
+      playCount: dtoIntOrNull(json['playCount']) ?? 0,
     );
   }
 
@@ -172,6 +174,9 @@ final class SongDto {
 
   /// Entrées `downloadUrl` encore brutes, si la clé existe et est une liste.
   final List<DownloadUrlDto>? downloadUrl;
+
+  /// Nombre d'écoutes ; 0 si la source ne le donne pas.
+  final int playCount;
 }
 
 String? _albumName(Object? album) {

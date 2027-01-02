@@ -5,6 +5,7 @@
 // d'état se pilotent donc goutte à goutte, sans horloge ni dépendance native.
 import 'dart:async';
 
+import 'package:anymusic/domain/models/sound_settings.dart';
 import 'package:anymusic/core/errors/failures.dart';
 import 'package:anymusic/core/errors/result.dart';
 import 'package:anymusic/domain/models/player_state.dart';
@@ -114,6 +115,15 @@ class FakePlaybackEngine implements PlaybackEngine {
 
   @override
   Future<void> setRate(double rate) async => rates.add(rate);
+
+  /// Réglages reçus par [setSound], dans l'ordre d'appel.
+  final sounds = <SoundSettings>[];
+
+  @override
+  Future<bool> setSound(SoundSettings sound) async {
+    sounds.add(sound);
+    return true;
+  }
 
   @override
   Future<void> dispose() async {

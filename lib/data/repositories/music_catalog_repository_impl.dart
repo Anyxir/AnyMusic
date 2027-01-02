@@ -34,7 +34,7 @@ class ListenFreeMusicCatalogRepository implements CatalogDiscovery {
         '/search/songs?query=${Uri.encodeQueryComponent(query)}'
         '&page=$page&limit=$kSearchPageSize',
         resourceId: query,
-        parse: mapSearchSongsPage,
+        parse: (json) => mapSearchSongsPage(json, query: query),
       );
 
   @override

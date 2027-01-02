@@ -106,6 +106,14 @@ DownloadWiring buildDownloadWiring({
       offlineLyricsStoreProvider.overrideWithValue(
         OfflineLyricsStore(storageDirectory),
       ),
+      // Paroles des morceaux écoutés sans être téléchargés.
+      lyricsCacheProvider.overrideWithValue(
+        OfflineLyricsStore(
+          storageDirectory,
+          folder: 'lyrics-cache',
+          maxFiles: 500,
+        ),
+      ),
       streamResolverProvider.overrideWithValue(
         LocalFirstStreamResolver(
           downloads: downloads,

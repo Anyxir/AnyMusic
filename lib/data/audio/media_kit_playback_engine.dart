@@ -22,6 +22,9 @@ library;
 
 import 'dart:async';
 
+import 'package:anymusic/data/audio/mpv_sound.dart';
+import 'package:anymusic/data/audio/platform_reverb.dart';
+import 'package:anymusic/domain/models/sound_settings.dart';
 import 'package:anymusic/core/errors/failures.dart';
 import 'package:flutter/foundation.dart';
 import 'package:anymusic/core/utils/fade.dart';
@@ -103,12 +106,14 @@ class MediaKitPlaybackEngine implements PlaybackEngine {
   /// reste sans nom.
   factory MediaKitPlaybackEngine() {
     ensureMediaKitInitialized();
+    final reverb = PlatformReverb();
     return MediaKitPlaybackEngine._(
+      reverb,
       Player(configuration: const PlayerConfiguration(title: 'AnyMusic')),
     );
   }
 
-  MediaKitPlaybackEngine._(this._player) {
+  MediaKitPlaybackEngine._(this._reverb, this._player) {
     _positionSub = _player.stream.position.listen((value) {
       // mpv annonce la position à chaque bloc de son, et chaque annonce
       // redessine le lecteur. L'affichage avance seul entre deux annonces.
@@ -212,7 +217,10 @@ class MediaKitPlaybackEngine implements PlaybackEngine {
   bool _audible = false;
 
   /// Volume natif visé quand la musique joue.
-  double get _level => _muted ? 0 : _volume;
+  double get _level => _muted ? 0 : _volume * _headroom;
+
+  /// Part du volume laissée par l'égaliseur, pour ne pas saturer.
+  double _headroom = 1;
 
   /// Applique [_level], sauf pendant un fondu (qui le vise déjà) ou en pause
   /// (le prochain fondu entrant le visera).
@@ -342,7 +350,50 @@ class MediaKitPlaybackEngine implements PlaybackEngine {
   }
 
   @override
-  Future<void> setRate(double rate) => _player.setRate(rate);
+  Future<void> setRate(double rate) {
+    _sound = _sound.copyWith(rate: rate);
+    return _applySound();
+  }
+
+  @override
+  Future<bool> setSound(SoundSettings sound) async {
+    _sound = sound;
+    await _applySound();
+    return _reverb.set(
+      sound.reverbOn ? sound.reverbLevel : 0,
+      _player.platform! as NativePlayer,
+    );
+  }
+
+  SoundSettings _sound = const SoundSettings();
+  final PlatformReverb _reverb;
+  String _filters = '';
+  bool _keepPitch = true;
+  Future<void> _soundQueue = Future.value();
+
+  /// Une application à la fois, toujours avec les derniers réglages.
+  Future<void> _applySound() =>
+      _soundQueue = _soundQueue.catchError((Object _) {}).then((_) async {
+        if (_disposed) return;
+        final native = _player.platform! as NativePlayer;
+        final next = mpvSoundOf(_sound);
+        if (next.keepPitch != _keepPitch) {
+          _keepPitch = next.keepPitch;
+          await native.setProperty(
+            'audio-pitch-correction',
+            next.keepPitch ? 'yes' : 'no',
+          );
+        }
+        if (next.filters != _filters) {
+          _filters = next.filters;
+          await native.setProperty('af', next.filters);
+        }
+        await _player.setRate(next.speed);
+        if (next.volume != _headroom) {
+          _headroom = next.volume;
+          await _applyLevel();
+        }
+      });
 
   @override
   Future<void> dispose() async {

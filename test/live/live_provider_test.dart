@@ -8,7 +8,7 @@
 //
 // Budget réseau (C2, sobriété) : exactement **trois** requêtes à
 // l'exécution vivante, pas une de plus :
-//   (1) `GET /search/songs?query=adele&page=0&limit=10` via
+//   (1) `GET /search/songs?query=adele&page=0&limit=40` via
 //       `ListenFreeMusicCatalogRepository.search` — le repository impose sa
 //       taille de page fixe (`kSearchPageSize`, identique à la production) ;
 //       le paramètre `query=adele` est celui de la tâche ;
@@ -134,11 +134,11 @@ void main() {
     );
     // Taille de page délibérée et désormais assertée : la note de tâche
     // évoquait `limit=1`, mais le chemin repository impose sa taille de
-    // page fixe (`kSearchPageSize` = 10, identique à la production).
+    // page fixe (`kSearchPageSize` = 40, identique à la production).
     expect(
       client.requests.single,
-      contains('limit=10'),
-      reason: 'taille de page fixe du repository (kSearchPageSize = 10)',
+      contains('limit=40'),
+      reason: 'taille de page fixe du repository (kSearchPageSize = 40)',
     );
 
     expect(page.songs, isNotEmpty, reason: 'au moins une chanson Adele');

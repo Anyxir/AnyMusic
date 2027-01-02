@@ -102,7 +102,7 @@ void main() {
       );
       expect(
         recorder.calls.single.toString(),
-        '${kListenFreeBases[0]}/search/songs?query=adele&page=0&limit=10',
+        '${kListenFreeBases[0]}/search/songs?query=adele&page=0&limit=40',
       );
       expect(page.total, 87);
       expect(page.page, 0);
@@ -118,14 +118,14 @@ void main() {
 
     test('search paginates with the page param', () async {
       final recorder = _recording(
-        responder: (_, _) => _ok(_searchBody(start: 20)),
+        responder: (_, _) => _ok(_searchBody(start: 80)),
       );
       final repo = ListenFreeMusicCatalogRepository(recorder.api);
 
       final page = _valueOf(await repo.search('adele', page: 2));
 
       expect(recorder.calls.single.toString(), contains('page=2'));
-      expect(page.page, 2, reason: 'start=20 avec limit=10 → page 2');
+      expect(page.page, 2, reason: 'start=80 avec limit=40 → page 2');
     });
 
     test('song maps the real detail shape', () async {

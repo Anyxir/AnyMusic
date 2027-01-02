@@ -76,14 +76,54 @@ void main() {
         'success': true,
         'data': {
           'total': 87,
-          'start': 10,
+          'start': 40,
           'results': <dynamic>[
             <String, dynamic>{'id': 'b1', 'name': 'Bodyguard'},
           ],
         },
       };
-      expect(kSearchPageSize, 10);
+      expect(kSearchPageSize, 40);
       expect(mapSearchSongsPage(body).page, 1);
+    });
+
+    test('le plus écouté d’abord, sans doublon ni hors-sujet en tête', () {
+      Map<String, dynamic> song(
+        String id,
+        String name,
+        String artist, {
+        int? plays,
+        int duration = 165,
+      }) => {
+        'id': id,
+        'name': name,
+        'duration': duration,
+        'playCount': plays,
+        'artists': {
+          'primary': [
+            {'id': artist, 'name': artist},
+          ],
+        },
+      };
+      final page = mapSearchSongsPage({
+        'success': true,
+        'data': {
+          'total': 7,
+          'start': 0,
+          'results': [
+            song('lofi', 'Snowman', 'Wys', plays: 23483),
+            song('inconnu', 'Snowman', 'Olyen'),
+            song('hors-sujet', 'Autre chose', 'Star', plays: 90000000),
+            song('sia-2', 'snowman', 'Sia', plays: 5309612, duration: 166),
+            song('sia', 'Snowman', 'Sia', plays: 5309613),
+            song('sia-lent', 'Snowman', 'Sia', plays: 210111, duration: 180),
+          ],
+        },
+      }, query: 'Snowman');
+
+      expect(
+        [for (final s in page.songs) s.id],
+        ['sia', 'sia-lent', 'lofi', 'inconnu', 'hors-sujet'],
+      );
     });
 
     test('missing optional fields map to null without throwing', () {
